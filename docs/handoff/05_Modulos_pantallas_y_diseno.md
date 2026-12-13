@@ -13,28 +13,28 @@ La pantalla se define por una necesidad operativa, no por una tabla ni por cada 
 
 | Módulo | ID pantalla | Pantalla / vista | Funcionalidad mínima | Proceso / datos |
 |---|---|---|---|---|
-| Inicio | UI-01 | Inicio operativo | Citas de hoy, próximas citas, acceso directo a nueva atención y búsqueda de paciente; indicadores solo si aportan a recepción | B01, B08 / D01, D08 |
+| Inicio | UI-01 | Inicio operativo | Citas de hoy, próximas citas, cuotas a cobrar hoy, acceso directo a nueva atención y búsqueda de paciente; indicadores solo si aportan a recepción | B01, B08 / D01, D08 |
 | Recepción | UI-02 | Nueva atención: paciente | Buscar por DNI; recuperar ficha o registrar; clasificación automática; conservar contexto de paciente previo/nuevo | B01 / D01 |
 | Recepción | UI-03 | Nueva atención: servicio y admisión | Seleccionar categoría y servicio; mostrar solo motivo o decisiones terapéuticas 02.1 | B02 / D03–04 |
 | Recepción | UI-04 | Nueva atención: contratación | Elegir opción comercial válida; ver precio, descuento, cantidad y forma de pago | B03 / D04–06 |
-| Recepción / Agenda | UI-05 | Nueva atención: programación | Una cita, cronograma recurrente completo o plazo documentario, según servicio; edición individual | B04 / D07–08, D14 |
+| Recepción / Agenda | UI-05 | Nueva atención: programación | Una cita, cronograma recurrente completo o plazo documentario, según servicio; serie recurrente tipo Teams con ocurrencia editable, fecha límite del cronograma y disponibilidad del profesional visible (DEC-30 a 34) | B04 / D07–08, D14 |
 | Recepción | UI-06 | Nueva atención: Cliente/Tutor y consentimiento | Recuperar/registrar cinco datos comerciales; reutilizar identificación; verificar o registrar consentimiento aplicable y canales | B05–06 / D02, D09 |
 | Recepción / Pagos | UI-07 | Nueva atención: pago y confirmación | Resumen pactado, total/primera cuota, medio de pago, verificación y confirmación; mostrar resultado real | B07 / D06, D10 |
 | Recepción | UI-08 | Resultado de atención | Confirmación de cita/cronograma/documento, pago y saldo; comunicación por canales autorizados | B07 / D06, D08, D10, D14–15 |
 | Pacientes | UI-09 | Listado de pacientes | Buscar por DNI/nombre, consultar ficha; paginación si volumen lo requiere | B01 / D01 |
 | Pacientes | UI-10 | Ficha de paciente | Identificación, contratación, agenda, antecedentes pertinentes y saldos según permisos; sin celular/correo propios | B01–02, B08–10 / D01, D03, D06, D08–13 |
-| Agenda | UI-11 | Agenda operativa | Vista día/semana/mes; filtros por profesional y estado; seleccionar cita | B04, B08 / D07–08 |
-| Agenda | UI-12 | Detalle y gestión de cita | Ver datos y acciones permitidas: atendida, no asistió, cancelar/reprogramar; historial | B08 / D08, D11 |
+| Agenda | UI-11 | Agenda operativa | Vista día/semana/mes tipo Teams con libre/ocupado por profesional (DEC-34); filtros por profesional y estado; seleccionar cita | B04, B08 / D07–08 |
+| Agenda | UI-12 | Detalle y gestión de cita | Ver datos y acciones permitidas: atendida, no asistió, cancelar/reprogramar; cobrar la cuota pendiente antes de registrar «Asistió» (DEC-35); reprogramar con 24 h dentro de la fecha límite; historial | B08 / D08, D11 |
 | Contrataciones | UI-13 | Listado y detalle de contrataciones | Servicio, fechas, sesiones contratadas/consumidas/pendientes, importe y saldo; acceso a recuperación y suspensión | B03, B07–10 / D06, D08–13 |
-| Contrataciones | UI-14 | Recuperación excepcional | Sesión original, motivo, sustento, autorización y nueva fecha | B09 / D12 |
+| Contrataciones | UI-14 | Recuperación excepcional | Sesión original, motivo, sustento, autorización y nueva fecha; recuperación dentro de la fecha límite (DEC-33); autorización pendiente de definir (#26 del `10`) | B09 / D12 |
 | Contrataciones | UI-15 | Suspensión / reactivación | Motivo y autorización cuando corresponda, saldo preservado, reprogramación de pendientes | B10 / D13 |
-| Pagos | UI-16 | Consulta de pagos iniciales | Buscar y consultar pago registrado, contratación, medio, referencia, importe y saldo; sin operación de cuotas posteriores | B07 / D10 |
+| Pagos | UI-16 | Pagos y cuotas | Buscar y consultar pago registrado, contratación, medio, referencia, importe y saldo; cobro de cuotas por sesión (DEC-28, 29, 35); sin bandeja de mora | B07 / D10 |
 | Servicios documentarios | UI-17 | Solicitudes y entregas | Consultar servicio pagado, plazo y registrar entrega; sin cita ni consumo | B11 / D14 |
 | Configuración | UI-18 | Catálogo y condiciones | Consultar/administrar categorías, códigos, tarifas y ofertas autorizadas; cambios no retroactivos | B02–03 / D04–05 |
 | Configuración | UI-19 | Profesionales y disponibilidad | Consultar/gestionar disponibilidad y servicios habilitados según autorización y datos existentes; no RRHH | B04 / D07 |
 | Administración | UI-20 | Usuarios, perfil y preferencias | Reutilizar módulos de usuarios/cuenta existentes y sus controles de acceso | Base técnica existente |
 
-UI-02 a UI-08 son **vistas dentro de un único proceso**; no se exige que sean rutas independientes ni siete páginas separadas. UI-14 y UI-15 pueden ser paneles o diálogos dentro de UI-13; UI-06 puede utilizar paneles según contexto. UI-17–19 se incorporan solo con el alcance mínimo validado, evitando submódulos administrativos innecesarios. No incorporar bandejas de cobranza de cuotas ni pantallas de liquidación de honorarios (P01/P02). No existe una pantalla de historia clínica completa aprobada.
+UI-02 a UI-08 son **vistas dentro de un único proceso**; no se exige que sean rutas independientes ni siete páginas separadas. UI-14 y UI-15 pueden ser paneles o diálogos dentro de UI-13; UI-06 puede utilizar paneles según contexto. UI-17–19 se incorporan solo con el alcance mínimo validado, evitando submódulos administrativos innecesarios. No incorporar pantallas de liquidación de honorarios (P02) ni bandeja de mora; el cobro de cuotas se hace en UI-12/UI-16 según DEC-28, 29 y 35. No existe una pantalla de historia clínica completa aprobada.
 
 ## 3. Navegación Desktop First propuesta
 
@@ -185,6 +185,6 @@ El árbol es referencia de convención, no orden de creación ni nuevas rutas co
 2. Validar navegación y design system: paleta extraída del diseño previo, tipografía, tokens, shell y componentes de escritorio. Aprobar una pantalla de referencia antes de extender visualmente.
 3. Priorizar un incremento vertical de recepción: paciente → servicio/admisión → contratación → agenda → Cliente/Tutor/consentimiento → pago inicial → confirmación. Implementar por historias con UAT, no construir todas las pantallas aisladas con datos ficticios.
 4. Continuar operación de citas, excepciones y solicitudes documentarias, con las reglas mínimas definidas. Revisar dependencias de catálogo, disponibilidad y datos.
-5. Mantener P01 y P02 pendientes hasta definición; no implementar una pantalla de placeholder que simule una capacidad inexistente.
+5. Mantener P02 pendiente hasta definición (P01 queda definido en DEC-28, 29 y 35 del `10`); no implementar una pantalla de placeholder que simule una capacidad inexistente.
 
 No se fijan responsables, fechas, estimaciones ni prioridades contractuales. El responsable aprueba el alcance de cada incremento; Orchestrator crea/valida la SPEC técnica y el gate correspondiente. La aprobación visual no sustituye la funcional, y una maqueta no acredita implementación.
