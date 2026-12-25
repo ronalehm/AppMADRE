@@ -4,14 +4,20 @@ import { redirect } from "next/navigation";
 import { getDb } from "@/lib/db";
 import { can, parseRole, type Permission, type Role } from "@/lib/roles";
 
-export type Actor = { id: string; clerkUserId: string; email: string; role: Role };
+export type Actor = { id: string; clerkUserId: string; email: string; role: Role; isPsychologist: boolean };
 
-type AppUserRow = { id: string; clerk_user_id: string; email: string; role: unknown };
+type AppUserRow = { id: string; clerk_user_id: string; email: string; role: unknown; is_psychologist: unknown };
 
 function toActor(row: AppUserRow): Actor | null {
   const role = parseRole(row.role);
   return role
-    ? { id: row.id, clerkUserId: row.clerk_user_id, email: row.email, role }
+    ? {
+        id: row.id,
+        clerkUserId: row.clerk_user_id,
+        email: row.email,
+        role,
+        isPsychologist: row.is_psychologist === true,
+      }
     : null;
 }
 
@@ -21,7 +27,7 @@ async function findActor(clerkUserId: string): Promise<Actor | null> {
   const sql = getDb();
 
   const [linked] = await sql`
-    select id, clerk_user_id, email, role, status
+    select id, clerk_user_id, email, role, status, is_psychologist
     from app_users
     where clerk_user_id = ${clerkUserId}`;
 
@@ -45,7 +51,7 @@ async function findActor(clerkUserId: string): Promise<Actor | null> {
     where email = ${primary.emailAddress.toLowerCase()}
       and status = 'invited'
       and clerk_user_id is null
-    returning id, clerk_user_id, email, role`;
+    returning id, clerk_user_id, email, role, is_psychologist`;
 
   return activated ? toActor(activated as AppUserRow) : null;
 }
@@ -64,7 +70,7 @@ export async function requirePermission(permission: Permission): Promise<Actor> 
 
   const actor = await findActor(userId);
 
-  if (!actor || !can(actor.role, permission)) {
+  if (!actor || !can(actor.role, permission, actor.isPsychologist)) {
     redirect("/");
   }
 

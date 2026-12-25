@@ -77,6 +77,10 @@ describe("inviteInputSchema", () => {
     expect(inviteInputSchema.safeParse({ email, role: "user" }).success).toBe(false);
   });
 
+  it.each(["psychologist", "reception"])("accepts the %s role", (role) => {
+    expect(inviteInputSchema.safeParse({ email: "a@b.com", role }).success).toBe(true);
+  });
+
   it("rejects superadmin and extra keys", () => {
     expect(inviteInputSchema.safeParse({ email: "a@b.com", role: "superadmin" }).success).toBe(false);
     expect(inviteInputSchema.safeParse({ email: "a@b.com", role: "user", id: UUID }).success).toBe(false);
@@ -124,6 +128,19 @@ describe("editUserInputSchema", () => {
 
   it("accepts a role-only payload", () => {
     expect(ok(roleOnly)).toBe(true);
+  });
+
+  it("accepts the psychologist and reception roles", () => {
+    expect(ok({ ...full, role: "psychologist" })).toBe(true);
+    expect(ok({ ...roleOnly, role: "reception" })).toBe(true);
+  });
+
+  it("accepts the psychologist mark in both modes and rejects a non-boolean one", () => {
+    const mark = { isPsychologist: true, expectedIsPsychologist: false };
+    expect(ok({ ...full, ...mark })).toBe(true);
+    expect(ok({ ...roleOnly, ...mark })).toBe(true);
+    expect(ok({ ...full, isPsychologist: "true" })).toBe(false);
+    expect(ok({ ...roleOnly, expectedIsPsychologist: 1 })).toBe(false);
   });
 
   it("rejects superadmin as new role and an invalid expectedRole", () => {

@@ -7,7 +7,8 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ROLE_LABELS, type Role } from "@/lib/roles";
+import { Switch } from "@/components/ui/switch";
+import { can, ROLE_LABELS, type Role } from "@/lib/roles";
 import { updateUserAction } from "../actions/users.actions";
 import { editUserInputSchema, PANEL_ROLES } from "../schemas/users.schema";
 import type { UserRow } from "../types/users.types";
@@ -17,6 +18,8 @@ const TOO_LONG = "Máximo 50 caracteres.";
 const ROLE_ITEMS = Object.fromEntries(PANEL_ROLES.map((role) => [role, ROLE_LABELS[role]]));
 const ROLE_HINTS: Record<(typeof PANEL_ROLES)[number], string> = {
   user: "Acceso básico al panel",
+  psychologist: "Ve lo suyo y registra asistencia",
+  reception: "Pacientes, agenda y pagos",
   admin: "Gestiona usuarios",
 };
 
@@ -28,6 +31,8 @@ type ErrorKey = NameField | "role" | "form";
 function EditForm({ row, imageUrl, onSaved, onCancel }: FormProps) {
   const [values, setValues] = useState({ firstName: row.firstName ?? "", lastName: row.lastName ?? "" });
   const [role, setRole] = useState<Role>(row.role);
+  const storedMark = row.isPsychologist ?? false;
+  const [isPsychologist, setIsPsychologist] = useState(storedMark);
   const [errors, setErrors] = useState<Partial<Record<ErrorKey, string>>>({});
   const [isPending, startTransition] = useTransition();
   const firstId = useId();
@@ -36,12 +41,17 @@ function EditForm({ row, imageUrl, onSaved, onCancel }: FormProps) {
   const roleHintId = useId();
   const emailId = useId();
   const emailHintId = useId();
+  const markId = useId();
   const errorIds = { firstName: useId(), lastName: useId(), role: useId() };
   const name = displayName(row);
   // Invited rows: role-only mode, no name or email fields (RN-08). The server does not trust this.
   const roleOnly = row.status === "invited";
+  // Offered only where the mark adds permissions (RN-07): reception and administration.
+  const offersMark = !can(role, "agenda:read-own") && can(role, "agenda:read-own", true);
+  const mark = offersMark ? { isPsychologist, expectedIsPsychologist: storedMark } : {};
   const unchanged =
     role === row.role &&
+    (!offersMark || isPsychologist === storedMark) &&
     (roleOnly || (values.firstName === (row.firstName ?? "") && values.lastName === (row.lastName ?? "")));
 
   // No maxLength on the inputs: a long paste is not cut, the error shows up instead (D-U1-6).
@@ -52,7 +62,7 @@ function EditForm({ row, imageUrl, onSaved, onCancel }: FormProps) {
   function submit() {
     const parsed = editUserInputSchema.safeParse(
       roleOnly
-        ? { id: row.id, role, expectedRole: row.role }
+        ? { id: row.id, role, expectedRole: row.role, ...mark }
         : {
             id: row.id,
             ...values,
@@ -60,6 +70,7 @@ function EditForm({ row, imageUrl, onSaved, onCancel }: FormProps) {
             expectedFirstName: row.firstName,
             expectedLastName: row.lastName,
             expectedRole: row.role,
+            ...mark,
           },
     );
 
@@ -182,6 +193,15 @@ function EditForm({ row, imageUrl, onSaved, onCancel }: FormProps) {
         </p>
       </div>
 
+      {offersMark ? (
+        <div className="flex items-center gap-3">
+          <Label htmlFor={markId} className="flex-1 font-normal">
+            También atiende como psicólogo
+          </Label>
+          <Switch id={markId} checked={isPsychologist} disabled={isPending} onCheckedChange={setIsPsychologist} />
+        </div>
+      ) : null}
+
       {errors.form ? (
         <p role="alert" className="text-[13px] text-destructive">
           {errors.form}
@@ -200,7 +220,7 @@ function EditForm({ row, imageUrl, onSaved, onCancel }: FormProps) {
   );
 }
 
-// Edits name and role (role only for invited rows); the server repeats every check (RN-01, RN-04).
+// Edits name, role and psychologist mark (no name for invited rows); the server repeats every check (RN-01, RN-04).
 export function EditUserDialog({
   open,
   onOpenChange,
