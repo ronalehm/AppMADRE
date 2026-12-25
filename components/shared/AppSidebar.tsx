@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { NavUser } from "@/components/shared/NavUser";
@@ -17,7 +18,7 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { APP_NAME, visibleNavItems } from "@/lib/navigation";
+import { visibleNavItems } from "@/lib/navigation";
 import type { Role } from "@/lib/roles";
 
 function CollapseButton() {
@@ -40,16 +41,35 @@ export function AppSidebar({ role }: { role: Role }) {
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader className="gap-2 px-3 pt-5 group-data-[collapsible=icon]:items-center group-data-[collapsible=icon]:px-2">
-        <div className="flex items-center gap-2.5 group-data-[collapsible=icon]:flex-col">
-          <span
-            aria-hidden
-            className="brand-gradient flex size-7 shrink-0 items-center justify-center rounded-lg text-sm font-bold text-primary-foreground"
-          >
-            P
-          </span>
-          <span className="flex-1 truncate text-[17px] leading-[22px] font-semibold tracking-[-0.3px] group-data-[collapsible=icon]:hidden">
-            {APP_NAME}
-          </span>
+        <div className="flex items-center gap-2 group-data-[collapsible=icon]:flex-col">
+          {/* Expanded: full logo (viewBox 1692 × 572), light/dark swapped by CSS (R4). */}
+          <div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
+            <Image
+              src="/brand/madre-logo.svg"
+              alt="Centro Psicológico MADRE"
+              width={1692}
+              height={572}
+              loading="eager"
+              className="h-auto w-full dark:hidden"
+            />
+            <Image
+              src="/brand/madre-logo-dark.svg"
+              alt="Centro Psicológico MADRE"
+              width={1692}
+              height={572}
+              loading="eager"
+              className="hidden h-auto w-full dark:block"
+            />
+          </div>
+          {/* Collapsed (64 px): mark only. */}
+          <Image
+            src="/brand/madre-mark.svg"
+            alt="MADRE"
+            width={28}
+            height={28}
+            loading="eager"
+            className="hidden size-7 shrink-0 group-data-[collapsible=icon]:block"
+          />
           <CollapseButton />
         </div>
       </SidebarHeader>

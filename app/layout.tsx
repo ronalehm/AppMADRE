@@ -9,8 +9,9 @@ import { THEME_INIT_SCRIPT } from "@/modules/account";
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
 
 export const metadata: Metadata = {
-  title: "Plantilla Next.js",
-  description: "Plantilla base con Next.js, Clerk y Neon",
+  title: "MADRE · Centro Psicológico",
+  description: "Centro Psicológico MADRE",
+  icons: { icon: "/brand/madre-mark.svg" },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

@@ -1,7 +1,7 @@
 import { LayoutDashboard, type LucideIcon, Users } from "lucide-react";
 import { can, type Permission, type Role } from "@/lib/roles";
 
-export const APP_NAME = "Panel";
+export const APP_NAME = "MADRE";
 
 export type NavItem = {
   title: string;
