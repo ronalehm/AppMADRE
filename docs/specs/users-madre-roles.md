@@ -110,17 +110,17 @@ El resto de D01–D15 se compara en la spec de cada incremento. Por eso #18 qued
 
 ## Criterios de aceptación
 
-- [ ] AC-01 (RN-01, RN-02) Cada combinación de rol y permiso devuelve lo que indica la matriz.
-- [ ] AC-02 (RN-02, negativo) Un psicólogo no tiene `users:manage`, `patients:manage`, `payments:collect` ni `agenda:read-all`.
-- [ ] AC-03 (RN-02, negativo) Recepción no tiene `users:manage`, `catalog:manage` ni `exceptions:authorize`.
-- [ ] AC-04 (RN-03) Un admin cambia una fila `user` a `psychologist` o `reception` y la tabla muestra la etiqueta.
-- [ ] AC-05 (RN-03, negativo) `superadmin` como rol nuevo se rechaza sin escribir.
-- [ ] AC-06 (RN-04) Un admin puede invitar recepción y psicólogo, pero no admin.
-- [ ] AC-07 (RN-05, negativo) Recepción o psicólogo que abre `/dashboard/users` o llama a sus acciones no obtiene datos ni escribe.
-- [ ] AC-08 (RN-06, negativo) Un rol desconocido en la fila no da acceso.
-- [ ] AC-09 (RN-07) Una fila `admin` con la marca puede cargar sus horarios y conserva `users:manage`.
-- [ ] AC-10 (RN-07, negativo) La marca en una fila `user` no concede nada.
-- [ ] AC-11 (RN-08, negativo) Nadie cambia su propia marca, y un admin no cambia la de otro admin.
+- [x] AC-01 (RN-01, RN-02) Cada combinación de rol y permiso devuelve lo que indica la matriz.
+- [x] AC-02 (RN-02, negativo) Un psicólogo no tiene `users:manage`, `patients:manage`, `payments:collect` ni `agenda:read-all`.
+- [x] AC-03 (RN-02, negativo) Recepción no tiene `users:manage`, `catalog:manage` ni `exceptions:authorize`.
+- [x] AC-04 (RN-03) Un admin cambia una fila `user` a `psychologist` o `reception` y la tabla muestra la etiqueta.
+- [x] AC-05 (RN-03, negativo) `superadmin` como rol nuevo se rechaza sin escribir.
+- [x] AC-06 (RN-04) Un admin puede invitar recepción y psicólogo, pero no admin.
+- [x] AC-07 (RN-05, negativo) Recepción o psicólogo que abre `/dashboard/users` o llama a sus acciones no obtiene datos ni escribe.
+- [x] AC-08 (RN-06, negativo) Un rol desconocido en la fila no da acceso.
+- [x] AC-09 (RN-07) Una fila `admin` con la marca puede cargar sus horarios y conserva `users:manage`.
+- [x] AC-10 (RN-07, negativo) La marca en una fila `user` no concede nada.
+- [x] AC-11 (RN-08, negativo) Nadie cambia su propia marca, y un admin no cambia la de otro admin.
 
 ## Trazabilidad
 
@@ -155,8 +155,8 @@ Aplicar la migración en la base de MADRE requiere una orden expresa del respons
 
 ### Fase 1
 
-- [ ] T1: roles, permisos, marca y migración · archivos: `lib/roles.ts`, `lib/roles.test.ts`, `lib/auth.ts`, `lib/auth.test.ts`, `db/migrations/0006_app_users_madre_roles.sql` · depende de: — · secuencial (base)
-- [ ] T2: asignación desde usuarios · archivos: `modules/users/schemas/users.schema.ts`, `modules/users/schemas/users.schema.test.ts`, `modules/users/services/users.service.ts`, `modules/users/services/users.service.test.ts`, `modules/users/types/users.types.ts`, `modules/users/actions/users.actions.test.ts`, `modules/users/utils/userPermissions.test.ts`, `modules/users/components/EditUserDialog.tsx`, `modules/users/components/UserDetailSheet.tsx` · depende de: T1 · secuencial
+- [x] T1: roles, permisos, marca y migración · archivos: `lib/roles.ts`, `lib/roles.test.ts`, `lib/auth.ts`, `lib/auth.test.ts`, `db/migrations/0006_app_users_madre_roles.sql` · depende de: — · secuencial (base)
+- [x] T2: asignación desde usuarios · archivos: `modules/users/schemas/users.schema.ts`, `modules/users/schemas/users.schema.test.ts`, `modules/users/services/users.service.ts`, `modules/users/services/users.service.test.ts`, `modules/users/types/users.types.ts`, `modules/users/actions/users.actions.test.ts`, `modules/users/utils/userPermissions.test.ts`, `modules/users/components/EditUserDialog.tsx`, `modules/users/components/UserDetailSheet.tsx` · depende de: T1 · secuencial
 
 ## Preguntas abiertas
 
