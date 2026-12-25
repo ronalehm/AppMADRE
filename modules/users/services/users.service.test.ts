@@ -46,7 +46,7 @@ const REDIRECT = "https://app.example.com/sign-up";
 const R12 =
   "not (role = 'superadmin' and status = 'active' and (select count(*) from app_users where role = 'superadmin' and status = 'active') <= 1)";
 
-const actorWith = (role: Role): Actor => ({ id: ACTOR_ID, clerkUserId: "user_actor", email: "actor@example.com", role });
+const actorWith = (role: Role): Actor => ({ id: ACTOR_ID, clerkUserId: "user_actor", email: "actor@example.com", role, isPsychologist: false });
 const SUPER = actorWith("superadmin");
 const ADMIN = actorWith("admin");
 const USER = actorWith("user");
@@ -127,6 +127,7 @@ describe("listUsers (CA-47, CA-49)", () => {
     status: clerkUserId ? "active" : "invited",
     clerk_user_id: clerkUserId,
     clerk_deleted: false,
+    is_psychologist: false,
     created_at: new Date("2026-11-01T10:00:00Z"),
     position: n,
   });
@@ -204,6 +205,7 @@ describe("listUsers (CA-47, CA-49)", () => {
         role: "user",
         status: "active",
         linked: true,
+        isPsychologist: false,
         createdAt: "2026-11-01T10:00:00.000Z",
       },
       {
@@ -214,6 +216,7 @@ describe("listUsers (CA-47, CA-49)", () => {
         role: "user",
         status: "invited",
         linked: false,
+        isPsychologist: false,
         createdAt: "2026-11-01T10:00:00.000Z",
       },
     ]);
@@ -221,6 +224,15 @@ describe("listUsers (CA-47, CA-49)", () => {
     expect(listing.identityRowIds).toEqual(["row-17"]);
     expect(listing.deletedSignalRowIds).toEqual([]);
     expect(JSON.stringify(listing.page)).not.toContain("user_17");
+  });
+
+  it("reads the psychologist mark of each row", async () => {
+    sqlMock.mockResolvedValueOnce([{ ...dbRow(1, "c1"), role: "admin", is_psychologist: true }]);
+
+    const listing = await listUsers(SUPER, query());
+
+    expect(sqlText(sqlCalls()[0])).toContain("f.is_psychologist");
+    expect(listing.page.rows[0].isPsychologist).toBe(true);
   });
 
   it.each([
@@ -844,8 +856,8 @@ describe("changeUserRole (USERS-1b)", () => {
   const ROLE_FAILED = "No se pudo cambiar el rol. Recarga la página.";
 
   it.each([
-    ["superadmin", SUPER, ["user", "admin"], true],
-    ["admin", ADMIN, ["user"], false],
+    ["superadmin", SUPER, ["user", "psychologist", "reception", "admin"], true],
+    ["admin", ADMIN, ["user", "psychologist", "reception"], false],
   ] as [string, Actor, Role[], boolean][])(
     "%s: one statement with the manageable-rows filter, both row branches, the server-computed superadmin flag and R12",
     async (_, actor, manageable, isSuper) => {
@@ -856,9 +868,9 @@ describe("changeUserRole (USERS-1b)", () => {
       expect(sqlMock).toHaveBeenCalledTimes(1);
       const call = sqlCalls()[0];
       expect(sqlText(call)).toBe(
-        `update app_users set role = $, updated_at = now() where id = $ and id <> $ and role = any($) and ((status = 'active' and clerk_user_id is not null) or ($::boolean and status = 'invited' and clerk_user_id is null)) and role is distinct from $ and ${R12} returning id`,
+        `update app_users set role = coalesce($, role), is_psychologist = coalesce($::boolean, is_psychologist), updated_at = now() where id = $ and id <> $ and role = any($) and ((status = 'active' and clerk_user_id is not null) or ($::boolean and status = 'invited' and clerk_user_id is null)) and (role is distinct from coalesce($, role) or is_psychologist is distinct from coalesce($::boolean, is_psychologist)) and ${R12} returning id`,
       );
-      expect(params(call)).toEqual(["admin", ROW_ID, ACTOR_ID, manageable, isSuper, "admin"]);
+      expect(params(call)).toEqual(["admin", null, ROW_ID, ACTOR_ID, manageable, isSuper, "admin", null]);
     },
   );
 
@@ -876,8 +888,38 @@ describe("changeUserRole (USERS-1b)", () => {
     expect(writes()).toHaveLength(1);
   });
 
+  it.each(["psychologist", "reception"] as const)("AC-04: an admin changes a row to %s", async (role) => {
+    sqlMock.mockResolvedValueOnce([{ id: ROW_ID }]);
+
+    await changeUserRole(ADMIN, { id: ROW_ID, role });
+
+    expect(params(sqlCalls()[0])[0]).toBe(role);
+  });
+
+  it("mark only: the role is left as it is and the same manageable-rows filter applies", async () => {
+    sqlMock.mockResolvedValueOnce([{ id: ROW_ID }]);
+
+    await changeUserRole(ADMIN, { id: ROW_ID, isPsychologist: true });
+
+    expect(params(sqlCalls()[0])).toEqual([
+      null,
+      true,
+      ROW_ID,
+      ACTOR_ID,
+      ["user", "psychologist", "reception"],
+      false,
+      null,
+      true,
+    ]);
+  });
+
+  it("AC-11: nobody changes their own mark", async () => {
+    await expect(changeUserRole(SUPER, { id: ACTOR_ID, isPsychologist: true })).rejects.toThrow(FORBIDDEN);
+    expect(sqlMock).not.toHaveBeenCalled();
+  });
+
   it("admin limits unchanged (AC-13, AC-16): assignableRoles, invite, revoke, activate and resend stay closed", async () => {
-    expect(assignableRoles("admin")).toEqual(["user"]);
+    expect(assignableRoles("admin")).toEqual(["user", "psychologist", "reception"]);
 
     await expect(inviteUser(ADMIN, { email: "a@b.com", role: "admin" }, REDIRECT)).rejects.toThrow(FORBIDDEN);
 
@@ -889,7 +931,7 @@ describe("changeUserRole (USERS-1b)", () => {
       await expect(resendInvitation(ADMIN, { id: ROW_ID }, REDIRECT)).rejects.toThrow(FORBIDDEN);
       sqlMock.mockResolvedValueOnce([]);
       await expect(activateUser(ADMIN, { id: ROW_ID })).rejects.toBeInstanceOf(UsersError);
-      expect(params(sqlCalls().at(-1)!)).toContainEqual(["user"]);
+      expect(params(sqlCalls().at(-1)!)).toContainEqual(["user", "psychologist", "reception"]);
       expect(clerk.invitations.revokeInvitation).not.toHaveBeenCalled();
       expect(clerk.invitations.createInvitation).not.toHaveBeenCalled();
     }
@@ -920,7 +962,7 @@ describe("revokeUser (CA-15, CA-19)", () => {
     expect(sqlText(update)).toBe(
       `update app_users set status = 'revoked', updated_at = now() where id = $ and status = $ and invitation_id is not distinct from $ and id <> $ and role = any($) and ${R12} returning id`,
     );
-    expect(params(update)).toEqual([ROW_ID, "invited", "inv_x", ACTOR_ID, ["user"]]);
+    expect(params(update)).toEqual([ROW_ID, "invited", "inv_x", ACTOR_ID, ["user", "psychologist", "reception"]]);
     expect(clerk.invitations.revokeInvitation.mock.invocationCallOrder[0]).toBeLessThan(
       sqlMock.mock.invocationCallOrder[1],
     );
@@ -953,7 +995,7 @@ describe("revokeUser (CA-15, CA-19)", () => {
     await revokeUser(SUPER, { id: ROW_ID });
 
     expect(clerk.invitations.revokeInvitation).not.toHaveBeenCalled();
-    expect(params(sqlCalls()[1])).toEqual([ROW_ID, "active", null, ACTOR_ID, ["user", "admin"]]);
+    expect(params(sqlCalls()[1])).toEqual([ROW_ID, "active", null, ACTOR_ID, ["user", "psychologist", "reception", "admin"]]);
   });
 
   it("concurrent resend: zero rows throws without more writes and only X was revoked", async () => {
@@ -996,7 +1038,7 @@ describe("activateUser (CA-46, CA-19)", () => {
     expect(sqlText(call)).toBe(
       `update app_users set status = 'active', updated_at = now() where id = $ and status = 'revoked' and clerk_user_id is not null and id <> $ and role = any($) and ${R12} returning id`,
     );
-    expect(params(call)).toEqual([ROW_ID, ACTOR_ID, ["user"]]);
+    expect(params(call)).toEqual([ROW_ID, ACTOR_ID, ["user", "psychologist", "reception"]]);
     expect(clerk.invitations.createInvitation).not.toHaveBeenCalled();
     expect(clerk.invitations.revokeInvitation).not.toHaveBeenCalled();
   });
@@ -1035,7 +1077,7 @@ describe("resendInvitation (CA-13)", () => {
     expect(sqlText(update)).toBe(
       "update app_users set invitation_id = $, updated_at = now() where id = $ and status = 'invited' and invitation_id is not distinct from $ and role = any($) returning id",
     );
-    expect(params(update)).toEqual(["inv_new", ROW_ID, "inv_old", ["user"]]);
+    expect(params(update)).toEqual(["inv_new", ROW_ID, "inv_old", ["user", "psychologist", "reception"]]);
 
     const revokeAt = clerk.invitations.revokeInvitation.mock.invocationCallOrder[0];
     const createAt = clerk.invitations.createInvitation.mock.invocationCallOrder[0];
@@ -1122,7 +1164,7 @@ describe("recoverUserAccess (SPEC sync-clerk-neon)", () => {
     expect(sqlText(update)).toBe(
       "update app_users set clerk_user_id = null, status = 'invited', invitation_id = $, updated_at = now() where id = $ and status = 'active' and clerk_user_id = $ and invitation_id is not distinct from $ and role = $ and email = $ and id <> $ and role <> 'superadmin' and role = any($) returning id",
     );
-    expect(params(update)).toEqual(["inv_new", ROW_ID, CLERK_ID, "inv_old", "user", EMAIL, ACTOR_ID, ["user"]]);
+    expect(params(update)).toEqual(["inv_new", ROW_ID, CLERK_ID, "inv_old", "user", EMAIL, ACTOR_ID, ["user", "psychologist", "reception"]]);
     expect(clerk.invitations.revokeInvitation).not.toHaveBeenCalled();
   });
 
@@ -1372,7 +1414,7 @@ describe("updateUserName (USERS-1)", () => {
       "Pérez",
       ROW_ID,
       ACTOR_ID,
-      actor.role === "superadmin" ? ["user", "admin"] : ["user"],
+      actor.role === "superadmin" ? ["user", "psychologist", "reception", "admin"] : ["user", "psychologist", "reception"],
       "user_target",
       "Ana",
       "Perez",
@@ -1524,7 +1566,7 @@ describe("updateUser (USERS-1b)", () => {
     await updateUser(SUPER, ROLE_ONLY);
 
     expect(sqlMock).toHaveBeenCalledTimes(1);
-    expect(sqlText(sqlCalls()[0])).toMatch(/^update app_users set role = \$/);
+    expect(sqlText(sqlCalls()[0])).toMatch(/^update app_users set role = coalesce\(\$, role\)/);
     expect(clerk.users.updateUser).not.toHaveBeenCalled();
   });
 
@@ -1566,6 +1608,51 @@ describe("updateUser (USERS-1b)", () => {
       "update app_users set role =",
     ]);
     expect(clerk.users.updateUser.mock.invocationCallOrder[0]).toBeLessThan(sqlMock.mock.invocationCallOrder[1]);
+  });
+
+  it("only the mark changed: one update that leaves the role alone, no Clerk", async () => {
+    sqlMock.mockResolvedValueOnce([{ id: ROW_ID }]);
+
+    await updateUser(SUPER, {
+      ...ROLE_ONLY,
+      role: "admin",
+      expectedRole: "admin",
+      isPsychologist: true,
+      expectedIsPsychologist: false,
+    });
+
+    expect(clerk.users.updateUser).not.toHaveBeenCalled();
+    expect(writes()).toHaveLength(1);
+    expect(params(writes()[0]).slice(0, 2)).toEqual([null, true]);
+  });
+
+  it("an unchanged mark is not written along with a role change", async () => {
+    sqlMock.mockResolvedValueOnce([{ id: ROW_ID }]);
+
+    await updateUser(SUPER, { ...ROLE_ONLY, isPsychologist: true, expectedIsPsychologist: true });
+
+    expect(params(writes()[0]).slice(0, 2)).toEqual(["admin", null]);
+  });
+
+  it("AC-11: an admin cannot change the mark of another admin (the row is outside its manageable roles)", async () => {
+    sqlMock.mockResolvedValueOnce([]);
+
+    await expect(
+      updateUser(ADMIN, {
+        ...ROLE_ONLY,
+        expectedRole: "admin",
+        isPsychologist: true,
+        expectedIsPsychologist: false,
+      }),
+    ).rejects.toThrow(ROLE_FAILED);
+    expect(params(writes()[0])).toContainEqual(["user", "psychologist", "reception"]);
+  });
+
+  it("AC-11: the own mark is rejected before touching anything", async () => {
+    await expect(
+      updateUser(SUPER, { ...ROLE_ONLY, id: ACTOR_ID, isPsychologist: true, expectedIsPsychologist: false }),
+    ).rejects.toThrow(FORBIDDEN);
+    expect(sqlMock).not.toHaveBeenCalled();
   });
 
   it("nothing changed: no calls", async () => {

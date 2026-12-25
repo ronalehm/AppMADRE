@@ -63,9 +63,25 @@ describe("getActor", () => {
       clerkUserId: CLERK_ID,
       email: "ana@example.com",
       role: "user",
+      isPsychologist: false,
     });
     expect(sqlMock).toHaveBeenCalledTimes(1);
+    expect(sqlText(sqlMock.mock.calls[0])).toContain("is_psychologist from app_users");
     expect(sqlMock.mock.calls[0].slice(1)).toEqual([CLERK_ID]);
+  });
+
+  it("RN-07: reads the psychologist mark from app_users", async () => {
+    signedIn();
+    sqlMock.mockResolvedValueOnce([row({ role: "admin", is_psychologist: true })]);
+
+    expect((await getActor())?.isPsychologist).toBe(true);
+  });
+
+  it("AC-08: returns null for a linked active row with an unknown role", async () => {
+    signedIn();
+    sqlMock.mockResolvedValueOnce([row({ role: "owner", is_psychologist: true })]);
+
+    expect(await getActor()).toBeNull();
   });
 
   it.each(["revoked", "invited"])("returns null for a linked %s row without updating", async (status) => {
@@ -79,14 +95,16 @@ describe("getActor", () => {
 
   it("links an invited unlinked row by verified email in one atomic update", async () => {
     signedIn();
-    sqlMock.mockResolvedValueOnce([]).mockResolvedValueOnce([row({ role: "admin" })]);
+    sqlMock.mockResolvedValueOnce([]).mockResolvedValueOnce([row({ role: "admin", is_psychologist: true })]);
 
     expect(await getActor()).toEqual({
       id: "row-1",
       clerkUserId: CLERK_ID,
       email: "ana@example.com",
       role: "admin",
+      isPsychologist: true,
     });
+    expect(sqlText(sqlMock.mock.calls[1])).toContain("returning id, clerk_user_id, email, role, is_psychologist");
 
     expect(sqlMock).toHaveBeenCalledTimes(2);
     const update = sqlMock.mock.calls[1];
@@ -183,10 +201,38 @@ describe("requirePermission", () => {
     expect(await requirePermission("users:manage")).toMatchObject({ role: "admin" });
     expect(redirectMock).not.toHaveBeenCalled();
   });
+
+  it("AC-08: redirects to / with an unknown role in the row", async () => {
+    signedIn();
+    sqlMock.mockResolvedValueOnce([row({ role: "owner" })]);
+    await expect(requirePermission("dashboard:view")).rejects.toThrow("REDIRECT /");
+    expect(redirectMock).toHaveBeenCalledWith("/");
+  });
+
+  it("AC-09: a marked admin gets the psychologist permissions and keeps users:manage", async () => {
+    signedIn();
+    sqlMock.mockResolvedValue([row({ role: "admin", is_psychologist: true })]);
+
+    await expect(requirePermission("availability:submit-own")).resolves.toMatchObject({ isPsychologist: true });
+    await expect(requirePermission("users:manage")).resolves.toMatchObject({ role: "admin" });
+    expect(redirectMock).not.toHaveBeenCalled();
+  });
+
+  it("AC-09: an unmarked admin cannot submit its own availability", async () => {
+    signedIn();
+    sqlMock.mockResolvedValueOnce([row({ role: "admin", is_psychologist: false })]);
+    await expect(requirePermission("availability:submit-own")).rejects.toThrow("REDIRECT /");
+  });
+
+  it("AC-10: the mark grants nothing to a user row", async () => {
+    signedIn();
+    sqlMock.mockResolvedValueOnce([row({ role: "user", is_psychologist: true })]);
+    await expect(requirePermission("availability:submit-own")).rejects.toThrow("REDIRECT /");
+  });
 });
 
 describe("syncOwnIdentity", () => {
-  const actor = { id: "row-1", clerkUserId: CLERK_ID, email: "old@example.com", role: "user" as const };
+  const actor = { id: "row-1", clerkUserId: CLERK_ID, email: "old@example.com", role: "user" as const, isPsychologist: false };
   const namesCall = () => sqlMock.mock.calls.find((call) => sqlText(call).includes("set first_name"));
   const emailCall = () => sqlMock.mock.calls.find((call) => sqlText(call).includes("set email"));
 
