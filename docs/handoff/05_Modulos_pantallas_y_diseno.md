@@ -3,7 +3,8 @@
 **Versión:** v0.2 · 13/12/2026  
 **Estado:** propuesta para Product Roadmap y validación visual, no diseño aprobado ni autorización de implementación.  
 **Decisiones del responsable:** Desktop First; tomar Lab Lansier como referencia de estructura y componentes; del diseño anterior de MADRE rescatar únicamente la paleta de colores. No heredar sus flujos ni navegación.  
-**Dependencias:** `01_Flujo_de_negocio.md`, `02_Flujos_detallados.md`, `03_Flujos_tecnicos_referencia.md`, `04_Diccionario_de_datos.md`.
+**Dependencias:** `01_Flujo_de_negocio.md`, `02_Flujos_detallados.md`, `03_Flujos_tecnicos_referencia.md`, `04_Diccionario_de_datos.md`.  
+**Alineación:** conforme a `10_Decisiones_13-12-2026.md` (DEC-01 a DEC-44); roadmap en `11_Roadmap_incrementos.md` v0.3.
 
 ## 1. Principio de organización
 
@@ -14,14 +15,14 @@ La pantalla se define por una necesidad operativa, no por una tabla ni por cada 
 | Módulo | ID pantalla | Pantalla / vista | Funcionalidad mínima | Proceso / datos |
 |---|---|---|---|---|
 | Inicio | UI-01 | Inicio operativo | Citas de hoy, próximas citas, cuotas a cobrar hoy, acceso directo a nueva atención y búsqueda de paciente; indicadores solo si aportan a recepción | B01, B08 / D01, D08 |
-| Recepción | UI-02 | Nueva atención: paciente | Buscar por DNI; recuperar ficha o registrar; clasificación automática; conservar contexto de paciente previo/nuevo | B01 / D01 |
+| Recepción | UI-02 | Nueva atención: paciente | Buscar por DNI o CE (DEC-07); recuperar ficha o registrar; clasificación automática; conservar contexto de paciente previo/nuevo | B01 / D01 |
 | Recepción | UI-03 | Nueva atención: servicio y admisión | Seleccionar categoría y servicio; mostrar solo motivo o decisiones terapéuticas 02.1 | B02 / D03–04 |
 | Recepción | UI-04 | Nueva atención: contratación | Elegir opción comercial válida; ver precio, descuento, cantidad y forma de pago | B03 / D04–06 |
 | Recepción / Agenda | UI-05 | Nueva atención: programación | Una cita, cronograma recurrente completo o plazo documentario, según servicio; serie recurrente tipo Teams con ocurrencia editable, fecha límite del cronograma y disponibilidad del profesional visible (DEC-30 a 34) | B04 / D07–08, D14 |
 | Recepción | UI-06 | Nueva atención: Cliente/Tutor y consentimiento | Recuperar/registrar cinco datos comerciales; reutilizar identificación; verificar o registrar consentimiento aplicable y canales | B05–06 / D02, D09 |
 | Recepción / Pagos | UI-07 | Nueva atención: pago y confirmación | Resumen pactado, total/primera cuota, medio de pago, verificación y confirmación; mostrar resultado real | B07 / D06, D10 |
 | Recepción | UI-08 | Resultado de atención | Confirmación de cita/cronograma/documento, pago y saldo; comunicación por canales autorizados | B07 / D06, D08, D10, D14–15 |
-| Pacientes | UI-09 | Listado de pacientes | Buscar por DNI/nombre, consultar ficha; paginación si volumen lo requiere | B01 / D01 |
+| Pacientes | UI-09 | Listado de pacientes | Buscar por DNI o CE/nombre (DEC-07), consultar ficha; paginación si volumen lo requiere | B01 / D01 |
 | Pacientes | UI-10 | Ficha de paciente | Identificación, contratación, agenda, antecedentes pertinentes y saldos según permisos; sin celular/correo propios | B01–02, B08–10 / D01, D03, D06, D08–13 |
 | Agenda | UI-11 | Agenda operativa | Vista día/semana/mes tipo Teams con libre/ocupado por profesional (DEC-34); filtros por profesional y estado; seleccionar cita | B04, B08 / D07–08 |
 | Agenda | UI-12 | Detalle y gestión de cita | Ver datos y acciones permitidas: atendida, no asistió, cancelar/reprogramar; cobrar la cuota pendiente antes de registrar «Asistió» (DEC-35); reprogramar con 24 h dentro de la fecha límite; historial | B08 / D08, D11 |
@@ -64,7 +65,7 @@ Composición de escritorio: título único, indicador discreto de etapa y área 
 
 | Etapa | Campos / componentes | Resultado para avanzar |
 |---|---|---|
-| 1. Paciente | DNI, búsqueda, nombres, apellidos, nacimiento; clasificación calculada | Paciente identificado, contexto previo preservado |
+| 1. Paciente | DNI o CE (DEC-07), búsqueda, nombres, apellidos, nacimiento; clasificación calculada | Paciente identificado, contexto previo preservado |
 | 2. Servicio | Selector categoría/servicio; motivo o flujo terapéutico 02.1 con campos condicionales | Admisión habilitada o consulta previa aceptada |
 | 3. Condiciones | Modalidad, oferta, importe, cantidad, condiciones de pago | Importe/alcance coherente |
 | 4. Programación | Cita individual, serie de sesiones o plazo de documento | Programación completa y aceptada |
@@ -181,10 +182,12 @@ El árbol es referencia de convención, no orden de creación ni nuevas rutas co
 
 ## 7. Orden de trabajo para Product Roadmap (propuesta)
 
+> **Nota:** el orden de trabajo lo rige `11_Roadmap_incrementos.md` v0.3, que sustituye esta sección y prevalece ante cualquier discrepancia. El contenido siguiente se conserva como referencia histórica.
+
 1. Revisar AppMADRE local y sus historias/documentos; reconciliar datos, flujos y catálogo con lo existente. No recrear lo que funciona.
 2. Validar navegación y design system: paleta extraída del diseño previo, tipografía, tokens, shell y componentes de escritorio. Aprobar una pantalla de referencia antes de extender visualmente.
 3. Priorizar un incremento vertical de recepción: paciente → servicio/admisión → contratación → agenda → Cliente/Tutor/consentimiento → pago inicial → confirmación. Implementar por historias con UAT, no construir todas las pantallas aisladas con datos ficticios.
 4. Continuar operación de citas, excepciones y solicitudes documentarias, con las reglas mínimas definidas. Revisar dependencias de catálogo, disponibilidad y datos.
-5. Mantener P02 pendiente hasta definición (P01 queda definido en DEC-28, 29 y 35 del `10`); no implementar una pantalla de placeholder que simule una capacidad inexistente.
+5. Mantener P02 pendiente hasta definición (P01 queda definido en DEC-28, 29, 35 y 38 a 44 del `10`; la mora sigue pendiente, #27); no implementar una pantalla de placeholder que simule una capacidad inexistente.
 
-No se fijan responsables, fechas, estimaciones ni prioridades contractuales. El responsable aprueba el alcance de cada incremento; Orchestrator crea/valida la SPEC técnica y el gate correspondiente. La aprobación visual no sustituye la funcional, y una maqueta no acredita implementación.
+No se fijan responsables, fechas ni prioridades contractuales; las estimaciones preliminares S/M/L están en el `11`. El responsable aprueba el alcance de cada incremento; Orchestrator crea/valida la SPEC técnica y el gate correspondiente. La aprobación visual no sustituye la funcional, y una maqueta no acredita implementación.

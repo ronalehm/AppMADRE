@@ -4,7 +4,8 @@
 **Fecha:** 13/12/2026  
 **Destino:** Product Roadmap / Orchestrator / Claude Code  
 **Estado:** catálogo, tarifas base y condiciones expresamente suministradas confirmados por el usuario; excepciones de aplicación no documentadas permanecen abiertas.  
-**Moneda:** PEN (S/). Todos los montos se muestran con dos decimales.
+**Moneda:** PEN (S/). Todos los montos se muestran con dos decimales.  
+**Alineación:** conforme a `10_Decisiones_13-12-2026.md` (DEC-01 a DEC-44); roadmap en `11_Roadmap_incrementos.md` v0.3.
 
 ## 0. Propósito, alcance y relación con el handoff anterior
 
@@ -14,7 +15,7 @@ Este anexo establece la referencia comercial que utilizará APP MADRE al selecci
 - Usar los precios, descuentos y cuotas de las fuentes F01–F08. Los descuentos generales y las ofertas específicas son condiciones distintas; no eliminar una por existir otra.
 - Mantener el flujo continuo: paciente → servicio/admisión → condiciones comerciales → cita/cronograma o plazo → aceptación → Cliente/Tutor y consentimiento aplicable → pago → confirmación.
 - Trazabilidad con v0.2: B02 (selección/admisión), B03 (condiciones), B04 (programación), B05–B07 (Cliente/Tutor, consentimiento, pago y confirmación); D04 (catálogo), D05 (oferta), D06 (contratación), D10 (pago); UI-03/04/05/07/08 y UI-18 (catálogo/condiciones), UI-13 (consulta de contratación), UI-17 (servicios documentarios).
-- P01 (operación de pagos de cuotas posteriores) y P02 (liquidación de honorarios) quedan pendientes. Registrar las condiciones pactadas NO autoriza implementar cobranza, restricciones de citas, abonos o liquidaciones.
+- P01 (operación de pagos de cuotas posteriores): definido para el proceso ordinario de pago de cuotas por DEC-28, 29, 35 y 38 a 44 (`10` §8); siguen pendientes la mora (#27) y el momento de la segunda cuota de los integrales (#28). P02 (liquidación de honorarios) queda pendiente. Registrar las condiciones pactadas NO autoriza implementar abonos no pactados, reglas de mora ni liquidaciones.
 - Los códigos son los del Excel; no se presupone que `demo-catalog.ts` o `0010_madre_reception_catalog.sql` existan en el checkout actual. No se ha consultado Neon ni verificado vigencia real de ofertas en producción. Este anexo no autoriza migraciones ni cambios de código.
 
 ## 1. Fuentes incluidas y prioridad de interpretación
@@ -181,7 +182,7 @@ La imagen dice «Por sesión S/. 60.00 - previo pago». Los precios finales y el
 | 24 | 2 | 324.00 | 9.ª sesión | 324.00 |
 | 24 | 3 | 324.00 | 18.ª sesión | 0.00 |
 
-Aplicabilidad: el volante no enumera códigos de servicio, ni vigencia. No aplicar a todos los servicios de S/60 solo por coincidir la tarifa. Los momentos son los establecidos en el volante; P01 determinará cómo se gestiona posteriormente la cuota.
+Aplicabilidad: el volante no enumera códigos de servicio, ni vigencia. No aplicar a todos los servicios de S/60 solo por coincidir la tarifa. Los momentos son los establecidos en el volante; la gestión posterior de la cuota se rige por DEC-28, 29, 35 y 41.
 
 ### OF-03 — Paquetes de acompañamiento, tarifa base S/50 (F08)
 
@@ -275,7 +276,7 @@ flowchart TD
     S --> T((Entregar confirmacion y cronograma o plazo))
 ```
 
-El flujo no incorpora reservas provisionales ni espera de pago: el cliente acepta el cronograma y paga en el mismo proceso. El resultado negativo de verificación permite corregir en el mismo acto o terminar sin confirmación; no convierte la contratación en una reserva pendiente.
+El flujo no incorpora reservas provisionales ni espera de pago en la contratación: el cliente acepta el cronograma y paga en el mismo proceso la primera cuota o el pago único; las cuotas posteriores se pagan antes de la sesión asociada (DEC-26, 28, 29). El resultado negativo de verificación permite corregir en el mismo acto o terminar sin confirmación; no convierte la contratación en una reserva pendiente.
 
 ### 6.1 Comportamiento funcional mínimo en recepción
 
@@ -302,7 +303,7 @@ El flujo no incorpora reservas provisionales ni espera de pago: el cliente acept
 | 12 sesiones con OF-02 autorizada | 684.00; pago inicial 342.00; saldo 342.00; conservar cuota 5.ª. |
 | 24 sesiones con OF-03 autorizada | 1,020.00; pago inicial 340.00; saldo 680.00; cuotas pactadas en 7.ª y 14.ª. |
 | 24 sesiones con OF-04 autorizada | 792.00; no aplicar otro descuento, no crear cuotas no descritas. |
-| 6 sesiones de evaluación integral de menores | 500.00; cronograma 6; pago inicial 250.00 según condición 50/50; segunda cuota de 250.00 sin fecha inventada. |
+| 6 sesiones de evaluación integral de menores | 500.00; cronograma 6; pago inicial 250.00 según condición 50/50; segunda cuota de 250.00 sin fecha inventada (momento pendiente, #28). |
 | 3 sesiones de evaluación por un área | 250.00; cronograma 3; no descuento. |
 | Informe evolutivo | 350.00; plazo 3 días hábiles posteriores al pago; sin cita. |
 | Cambio de tarifa tras contratación | Conserva total y cuotas pactadas anteriormente. |
@@ -330,7 +331,7 @@ Campos lógicos de negocio, no definición de tablas nuevas ni instrucción de m
 | D06 | Condición aplicada | Referencia y versión/valores pactados | Cambios futuros no alteran el contrato. |
 | D06 | Modalidad de pago pactada | Pago único o fraccionamiento autorizado | No introducir facilidades no aprobadas. |
 | D10 | Importe inicial, medio y verificación | Importe + medio + estado | Según lo pactado y verificado, no simular confirmación. |
-| D10 | Cuota pactada y saldo económico | Importe / número de sesión o fecha si existe | Independiente del saldo de sesiones. Cuotas posteriores operativas son P01. |
+| D10 | Cuota pactada y saldo económico | Importe / número de sesión o fecha si existe | Independiente del saldo de sesiones. Cuotas posteriores: P01 definido para el proceso ordinario de pago de cuotas por DEC-28, 29, 35 y 38 a 44 (`10` §8); siguen pendientes la mora (#27) y el momento de la segunda cuota de los integrales (#28). |
 
 Administración comercial (UI-18): mantener los parámetros autorizados de servicios, tarifas y ofertas para futuros cambios, sin alterar las contrataciones ya aceptadas. Recepción usa las condiciones configuradas; no necesita editar los parámetros durante cada cobro.
 
@@ -382,7 +383,7 @@ Estos casos son valores esperados, no resultados de pruebas ejecutadas contra la
 | CA-COM-16 | OF-03, 12 sesiones | S/540.00 = 270.00 + 270.00; segunda en 5.ª. |
 | CA-COM-17 | OF-03, 24 sesiones | S/1,020.00 = 340.00 + 340.00 + 340.00; segunda y tercera en 7.ª y 14.ª. |
 | CA-COM-18 | OF-04, 12 / 24 sesiones | S/480.00 / S/792.00; sin descuento acumulado ni cuotas inventadas. |
-| CA-COM-19 | `integralmenor` / `integraladulto` | S/500.00 en ambos; 6 / 5 sesiones; 250.00 + 250.00, sin fecha de segunda cuota inventada. |
+| CA-COM-19 | `integralmenor` / `integraladulto` | S/500.00 en ambos; 6 / 5 sesiones; 250.00 + 250.00, sin fecha de segunda cuota inventada (momento pendiente, #28). |
 | CA-COM-20 | `integralarea` | S/250.00; 3 sesiones; sin descuento de paquete. |
 | CA-COM-21 | `informeevolutivo` | S/350.00, 3 días hábiles tras pago, sin cita. |
 | CA-COM-22 | `constancia` | S/50.00, siguiente día útil, sin cita. |
@@ -415,7 +416,7 @@ Los precios y las condiciones suministradas no se vuelven a conciliar. Los sigui
 | Paquetes con terapias distintas | **Cerrado** por RN-COM-15 (13/12/2026). | — |
 | Coincidencia de ofertas | **Cerrado** por RN-COM-19 (13/12/2026). | — |
 | Elegibilidad/vigencia | **Cerrado** por RN-COM-16 y RN-COM-18 (13/12/2026): servicios y fechas configurados por el administrador. | Fechas reales de cada campaña: las carga el administrador. |
-| Cuotas no descritas | F04/F07/F08 detallan los fraccionamientos listados. | No completar cuota, porcentaje o fecha por analogía. P01 sigue pendiente para operación posterior y mora. |
+| Cuotas no descritas | F04/F07/F08 detallan los fraccionamientos listados. | No completar cuota, porcentaje o fecha por analogía (DEC-44). P01: operación ordinaria definida por DEC-28, 29, 35 y 38 a 44; mora (#27) y segunda cuota de los integrales (#28) pendientes. |
 | Orientación vocacional | Fue mencionada en negocio. | Sin precio/código en F01; no inventar alta. |
 | Pareja y familia | **Cerrado** por RN-COM-17 (13/12/2026). | Modalidad grupal (`grupal`, `taller`) no incluida. |
 | Honorarios | No forman parte del tarifario al cliente. | P02 sigue pendiente. |
@@ -424,6 +425,6 @@ No se atribuye al centro una aprobación que no consta. Los precios fueron confi
 
 ## 11. Instrucción de handoff a Claude
 
-> Lee este anexo y las fuentes F01–F08 junto con los flujos y el diccionario v0.2. Conserva los códigos del Excel y el tarifario confirmado; no copies el flujo de registro histórico de la guía del Excel cuando contradiga las decisiones vigentes. Reutiliza la estructura existente de APP MADRE después de comprobar la identidad del checkout y su remoto. Contrasta catálogo y condiciones con el código y el esquema real autorizado. No asumas que los archivos históricos citados en el Excel existen en el repo. Presenta a Product Roadmap la correspondencia B02/B03/B04/B07, D04–D06/D10 y pantallas UI-03/04/05/07/08/UI-18, con los casos de aceptación comerciales. Mantén las reglas de precio general, las cuatro condiciones especiales y los integrales separados; no inventes elegibilidad, prioridad de ofertas, cálculo mixto ni fraccionamiento. Respeta P01/P02 pendientes. Solicita aprobación de la versión de alcance/SPEC antes de cualquier implementación o cambio de datos. Utiliza fuentes originales como respaldo y conserva los valores históricos de las contrataciones. El anexo no es una autorización de ejecución.
+> Lee este anexo y las fuentes F01–F08 junto con los flujos y el diccionario v0.2. Conserva los códigos del Excel y el tarifario confirmado; no copies el flujo de registro histórico de la guía del Excel cuando contradiga las decisiones vigentes. Reutiliza la estructura existente de APP MADRE después de comprobar la identidad del checkout y su remoto. Contrasta catálogo y condiciones con el código y el esquema real autorizado. No asumas que los archivos históricos citados en el Excel existen en el repo. Presenta a Product Roadmap la correspondencia B02/B03/B04/B07, D04–D06/D10 y pantallas UI-03/04/05/07/08/UI-18, con los casos de aceptación comerciales. Mantén las reglas de precio general, las cuatro condiciones especiales y los integrales separados; no inventes elegibilidad, prioridad de ofertas, cálculo mixto ni fraccionamiento. Respeta P01 definido para el proceso ordinario de pago de cuotas por DEC-28, 29, 35 y 38 a 44 (`10` §8); siguen pendientes la mora (#27) y el momento de la segunda cuota de los integrales (#28), y P02 pendiente. Solicita aprobación de la versión de alcance/SPEC antes de cualquier implementación o cambio de datos. Utiliza fuentes originales como respaldo y conserva los valores históricos de las contrataciones. El anexo no es una autorización de ejecución.
 
 **Resultado esperado:** Claude dispone de todas las tarifas y reglas comerciales explícitas, más las referencias originales y valores calculados, sin necesidad de reinterpretar los volantes. No se modifica el handoff v0.2 ni se declara implementado ningún proceso.

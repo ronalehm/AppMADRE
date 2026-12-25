@@ -2,7 +2,8 @@
 
 **Versión:** v0.2 · 13/12/2026  
 **Estado:** reglas de negocio consolidadas para revisión de Product Roadmap.  
-**Referencia:** `01_Flujo_de_negocio.md` y `00_Handoff_Discovery_v0.1.md` (incluye catálogo de 32 opciones y CA-01 a CA-21).
+**Referencia:** `01_Flujo_de_negocio.md` y `APP_MADRE_Handoff_Discovery_v0.1.md` (incluye catálogo de 32 opciones y CA-01 a CA-21).  
+**Alineación:** conforme a `10_Decisiones_13-12-2026.md` (DEC-01 a DEC-44); roadmap en `11_Roadmap_incrementos.md` v0.3.
 
 Este nivel explica cómo se realiza cada proceso, quién interviene, qué datos se necesitan, qué decisiones se toman y qué resultado queda registrado. Los diagramas son Mermaid de lógica funcional, no XML BPMN 2.0 ejecutable. Se preservan los nombres históricos BPMN-01 (principal), BPMN-02/02.1 (admisión), BPMN-03/03.1 (contratación/programación) y BPMN-04 (Cliente/Tutor y pago). B01–B11 son identificadores transversales del nuevo paquete, no un cambio de numeración de los BPMN.
 
@@ -12,7 +13,7 @@ Este nivel explica cómo se realiza cada proceso, quién interviene, qué datos 
 
 ```mermaid
 flowchart TD
-    A((Solicitud de atención)) --> B[Buscar paciente por DNI]
+    A((Solicitud de atención)) --> B[Buscar paciente por DNI o CE]
     B --> C{¿Existía antes de esta solicitud?}
     C -->|Sí| D[Recuperar datos del paciente]
     C -->|No| E[Registrar paciente]
@@ -24,7 +25,7 @@ flowchart TD
 | Paso | Actor | Acción y resultado |
 |---|---|---|
 | 1 | Cliente | Proporciona identificación de la persona que será atendida. |
-| 2 | Recepción | Busca por DNI; recupera si existe. |
+| 2 | Recepción | Busca por DNI o CE (DEC-07); recupera si existe. |
 | 3 | Recepción | Si no existe, registra los cuatro datos de identificación. |
 | 4 | Sistema | Determina clasificación a partir de la fecha de nacimiento. |
 | 5 | Recepción | Continúa a selección de servicio sin registrar Cliente/Tutor ni solicitar contacto. |
@@ -33,7 +34,7 @@ flowchart TD
 |---|---|
 | Nombres | Obligatorio |
 | Apellidos | Obligatorio |
-| DNI | Obligatorio; identificar sin duplicar |
+| DNI o CE (DEC-07) | Obligatorio; identificar sin duplicar |
 | Fecha de nacimiento | Obligatoria |
 | Clasificación | Automática: niño o adolescente / adulto |
 
@@ -244,9 +245,9 @@ Antes de cobrar, el cliente conoce toda la programación y el importe/condicione
 ```mermaid
 flowchart TD
     A((Cliente acepta programación y condiciones)) --> B{¿Cliente es el paciente?}
-    B -->|Sí| C[Reutilizar nombres apellidos y DNI del paciente]
+    B -->|Sí| C[Reutilizar nombres apellidos y DNI o CE del paciente]
     C --> D[Recuperar o completar celular y correo del rol Cliente]
-    B -->|No| E[Buscar Cliente/Tutor por DNI]
+    B -->|No| E[Buscar Cliente/Tutor por DNI o CE]
     E --> F{¿Cliente existente?}
     F -->|Sí| G[Recuperar ficha y completar datos faltantes]
     F -->|No| H[Registrar Cliente/Tutor]
@@ -260,7 +261,7 @@ flowchart TD
 |---|---|
 | Nombres | Obligatorio |
 | Apellidos | Obligatorio |
-| DNI | Obligatorio |
+| DNI o CE (DEC-07) | Obligatorio |
 | Celular | Obligatorio |
 | Correo electrónico | Obligatorio |
 
@@ -328,7 +329,7 @@ flowchart TD
 | Saldo económico | Importe pactado menos pagos reconocidos |
 | Registro | Usuario que verifica/registra |
 
-**Reglas:** utilizar precio pactado, sin recalcular descuentos. Primer pago y agenda confirmada forman parte de la misma atención. No dejar reservas pendientes ni programar temporizadores. La confirmación notifica cita/cronograma o solicitud y plazo; no enviar datos clínicos confidenciales. Si se detecta un conflicto antes de confirmar, recepción debe resolver la inconsistencia; no duplicar el cobro ni confirmar horarios en conflicto. No imponer nuevas pasarelas, medios de pago, abonos o políticas de mora. P01 sigue pendiente; tener cuotas pactadas no autoriza la cobranza posterior automatizada.
+**Reglas:** utilizar precio pactado, sin recalcular descuentos. Primer pago y agenda confirmada forman parte de la misma atención. No dejar reservas pendientes ni programar temporizadores. La confirmación notifica cita/cronograma o solicitud y plazo; no enviar datos clínicos confidenciales. Si se detecta un conflicto antes de confirmar, recepción debe resolver la inconsistencia; no duplicar el cobro ni confirmar horarios en conflicto. No imponer nuevas pasarelas, medios de pago, abonos o políticas de mora. Las cuotas posteriores se rigen por DEC-28, 29, 35 y 38 a 44 (`10` §8; véase B08); la mora sigue pendiente (#27).
 
 **Ejemplo de referencia:** paquete de acompañamiento de S/1,020, 24 sesiones, según oferta aportada: S/340 al inicio y saldo S/680; las cuotas previstas en 7.ª y 14.ª sesión son condiciones de la oferta, no un nuevo proceso de cobro ya definido. No aplicar este ejemplo a todos los servicios.
 
@@ -340,9 +341,14 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    A((Cita confirmada)) --> B[Enviar recordatorio 24 h antes por canales autorizados]
+    A((Cita confirmada)) --> B[Enviar recordatorio 24 h antes por canales autorizados, incluido el de pago si hay cuota asociada]
     B --> C{Resultado de cita o solicitud de cambio}
-    C -->|Atendida| D[Registrar atención y consumir sesión]
+    C -->|Atendida| P{¿Cuota de esa sesión exigible y pendiente?}
+    P -->|No| D[Registrar atención y consumir sesión]
+    P -->|Sí| Q[Cobrar en recepción la cuota de esa sesión]
+    Q --> R{¿Pago verificado?}
+    R -->|Sí| D
+    R -->|No| S((No registrar la atención))
     C -->|Reprogramación o cancelación| E{¿Aviso mínimo de 24 h?}
     C -->|No asistió| F[Consumir sesión administrativamente]
     E -->|No| F
@@ -360,6 +366,12 @@ flowchart TD
 ```
 
 El recordatorio se programa para citas vigentes; una solicitud puede producirse antes de dicho recordatorio. El diagrama resume rutas de operación, no impide procesar una cancelación anticipada. Cuando cambie el horario, las comunicaciones futuras corresponden a la cita actualizada.
+
+**Cobro de la cuota asociada a la sesión (DEC-28, 29, 35):** si la sesión tiene una cuota pactada asociada y esa cuota es exigible, se paga antes de la sesión; si no se pagó antes, recepción la cobra en ese momento, antes de registrar «Atendida/Asistió». Solo se exige la cuota asociada a esa sesión, no el saldo total de la contratación. Si la cuota sigue impaga, no se registra la atención; qué ocurre después con esa sesión y con las siguientes es el pendiente #27 y no se infiere aquí.
+
+**Estado de pago y asistencia (DEC-22, DEC-35):** son datos distintos. El bloqueo solo impide registrar la atención: no altera el historial clínico ni los resultados ya registrados, y no se confunde el saldo económico (importe pactado menos pagos reconocidos, B07) con el saldo de sesiones (sesiones contratadas pendientes de consumo).
+
+**Recordatorio de pago (DEC-41, 42):** cuando la cita tiene una cuota asociada, el recordatorio de pago se envía 24 horas antes de esa cita, por los canales de DEC-42. El proveedor y el envío técnico remiten al #16 y a la spec de INC-08.
 
 | Resultado | Consume | Agenda | Última atención clínica |
 |---|---|---|---|
@@ -390,7 +402,7 @@ flowchart TD
     H --> I((Recuperación programada))
 ```
 
-Motivos referidos: enfermedad, viaje programado u otra fuerza mayor justificada. No es una reprogramación ordinaria ni una sesión adicional vendida. Mantener trazabilidad del resultado original, motivo, sustento y autorización. La fecha recuperada no aumenta por sí sola el total contratado. No inventar un aprobador específico, plazo o frecuencia máxima de recuperaciones. Si se autoriza, ajustar el control de saldo sin borrar la incidencia histórica ni consumir dos veces la misma sesión.
+Motivos referidos: enfermedad, viaje programado u otra fuerza mayor justificada. No es una reprogramación ordinaria ni una sesión adicional vendida. Mantener trazabilidad del resultado original, motivo, sustento y autorización. La fecha recuperada no aumenta por sí sola el total contratado. La autorización de la recuperación sigue pendiente (#26): no inventar un aprobador específico. La fecha límite y la forma de recuperar se rigen por DEC-32 y DEC-33; no inventar otros plazos ni límites. Si se autoriza, ajustar el control de saldo sin borrar la incidencia histórica ni consumir dos veces la misma sesión.
 
 **Aceptación:** CA-19.
 
@@ -436,14 +448,14 @@ Seleccionar servicio y motivo en B02; precio/plazo en B03/B04; Cliente/Tutor y p
 
 **Aceptación:** CA-12; la trazabilidad mínima de entrega se propone para revisión, no una nueva fase de elaboración documentaria.
 
-## P01 y P02 — Fuera de la implementación funcional definida
+## P01 definido y P02 pendiente
 
-| Pendiente | Información disponible para futuro trabajo | No inferir |
+| Proceso | Estado y referencia | No inferir |
 |---|---|---|
-| P01 Pago de cuotas posteriores | Contratación, importe total, primer pago, saldo y cuotas pactadas cuando constan en oferta | Registro operativo posterior, abonos/anticipos, morosidad, bloqueo de citas, cobranza automática |
+| P01 Pago de cuotas por sesión | Definido para el proceso ordinario de pago de cuotas por DEC-28, 29, 35 y 38 a 44 (`10` §8); se aplica en B07 (primera cuota) y B08 (cuota asociada a la sesión). Siguen pendientes la mora (#27) y el momento de la segunda cuota de los integrales (#28) | Reglas de mora, vencimientos o recargos (#27); abonos/anticipos no pactados; sesión o fecha de la segunda cuota de los integrales (#28) |
 | P02 Liquidación de honorarios | Profesional asignado, resultado administrativo/clínico de cita e historial | Tarifa del psicólogo, sesiones remunerables, cálculo, periodo, forma de liquidación |
 
-Se conservan estos dos pendientes expresos del responsable. No producir flujos ejecutables de ninguno hasta que se definan. El seguimiento de saldo económico del primer pago y de sesiones pertenece al alcance confirmado, no equivale a implementar P01 o P02.
+Se conserva el pendiente expreso P02 del responsable: no producir flujos ejecutables hasta que se defina. Tampoco se completan por analogía la mora (#27) ni la segunda cuota de los integrales (#28). El seguimiento de saldo económico y de sesiones pertenece al alcance confirmado y no equivale a implementar P02.
 
 ## Matriz de trazabilidad con el handoff anterior
 
@@ -460,6 +472,7 @@ Se conservan estos dos pendientes expresos del responsable. No producir flujos e
 | B09 | Excepciones | CA-19 |
 | B10 | Suspensión y reactivación | CA-20 |
 | B11 | Servicios documentarios | CA-12 |
-| P01, P02 | Pendientes | CA-21 |
+| P01 | Definido: DEC-28, 29, 35 y 38 a 44 (`10` §8); mora pendiente (#27) | CA-21 solo para la mora (#27) |
+| P02 | Pendiente | CA-21 |
 
 Los casos de aceptación se mantienen sujetos a revisión de la versión exacta del alcance en Product Roadmap. No se han ejecutado pruebas ni auditado el repositorio.
