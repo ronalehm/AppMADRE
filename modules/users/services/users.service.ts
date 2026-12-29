@@ -64,6 +64,7 @@ type ListedRow = {
   status: UserStatus;
   clerk_user_id: string | null;
   clerk_deleted: boolean;
+  is_psychologist: boolean;
   created_at: Date | string;
 };
 
@@ -154,7 +155,7 @@ export async function listUsers(actor: Actor, query: UsersQuery): Promise<UsersL
   const result = (await sql`
     with filtered as (
       select id, email, first_name, last_name, role, status, clerk_user_id, created_at,
-        clerk_deleted_user_id
+        clerk_deleted_user_id, is_psychologist
       from app_users
       where (${query.status} = 'all' or status = ${query.status})
         and (${query.role} = 'all' or role = ${query.role})
@@ -166,7 +167,7 @@ export async function listUsers(actor: Actor, query: UsersQuery): Promise<UsersL
         least(${query.page}::int, greatest(ceil(count(*) / 8.0)::int, 1)) as page
       from filtered
     )
-    select p.total, p.page, f.id, f.email, f.first_name, f.last_name, f.role, f.status, f.clerk_user_id, f.created_at,
+    select p.total, p.page, f.id, f.email, f.first_name, f.last_name, f.role, f.status, f.clerk_user_id, f.created_at, f.is_psychologist,
       (f.clerk_user_id is not null and f.clerk_deleted_user_id = f.clerk_user_id) as clerk_deleted
     from paging p
     left join lateral (
@@ -200,6 +201,7 @@ export async function listUsers(actor: Actor, query: UsersQuery): Promise<UsersL
       role: row.role,
       status: row.status,
       linked: row.clerk_user_id !== null,
+      isPsychologist: row.is_psychologist === true,
       createdAt: new Date(row.created_at).toISOString(),
     });
   }
@@ -395,25 +397,32 @@ export async function inviteUser(actor: Actor, input: InviteInput, redirectUrl: 
   }
 }
 
+// Role and/or psychologist mark (RN-08: same rows and actors for both). An absent field keeps its stored value.
+type RoleChange = { id: string; role?: RoleInput["role"]; isPsychologist?: boolean };
+
 // USERS-1b: admin and superadmin. The new role is checked against PANEL_ROLES (never superadmin);
 // assignableRoles only filters the rows the actor manages (it stays untouched, so invite/revoke/activate/resend don't change).
 // The invited branch (RN-08) exists only for superadmin, computed here and never taken from the client.
-export async function changeUserRole(actor: Actor, input: RoleInput): Promise<void> {
+export async function changeUserRole(actor: Actor, input: RoleChange): Promise<void> {
   assertManager(actor);
-  if (!PANEL_ROLES.includes(input.role) || input.id === actor.id) {
+  if ((input.role !== undefined && !PANEL_ROLES.includes(input.role)) || input.id === actor.id) {
     throw new UsersError(FORBIDDEN);
   }
 
   const sql = getDb();
   const isSuperadmin = actor.role === "superadmin";
+  const role = input.role ?? null;
+  const mark = input.isPsychologist ?? null;
   const updated = await sql`
-    update app_users set role = ${input.role}, updated_at = now()
+    update app_users set role = coalesce(${role}, role),
+      is_psychologist = coalesce(${mark}::boolean, is_psychologist), updated_at = now()
     where id = ${input.id}
       and id <> ${actor.id}
       and role = any(${assignableRoles(actor.role)})
       and ((status = 'active' and clerk_user_id is not null)
         or (${isSuperadmin}::boolean and status = 'invited' and clerk_user_id is null))
-      and role is distinct from ${input.role}
+      and (role is distinct from coalesce(${role}, role)
+        or is_psychologist is distinct from coalesce(${mark}::boolean, is_psychologist))
       and ${sql.unsafe(LAST_SUPERADMIN)}
     returning id`;
 
@@ -489,7 +498,7 @@ export async function updateUserName(actor: Actor, input: NameInput): Promise<vo
 
 const ROLE_PARTIAL = "El nombre se guardó, pero el rol no se pudo cambiar. Recarga la página y vuelve a intentarlo.";
 
-// USERS-1b RN-06: name first (Clerk + Neon), then role. No rollback, no retries. Role-only payloads (invited rows) skip the name step.
+// USERS-1b RN-06: name first (Clerk + Neon), then role and mark. No rollback, no retries. Role-only payloads (invited rows) skip the name step.
 export async function updateUser(actor: Actor, input: EditUserInput): Promise<void> {
   assertManager(actor);
   if (input.id === actor.id || !PANEL_ROLES.includes(input.role)) {
@@ -499,12 +508,17 @@ export async function updateUser(actor: Actor, input: EditUserInput): Promise<vo
   const nameChanged =
     "firstName" in input && (input.firstName !== input.expectedFirstName || input.lastName !== input.expectedLastName);
   const roleChanged = input.role !== input.expectedRole;
+  const markChanged = input.isPsychologist !== undefined && input.isPsychologist !== input.expectedIsPsychologist;
 
   if (nameChanged) await updateUserName(actor, input);
 
-  if (roleChanged) {
+  if (roleChanged || markChanged) {
     try {
-      await changeUserRole(actor, { id: input.id, role: input.role });
+      await changeUserRole(actor, {
+        id: input.id,
+        role: roleChanged ? input.role : undefined,
+        isPsychologist: markChanged ? input.isPsychologist : undefined,
+      });
     } catch (error) {
       if (!nameChanged) throw error;
       logError("updateUser", error, { step: "neon-role-after-name" });

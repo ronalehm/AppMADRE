@@ -13,8 +13,8 @@ const NONE = { edit: false, revoke: false, activate: false, resend: false, remov
 describe("assignableRoles", () => {
   it.each([
     ["user", []],
-    ["admin", ["user"]],
-    ["superadmin", ["user", "admin"]],
+    ["admin", ["user", "psychologist", "reception"]],
+    ["superadmin", ["user", "psychologist", "reception", "admin"]],
   ] as const)("%s assigns %j", (role, expected) => {
     expect(assignableRoles(role)).toEqual(expected);
   });

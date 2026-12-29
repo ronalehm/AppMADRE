@@ -141,6 +141,12 @@ describe.each(CASES)("$name action", (c) => {
     expectNoServiceCalls();
   });
 
+  it.each(["reception", "psychologist"])("AC-07: a %s calls no service, also with the psychologist mark", async (role) => {
+    mocks.getActor.mockResolvedValue({ id: "actor-3", role, isPsychologist: true });
+    expectRejected(await c.action(c.input));
+    expectNoServiceCalls();
+  });
+
   it.each([
     ["extra key", { extra: 1 }],
     ["userId key", { userId: "someone-else" }],

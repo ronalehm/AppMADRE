@@ -30,6 +30,8 @@ export type UserRow = {
   role: Role;
   status: UserStatus;
   linked: boolean;
+  // «Also works as a psychologist» mark; listUsers always sets it, absent means false.
+  isPsychologist?: boolean;
   createdAt: string;
 };
 
