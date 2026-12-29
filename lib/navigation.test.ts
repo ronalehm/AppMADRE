@@ -1,6 +1,6 @@
 import { LayoutDashboard, Users } from "lucide-react";
 import { describe, expect, it } from "vitest";
-import { NAV_ITEMS, type NavItem, visibleNavItems } from "@/lib/navigation";
+import { NAV_ITEMS, type NavItem, UPCOMING_MODULES, visibleNavItems } from "@/lib/navigation";
 import { ROLES } from "@/lib/roles";
 
 const open: NavItem = { title: "Abierto", href: "/a", icon: LayoutDashboard };
@@ -36,5 +36,22 @@ describe("NAV_ITEMS (CA-52)", () => {
 
   it("hides Usuarios from user", () => {
     expect(visibleNavItems("user").map((item) => item.href)).toEqual(["/dashboard"]);
+  });
+});
+
+describe("UPCOMING_MODULES (RN-08)", () => {
+  it("lists the upcoming modules in order, without links", () => {
+    expect(UPCOMING_MODULES.map((item) => item.title)).toEqual([
+      "Agenda",
+      "Pacientes",
+      "Psicólogos",
+      "Pagos",
+      "Servicios",
+      "Campañas",
+    ]);
+    for (const item of UPCOMING_MODULES) {
+      expect(item).not.toHaveProperty("href");
+      expect(item.icon).toBeDefined();
+    }
   });
 });

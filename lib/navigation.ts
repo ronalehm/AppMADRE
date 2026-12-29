@@ -1,4 +1,14 @@
-import { LayoutDashboard, type LucideIcon, Users } from "lucide-react";
+import {
+  Briefcase,
+  CalendarDays,
+  Contact,
+  CreditCard,
+  LayoutDashboard,
+  type LucideIcon,
+  Megaphone,
+  Stethoscope,
+  Users,
+} from "lucide-react";
 import { can, type Permission, type Role } from "@/lib/roles";
 
 export const APP_NAME = "MADRE";
@@ -13,6 +23,16 @@ export type NavItem = {
 export const NAV_ITEMS: readonly NavItem[] = [
   { title: "Inicio", href: "/dashboard", icon: LayoutDashboard },
   { title: "Usuarios", href: "/dashboard/users", icon: Users, permission: "users:manage" },
+];
+
+// Modules not built yet: shown as "Pronto" in the menu, deliberately without href (RN-08).
+export const UPCOMING_MODULES: readonly Pick<NavItem, "title" | "icon">[] = [
+  { title: "Agenda", icon: CalendarDays },
+  { title: "Pacientes", icon: Contact },
+  { title: "Psicólogos", icon: Stethoscope },
+  { title: "Pagos", icon: CreditCard },
+  { title: "Servicios", icon: Briefcase },
+  { title: "Campañas", icon: Megaphone },
 ];
 
 // UI filter only, not access control: every route checks its permission on the server (D14).

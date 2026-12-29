@@ -1,7 +1,7 @@
 import { requirePermission } from "@/lib/auth";
-import { AccountSummary } from "@/modules/account";
+import { ReceptionHome } from "@/modules/reception";
 
 export default async function DashboardPage() {
-  const actor = await requirePermission("dashboard:view");
-  return <AccountSummary role={actor.role} />;
+  await requirePermission("dashboard:view");
+  return <ReceptionHome />;
 }
