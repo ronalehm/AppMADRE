@@ -1,7 +1,7 @@
 import { requirePermission } from "@/lib/auth";
-import { AgendaView } from "@/modules/reception";
+import { AgendaScreen } from "@/modules/reception";
 
 export default async function AgendaPage() {
-  await requirePermission("dashboard:view");
-  return <AgendaView />;
+  await requirePermission("agenda:read-all");
+  return <AgendaScreen />;
 }

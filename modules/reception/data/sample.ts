@@ -1,3 +1,5 @@
+import "server-only";
+
 import type { Appointment, Balance, Client, Patient } from "../types/reception.types";
 
 // Datos inventados para pruebas (RN-07): el repositorio es público.

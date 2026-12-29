@@ -31,12 +31,18 @@ describe("NAV_ITEMS (CA-52)", () => {
     expect(NAV_ITEMS.map(({ title, href, permission }) => ({ title, href, permission }))).toEqual([
       { title: "Inicio", href: "/dashboard", permission: undefined },
       { title: "Usuarios", href: "/dashboard/users", permission: "users:manage" },
-      { title: "Agenda", href: "/dashboard/agenda", permission: undefined },
+      { title: "Agenda", href: "/dashboard/agenda", permission: "agenda:read-all" },
     ]);
   });
 
-  it("hides Usuarios from user", () => {
-    expect(visibleNavItems("user").map((item) => item.href)).toEqual(["/dashboard", "/dashboard/agenda"]);
+  it.each([
+    ["user", ["Inicio"]],
+    ["psychologist", ["Inicio"]],
+    ["reception", ["Inicio", "Agenda"]],
+    ["admin", ["Inicio", "Usuarios", "Agenda"]],
+    ["superadmin", ["Inicio", "Usuarios", "Agenda"]],
+  ] as const)("shows %s only its items, in order", (role, titles) => {
+    expect(visibleNavItems(role).map((item) => item.title)).toEqual(titles);
   });
 });
 
