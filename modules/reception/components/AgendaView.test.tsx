@@ -1,11 +1,15 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { SAMPLE_APPOINTMENTS } from "../data/sample";
+import { SAMPLE_APPOINTMENTS, SAMPLE_CLIENTS, SAMPLE_PATIENTS } from "../data/sample";
 import type { Appointment } from "../types/reception.types";
 import { AgendaView } from "./AgendaView";
 
+vi.mock("server-only", () => ({}));
+
 afterEach(cleanup);
+
+const PEOPLE = { patients: SAMPLE_PATIENTS, clients: SAMPLE_CLIENTS };
 
 const ELENA = "Psic. Elena Ejemplo";
 const RAUL = "Psic. Raúl Prueba";
@@ -52,7 +56,7 @@ async function choose(name: string) {
 
 describe("AgendaView", () => {
   it("AC-02: starts on Hoy with every appointment of today, confirmed or not, ordered by time", () => {
-    render(<AgendaView appointments={APPOINTMENTS} />);
+    render(<AgendaView {...PEOPLE} appointments={APPOINTMENTS} />);
 
     expect(day("Hoy").getAttribute("aria-pressed")).toBe("true");
     expect(day("Mañana").getAttribute("aria-pressed")).toBe("false");
@@ -60,7 +64,7 @@ describe("AgendaView", () => {
   });
 
   it("AC-03: switches to Mañana and keeps it marked when pressed again", () => {
-    render(<AgendaView appointments={APPOINTMENTS} />);
+    render(<AgendaView {...PEOPLE} appointments={APPOINTMENTS} />);
 
     for (let press = 0; press < 2; press += 1) {
       fireEvent.click(day("Mañana"));
@@ -71,14 +75,14 @@ describe("AgendaView", () => {
   });
 
   it("marks the chosen day with an icon, not only with color", () => {
-    render(<AgendaView appointments={APPOINTMENTS} />);
+    render(<AgendaView {...PEOPLE} appointments={APPOINTMENTS} />);
 
     expect(day("Hoy").querySelector("svg")).not.toBeNull();
     expect(day("Mañana").querySelector("svg")).toBeNull();
   });
 
   it("gives the day selector and the filter a name and a 44px height", () => {
-    render(<AgendaView appointments={APPOINTMENTS} />);
+    render(<AgendaView {...PEOPLE} appointments={APPOINTMENTS} />);
 
     expect(screen.getByRole("group", { name: "Día" })).toBeTruthy();
     expect(day("Hoy").className).toContain("h-11");
@@ -87,7 +91,7 @@ describe("AgendaView", () => {
   });
 
   it("AC-04: shows time, patient, service, psychologist, client and a tel link", () => {
-    render(<AgendaView appointments={[appointment({ id: "a" })]} />);
+    render(<AgendaView {...PEOPLE} appointments={[appointment({ id: "a" })]} />);
 
     const item = within(screen.getByRole("listitem"));
     expect(item.getByText("09:00")).toBeTruthy();
@@ -100,7 +104,7 @@ describe("AgendaView", () => {
   });
 
   it("AC-05: shows no documents, amounts, states or actions", () => {
-    const { container } = render(<AgendaView />);
+    const { container } = render(<AgendaView {...PEOPLE} appointments={SAMPLE_APPOINTMENTS} />);
 
     expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual([
       "Hoy",
@@ -112,7 +116,7 @@ describe("AgendaView", () => {
   });
 
   it("AC-06: lists Todos and each psychologist once", async () => {
-    render(<AgendaView appointments={APPOINTMENTS} />);
+    render(<AgendaView {...PEOPLE} appointments={APPOINTMENTS} />);
 
     expect(chosen()).toBe("Todos");
     await openFilter();
@@ -124,7 +128,7 @@ describe("AgendaView", () => {
   });
 
   it("AC-06: keeps the psychologist filter across days and Todos restores all", async () => {
-    render(<AgendaView appointments={APPOINTMENTS} />);
+    render(<AgendaView {...PEOPLE} appointments={APPOINTMENTS} />);
 
     await choose(RAUL);
     expect(chosen()).toBe(RAUL);
@@ -139,16 +143,16 @@ describe("AgendaView", () => {
   });
 
   it("AC-07: says how many appointments are shown", () => {
-    render(<AgendaView appointments={[appointment({ id: "a" })]} />);
+    render(<AgendaView {...PEOPLE} appointments={[appointment({ id: "a" })]} />);
     expect(status()).toBe("1 cita");
     cleanup();
 
-    render(<AgendaView appointments={APPOINTMENTS} />);
+    render(<AgendaView {...PEOPLE} appointments={APPOINTMENTS} />);
     expect(status()).toBe("2 citas");
   });
 
   it("AC-07: says 'No hay citas' for a day without appointments", () => {
-    render(<AgendaView appointments={[appointment({ id: "a" })]} />);
+    render(<AgendaView {...PEOPLE} appointments={[appointment({ id: "a" })]} />);
     fireEvent.click(day("Mañana"));
 
     expect(status()).toBe("No hay citas");
@@ -157,7 +161,7 @@ describe("AgendaView", () => {
 
   it("AC-07: says 'No hay citas' for a filter without appointments that day", async () => {
     render(
-      <AgendaView
+      <AgendaView {...PEOPLE}
         appointments={[
           appointment({ id: "a" }),
           appointment({ id: "b", day: "tomorrow", psychologist: RAUL }),
@@ -172,7 +176,7 @@ describe("AgendaView", () => {
 
   it("does not show nor count an appointment without a known patient", async () => {
     render(
-      <AgendaView
+      <AgendaView {...PEOPLE}
         appointments={[
           appointment({ id: "a" }),
           appointment({ id: "b", patientId: "patient-unknown", psychologist: RAUL }),
@@ -188,7 +192,7 @@ describe("AgendaView", () => {
 
   it("AC-08: shows more than 3 appointments without opening anything", () => {
     const { container } = render(
-      <AgendaView
+      <AgendaView {...PEOPLE}
         appointments={["09:00", "10:00", "11:00", "12:00", "13:00"].map((time) =>
           appointment({ id: time, time }),
         )}
@@ -198,13 +202,5 @@ describe("AgendaView", () => {
     expect(screen.getAllByRole("listitem")).toHaveLength(5);
     expect(status()).toBe("5 citas");
     expect(container.querySelector("details")).toBeNull();
-  });
-
-  it("uses the sample data by default", () => {
-    render(<AgendaView />);
-
-    const today = SAMPLE_APPOINTMENTS.filter((item) => item.day === "today");
-    expect(screen.getAllByRole("listitem")).toHaveLength(today.length);
-    expect(times()).toEqual(today.map((item) => item.time).sort());
   });
 });

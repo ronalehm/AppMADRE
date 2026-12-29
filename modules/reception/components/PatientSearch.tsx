@@ -4,13 +4,15 @@ import { useId, useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { SAMPLE_CLIENTS, SAMPLE_PATIENTS } from "@/modules/reception/data/sample";
+import type { Client, Patient } from "@/modules/reception/types/reception.types";
 import { searchPatients } from "@/modules/reception/utils/searchPatients";
 
-export function PatientSearch() {
+type PatientSearchProps = { patients: Patient[]; clients: Client[] };
+
+export function PatientSearch({ patients, clients }: PatientSearchProps) {
   const inputId = useId();
   const [query, setQuery] = useState("");
-  const matches = searchPatients(query, SAMPLE_PATIENTS, SAMPLE_CLIENTS);
+  const matches = searchPatients(query, patients, clients);
   const hasNoMatch = query.trim() !== "" && matches.length === 0;
 
   return (

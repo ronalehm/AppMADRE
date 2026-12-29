@@ -2,8 +2,7 @@ import type { ReactNode } from "react";
 
 import { Card, CardContent } from "@/components/ui/card";
 
-import { SAMPLE_APPOINTMENTS, SAMPLE_BALANCES } from "../data/sample";
-import type { Appointment, Balance } from "../types/reception.types";
+import type { Appointment, Balance, Client, Patient } from "../types/reception.types";
 import { findPeople } from "../utils/findPeople";
 import { AppointmentCard } from "./AppointmentCard";
 
@@ -12,6 +11,8 @@ const DAYS = [
   { day: "today", label: "Hoy" },
   { day: "tomorrow", label: "Mañana" },
 ] as const;
+
+type PeopleProps = { patients: Patient[]; clients: Client[] };
 
 function byDayAndTime(a: Appointment, b: Appointment) {
   if (a.day !== b.day) return a.day === "today" ? -1 : 1;
@@ -41,7 +42,7 @@ function LimitedList<T>({ items, renderList }: LimitedListProps<T>) {
   );
 }
 
-function CallList({ appointments }: { appointments: Appointment[] }) {
+function CallList({ appointments, patients, clients }: PeopleProps & { appointments: Appointment[] }) {
   return DAYS.map(({ day, label }) => {
     const ofDay = appointments.filter((appointment) => appointment.day === day);
     if (ofDay.length === 0) return null;
@@ -53,9 +54,10 @@ function CallList({ appointments }: { appointments: Appointment[] }) {
           items={ofDay}
           renderList={(items) => (
             <ul className="space-y-2">
-              {items.map((appointment) => (
-                <AppointmentCard key={appointment.id} appointment={appointment} />
-              ))}
+              {items.map((appointment) => {
+                const people = findPeople(appointment.patientId, patients, clients);
+                return people && <AppointmentCard key={appointment.id} appointment={appointment} people={people} />;
+              })}
             </ul>
           )}
         />
@@ -64,11 +66,11 @@ function CallList({ appointments }: { appointments: Appointment[] }) {
   });
 }
 
-function BalanceList({ balances }: { balances: Balance[] }) {
+function BalanceList({ balances, patients, clients }: PeopleProps & { balances: Balance[] }) {
   return (
     <ul className="space-y-2">
       {balances.map((balance) => {
-        const people = findPeople(balance.patientId);
+        const people = findPeople(balance.patientId, patients, clients);
         if (!people) return null;
 
         return (
@@ -107,15 +109,12 @@ function TodoSection({ id, title, children }: TodoSectionProps) {
   );
 }
 
-type TodoListProps = {
-  appointments?: Appointment[];
-  balances?: Balance[];
+type TodoListProps = PeopleProps & {
+  appointments: Appointment[];
+  balances: Balance[];
 };
 
-export function TodoList({
-  appointments = SAMPLE_APPOINTMENTS,
-  balances = SAMPLE_BALANCES,
-}: TodoListProps) {
+export function TodoList({ appointments, balances, patients, clients }: TodoListProps) {
   const calls = appointments.filter((appointment) => !appointment.confirmed).sort(byDayAndTime);
 
   return (
@@ -127,12 +126,15 @@ export function TodoList({
         <>
           {calls.length > 0 && (
             <TodoSection id="todo-calls" title="Por llamar">
-              <CallList appointments={calls} />
+              <CallList appointments={calls} patients={patients} clients={clients} />
             </TodoSection>
           )}
           {balances.length > 0 && (
             <TodoSection id="todo-balances" title="Por cobrar">
-              <LimitedList items={balances} renderList={(items) => <BalanceList balances={items} />} />
+              <LimitedList
+                items={balances}
+                renderList={(items) => <BalanceList balances={items} patients={patients} clients={clients} />}
+              />
             </TodoSection>
           )}
         </>

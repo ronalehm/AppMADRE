@@ -23,7 +23,7 @@ export type NavItem = {
 export const NAV_ITEMS: readonly NavItem[] = [
   { title: "Inicio", href: "/dashboard", icon: LayoutDashboard },
   { title: "Usuarios", href: "/dashboard/users", icon: Users, permission: "users:manage" },
-  { title: "Agenda", href: "/dashboard/agenda", icon: CalendarDays },
+  { title: "Agenda", href: "/dashboard/agenda", icon: CalendarDays, permission: "agenda:read-all" },
 ];
 
 // Modules not built yet: shown as "Pronto" in the menu, deliberately without href (RN-08).
