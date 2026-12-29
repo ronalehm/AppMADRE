@@ -30,10 +30,21 @@ function ActionsCell({ service, actions }: { service: CatalogService; actions: R
   return (
     <TableCell>
       <div className="flex justify-end gap-2">
-        <Button variant="outline" className="h-11" onClick={() => actions.edit(service)}>
+        <Button
+          variant="outline"
+          className="h-11"
+          aria-label={`Editar ${service.name}`}
+          onClick={() => actions.edit(service)}
+        >
           Editar
         </Button>
-        <Button variant="ghost" className="h-11" disabled={actions.pending} onClick={() => actions.toggle(service)}>
+        <Button
+          variant="ghost"
+          className="h-11"
+          aria-label={`${isInactive(service) ? "Activar" : "Desactivar"} ${service.name}`}
+          disabled={actions.pending}
+          onClick={() => actions.toggle(service)}
+        >
           {isInactive(service) ? "Activar" : "Desactivar"}
         </Button>
       </div>
@@ -128,7 +139,7 @@ function CategoryCard({
           <h2>{category}</h2>
         </CardTitle>
         {onRename && (
-          <Button variant="outline" className="h-11" onClick={onRename}>
+          <Button variant="outline" className="h-11" aria-label={`Renombrar categoría ${category}`} onClick={onRename}>
             Renombrar categoría
           </Button>
         )}
@@ -153,9 +164,9 @@ export function CatalogView(props: CatalogViewProps) {
   const searchId = useId();
   const [query, setQuery] = useState("");
   const [chosen, setChosen] = useState<string>();
-  // `null` closed; "new" or the record being edited.
-  const [serviceForm, setServiceForm] = useState<ManagedService | "new" | null>(null);
-  const [categoryForm, setCategoryForm] = useState<CatalogCategory | "new" | null>(null);
+  // The record stays while its dialog animates out, so the title does not flip to "new".
+  const [serviceForm, setServiceForm] = useState<{ open: boolean; record?: ManagedService }>({ open: false });
+  const [categoryForm, setCategoryForm] = useState<{ open: boolean; record?: CatalogCategory }>({ open: false });
   const [toggleError, setToggleError] = useState<string>();
   const [isPending, startTransition] = useTransition();
   const searching = query.trim() !== "";
@@ -173,14 +184,17 @@ export function CatalogView(props: CatalogViewProps) {
   const actions: RowActions | undefined = managed
     ? {
         pending: isPending,
-        edit: ({ code }) => setServiceForm(byCode(code) ?? null),
+        edit: ({ code }) => {
+          setToggleError(undefined);
+          setServiceForm({ open: true, record: byCode(code) });
+        },
         toggle: ({ code }) => {
           const service = byCode(code);
           if (!service) return;
           setToggleError(undefined);
           startTransition(async () => {
             const result = await setServiceActiveAction({ id: service.id, active: !service.active });
-            if (!result.ok) setToggleError(result.error);
+            if (!result.ok) setToggleError(`${service.name}: ${result.error}`);
           });
         },
       }
@@ -194,10 +208,10 @@ export function CatalogView(props: CatalogViewProps) {
       </p>
       {managed && (
         <div className="flex flex-wrap gap-2">
-          <Button className="h-11" disabled={selectedId === undefined} onClick={() => setServiceForm("new")}>
+          <Button className="h-11" disabled={selectedId === undefined} onClick={() => setServiceForm({ open: true })}>
             Nuevo servicio
           </Button>
-          <Button variant="outline" className="h-11" onClick={() => setCategoryForm("new")}>
+          <Button variant="outline" className="h-11" onClick={() => setCategoryForm({ open: true })}>
             Nueva categoría
           </Button>
         </div>
@@ -218,7 +232,10 @@ export function CatalogView(props: CatalogViewProps) {
               type="search"
               className="h-11 sm:max-w-md"
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => {
+                setToggleError(undefined);
+                setQuery(event.target.value);
+              }}
             />
           </div>
           {!searching && (
@@ -229,7 +246,9 @@ export function CatalogView(props: CatalogViewProps) {
               value={[selected]}
               onValueChange={(value: string[]) => {
                 // Pressing the marked category again must not unmark it.
-                if (value[0]) setChosen(value[0]);
+                if (!value[0]) return;
+                setToggleError(undefined);
+                setChosen(value[0]);
               }}
             >
               {categories.map((category) => (
@@ -256,7 +275,7 @@ export function CatalogView(props: CatalogViewProps) {
                 category={category}
                 services={visible.filter((service) => service.category === category)}
                 actions={actions}
-                onRename={record && (() => setCategoryForm(record))}
+                onRename={record && (() => setCategoryForm({ open: true, record }))}
               />
             );
           })}
@@ -264,19 +283,19 @@ export function CatalogView(props: CatalogViewProps) {
       )}
       {managed && selectedId !== undefined && (
         <ServiceFormDialog
-          open={serviceForm !== null}
-          onOpenChange={(open) => !open && setServiceForm(null)}
+          open={serviceForm.open}
+          onOpenChange={(open) => setServiceForm((current) => ({ ...current, open }))}
           categories={managed.categories}
           takenCodes={managed.services.map(({ code }) => code)}
           defaultCategoryId={selectedId}
-          service={serviceForm === "new" ? undefined : (serviceForm ?? undefined)}
+          service={serviceForm.record}
         />
       )}
       {managed && (
         <CategoryFormDialog
-          open={categoryForm !== null}
-          onOpenChange={(open) => !open && setCategoryForm(null)}
-          category={categoryForm === "new" ? undefined : (categoryForm ?? undefined)}
+          open={categoryForm.open}
+          onOpenChange={(open) => setCategoryForm((current) => ({ ...current, open }))}
+          category={categoryForm.record}
           onSaved={setChosen}
         />
       )}

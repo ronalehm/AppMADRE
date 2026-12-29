@@ -88,7 +88,7 @@ describe("ServicesPage", () => {
 
     expect(screen.getByText("antiguo")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Nuevo servicio" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Activar" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Activar Antiguo" })).toBeTruthy();
     expect(listCatalogServicesMock).not.toHaveBeenCalled();
   });
 

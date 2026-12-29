@@ -166,7 +166,7 @@ describe("CatalogView for administration", () => {
   it("AC-02: offers no editing to someone who only reads", () => {
     render(<CatalogView services={services} />);
 
-    for (const name of ["Nuevo servicio", "Nueva categoría", "Renombrar categoría", "Editar", "Desactivar"]) {
+    for (const name of [/Nuevo servicio/, /Nueva categoría/, /Renombrar/, /Editar/, /Desactivar/]) {
       expect(screen.queryByRole("button", { name })).toBeNull();
     }
   });
@@ -174,7 +174,7 @@ describe("CatalogView for administration", () => {
   it("offers creating, renaming and editing to administration", () => {
     admin();
 
-    fireEvent.click(rowOf("consultaadulto").getByRole("button", { name: "Editar" }));
+    fireEvent.click(rowOf("consultaadulto").getByRole("button", { name: `Editar ${services[0].name}` }));
 
     expect(screen.getByRole("dialog", { name: "Editar servicio" })).toBeTruthy();
   });
@@ -184,7 +184,7 @@ describe("CatalogView for administration", () => {
     admin();
 
     expect(rowOf("viejo").getByText("Desactivado")).toBeTruthy();
-    fireEvent.click(rowOf("viejo").getByRole("button", { name: "Activar" }));
+    fireEvent.click(rowOf("viejo").getByRole("button", { name: "Activar Antiguo" }));
 
     await waitFor(() => expect(actions.setActive).toHaveBeenCalledWith({ id: 11, active: true }));
   });
@@ -193,9 +193,11 @@ describe("CatalogView for administration", () => {
     actions.setActive.mockResolvedValue({ ok: false, error: "No se pudo." });
     admin();
 
-    fireEvent.click(rowOf("consultaadulto").getByRole("button", { name: "Desactivar" }));
+    fireEvent.click(rowOf("consultaadulto").getByRole("button", { name: `Desactivar ${services[0].name}` }));
 
-    expect((await screen.findByRole("alert")).textContent).toBe("No se pudo.");
+    expect((await screen.findByRole("alert")).textContent).toBe(`${services[0].name}: No se pudo.`);
+    choose("Sin servicios");
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("shows a category that has no services yet, so it can be filled or renamed", () => {
@@ -204,6 +206,6 @@ describe("CatalogView for administration", () => {
     choose("Sin servicios");
 
     expect(screen.getByText("Esta categoría todavía no tiene servicios.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Renombrar categoría" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Renombrar categoría Sin servicios" })).toBeTruthy();
   });
 });

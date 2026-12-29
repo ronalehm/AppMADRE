@@ -45,6 +45,17 @@ describe("CategoryFormDialog", () => {
     await waitFor(() => expect(mocks.rename).toHaveBeenCalledWith({ id: 3, data: { name: "Otra" } }));
   });
 
+  it("stays open on Escape while saving", () => {
+    mocks.create.mockReturnValue(new Promise(() => {}));
+    render(<CategoryFormDialog open onOpenChange={onOpenChange} />);
+    fireEvent.change(name(), { target: { value: "Nueva" } });
+    save();
+
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
   it("AC-04: shows the server error next to the name and stays open", async () => {
     mocks.create.mockResolvedValue({ ok: false, field: "name", error: "Ya existe una categoría con ese nombre." });
     render(<CategoryFormDialog open onOpenChange={onOpenChange} />);

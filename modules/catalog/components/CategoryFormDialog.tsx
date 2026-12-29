@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, useTransition } from "react";
+import { type RefObject, useId, useRef, useState, useTransition } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -14,10 +14,12 @@ type FormProps = {
   category?: CatalogCategory;
   onSaved?: (name: string) => void;
   onClose: () => void;
+  // Set while a write is in flight: the dialog must not be dismissed and lose its result.
+  busyRef: RefObject<boolean>;
 };
 
 // Mounted on each open, so the input starts from the current name.
-function CategoryForm({ category, onSaved, onClose }: FormProps) {
+function CategoryForm({ category, onSaved, onClose, busyRef }: FormProps) {
   const [name, setName] = useState(category?.name ?? "");
   const [error, setError] = useState<{ field?: string; message: string }>();
   const [isPending, startTransition] = useTransition();
@@ -26,10 +28,12 @@ function CategoryForm({ category, onSaved, onClose }: FormProps) {
 
   function submit() {
     setError(undefined);
+    busyRef.current = true;
     startTransition(async () => {
       const result = category
         ? await renameCategoryAction({ id: category.id, data: { name } })
         : await createCategoryAction({ name });
+      busyRef.current = false;
       if (!result.ok) {
         setError({ field: result.field, message: result.error });
         return;
@@ -84,11 +88,13 @@ export function CategoryFormDialog({
   open,
   onOpenChange,
   ...formProps
-}: Omit<FormProps, "onClose"> & { open: boolean; onOpenChange: (open: boolean) => void }) {
+}: Omit<FormProps, "onClose" | "busyRef"> & { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const busyRef = useRef(false);
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(next) => (next || !busyRef.current) && onOpenChange(next)}>
       <DialogContent showCloseButton={false}>
-        <CategoryForm {...formProps} onClose={() => onOpenChange(false)} />
+        <CategoryForm {...formProps} onClose={() => onOpenChange(false)} busyRef={busyRef} />
       </DialogContent>
     </Dialog>
   );

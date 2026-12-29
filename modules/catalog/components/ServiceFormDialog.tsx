@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, useTransition } from "react";
+import { type RefObject, useId, useRef, useState, useTransition } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -30,10 +30,12 @@ type FormProps = {
   defaultCategoryId: number;
   service?: ManagedService;
   onClose: () => void;
+  // Set while a write is in flight: the dialog must not be dismissed and lose its result.
+  busyRef: RefObject<boolean>;
 };
 
 // Mounted on each open, so the inputs start from the current values.
-function ServiceForm({ categories, takenCodes, defaultCategoryId, service, onClose }: FormProps) {
+function ServiceForm({ categories, takenCodes, defaultCategoryId, service, onClose, busyRef }: FormProps) {
   const [name, setName] = useState(service?.name ?? "");
   const [categoryId, setCategoryId] = useState(service?.categoryId ?? defaultCategoryId);
   // null until written by hand: meanwhile the code follows the name.
@@ -60,7 +62,7 @@ function ServiceForm({ categories, takenCodes, defaultCategoryId, service, onClo
     errors[field] ? { "aria-invalid": true as const, "aria-describedby": `${errorId}-${field}` } : {};
   const errorText = (field: string) =>
     errors[field] ? (
-      <p id={`${errorId}-${field}`} className="text-sm text-destructive">
+      <p id={`${errorId}-${field}`} className="text-sm text-destructive" role="alert">
         {errors[field]}
       </p>
     ) : null;
@@ -80,10 +82,12 @@ function ServiceForm({ categories, takenCodes, defaultCategoryId, service, onClo
 
     const data = { name, categoryId, code, priceCents, scope: scope || null };
     setErrors({});
+    busyRef.current = true;
     startTransition(async () => {
       const result = service
         ? await updateServiceAction({ id: service.id, data })
         : await createServiceAction({ ...data, billing });
+      busyRef.current = false;
       if (result.ok) {
         onClose();
         return;
@@ -221,7 +225,13 @@ function ServiceForm({ categories, takenCodes, defaultCategoryId, service, onClo
         >
           {confirming ? "Volver" : "Cancelar"}
         </Button>
-        <Button type="submit" className="h-11" disabled={isPending}>
+        <Button
+          type="submit"
+          className="h-11"
+          disabled={isPending}
+          // The second click of a double click lands here before anyone reads the prices.
+          onClick={(event) => confirming && event.detail > 1 && event.preventDefault()}
+        >
           {confirming ? "Confirmar cambio" : "Guardar"}
         </Button>
       </DialogFooter>
@@ -233,11 +243,13 @@ export function ServiceFormDialog({
   open,
   onOpenChange,
   ...formProps
-}: Omit<FormProps, "onClose"> & { open: boolean; onOpenChange: (open: boolean) => void }) {
+}: Omit<FormProps, "onClose" | "busyRef"> & { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const busyRef = useRef(false);
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(next) => (next || !busyRef.current) && onOpenChange(next)}>
       <DialogContent showCloseButton={false} className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
-        <ServiceForm {...formProps} onClose={() => onOpenChange(false)} />
+        <ServiceForm {...formProps} onClose={() => onOpenChange(false)} busyRef={busyRef} />
       </DialogContent>
     </Dialog>
   );

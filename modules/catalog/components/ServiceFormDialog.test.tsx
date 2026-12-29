@@ -167,3 +167,46 @@ describe("editing", () => {
     expect(mocks.update).not.toHaveBeenCalled();
   });
 });
+
+describe("price confirmation safety", () => {
+  const confirm = () => {
+    open(existing);
+    type("Precio (S/)", "45");
+    press("Guardar");
+  };
+
+  it("does not take the second click of a double click as the confirmation", () => {
+    confirm();
+
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar cambio" }), { detail: 2 });
+
+    expect(mocks.update).not.toHaveBeenCalled();
+    expect(screen.getByText("Ahora: S/ 45.00")).toBeTruthy();
+  });
+
+  it("moves the focus to the way back", async () => {
+    confirm();
+
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Volver" })));
+  });
+
+  it("announces the field errors", () => {
+    open(existing);
+    type("Precio (S/)", "abc");
+
+    press("Guardar");
+
+    expect(screen.getByRole("alert").textContent).toBe("Escribe un precio válido, por ejemplo 45.50.");
+  });
+
+  it("stays open on Escape while saving", () => {
+    mocks.update.mockReturnValue(new Promise(() => {}));
+    open(existing);
+    type("Nombre", "Motricidad");
+    press("Guardar");
+
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+});
