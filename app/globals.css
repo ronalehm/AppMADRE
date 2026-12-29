@@ -48,6 +48,28 @@
   --color-warning-soft: var(--warning-soft);
   --color-switch-off: var(--switch-off);
   --color-segment-active: var(--segment-active);
+  /* MADRE brand accents from the logo: graphic, non-text use only (brand spec). */
+  --color-brand-pink: var(--brand-pink);
+  --color-brand-teal: var(--brand-teal);
+  /* Type scale, visual spec §5.3 (size / line height / weight). */
+  --text-page-title: 2rem;
+  --text-page-title--line-height: 2.375rem;
+  --text-page-title--font-weight: 700;
+  --text-title: 1.375rem;
+  --text-title--line-height: 1.75rem;
+  --text-title--font-weight: 700;
+  --text-subtitle: 1.0625rem;
+  --text-subtitle--line-height: 1.375rem;
+  --text-subtitle--font-weight: 600;
+  --text-body: 0.875rem;
+  --text-body--line-height: 1.1875rem;
+  --text-body--font-weight: 400;
+  --text-label: 0.8125rem;
+  --text-label--line-height: 1.0625rem;
+  --text-label--font-weight: 500;
+  --text-note: 0.75rem;
+  --text-note--line-height: 1rem;
+  --text-note--font-weight: 400;
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -71,7 +93,7 @@
   --card-foreground: #1d1d1f;
   --popover: #ffffff;
   --popover-foreground: #1d1d1f;
-  --primary: #007aff;
+  --primary: #21366D;
   --primary-foreground: #ffffff;
   --secondary: rgb(120 120 128 / 0.12);
   --secondary-foreground: #1d1d1f;
@@ -82,18 +104,20 @@
   --destructive: #ff3b30;
   --border: rgb(60 60 67 / 0.16);
   --input: rgb(60 60 67 / 0.16);
-  --ring: #007aff;
+  --ring: #21366D;
   --radius: 0.75rem;
   --sidebar: rgb(232 232 237 / 0.6);
   --sidebar-foreground: #1d1d1f;
-  --sidebar-primary: #007aff;
+  --sidebar-primary: #21366D;
   --sidebar-primary-foreground: #ffffff;
   --sidebar-accent: rgb(0 0 0 / 0.07);
   --sidebar-accent-foreground: #1d1d1f;
   --sidebar-border: rgb(60 60 67 / 0.16);
-  --sidebar-ring: #007aff;
+  --sidebar-ring: #21366D;
   --placeholder: #a1a1a6;
-  --primary-soft: rgb(0 122 255 / 0.12);
+  --primary-soft: rgb(33 54 109 / 0.10);
+  --brand-pink: #E43870;
+  --brand-teal: #67C1C1;
   --destructive-soft: rgb(255 59 48 / 0.12);
   --success: #248a3d;
   --success-soft: rgb(52 199 89 / 0.16);
@@ -117,8 +141,8 @@
   --card-foreground: #f5f5f7;
   --popover: #1c1c1e;
   --popover-foreground: #f5f5f7;
-  --primary: #0a84ff;
-  --primary-foreground: #ffffff;
+  --primary: #8AA0DB;
+  --primary-foreground: #1c1c1e;
   --secondary: rgb(118 118 128 / 0.24);
   --secondary-foreground: #f5f5f7;
   --muted: #121214;
@@ -128,17 +152,19 @@
   --destructive: #ff453a;
   --border: rgb(84 84 88 / 0.65);
   --input: rgb(84 84 88 / 0.65);
-  --ring: #0a84ff;
+  --ring: #8AA0DB;
   --sidebar: rgb(44 44 46 / 0.6);
   --sidebar-foreground: #f5f5f7;
-  --sidebar-primary: #0a84ff;
-  --sidebar-primary-foreground: #ffffff;
+  --sidebar-primary: #8AA0DB;
+  --sidebar-primary-foreground: #1c1c1e;
   --sidebar-accent: rgb(255 255 255 / 0.10);
   --sidebar-accent-foreground: #f5f5f7;
   --sidebar-border: rgb(84 84 88 / 0.65);
-  --sidebar-ring: #0a84ff;
+  --sidebar-ring: #8AA0DB;
   --placeholder: #636366;
-  --primary-soft: rgb(10 132 255 / 0.20);
+  --primary-soft: rgb(138 160 219 / 0.20);
+  --brand-pink: #E43870;
+  --brand-teal: #67C1C1;
   --destructive-soft: rgb(255 69 58 / 0.20);
   --success: #30d158;
   --success-soft: rgb(48 209 88 / 0.20);
@@ -189,10 +215,7 @@
 }
 
 @layer components {
-  /* Brand mark and avatar fallbacks: identical in both themes (visual spec). */
-  .brand-gradient {
-    background-image: linear-gradient(135deg, #3d9bff, #0060df);
-  }
+  /* Avatar fallbacks: identical in both themes (visual spec). */
   .avatar-gradient-0 { background-image: linear-gradient(135deg, #5ac8fa, #007aff); }
   .avatar-gradient-1 { background-image: linear-gradient(135deg, #ff9f0a, #ff375f); }
   .avatar-gradient-2 { background-image: linear-gradient(135deg, #30d158, #0a84ff); }
