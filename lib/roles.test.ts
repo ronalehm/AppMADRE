@@ -20,6 +20,7 @@ const MATRIX: Record<Permission, readonly Role[]> = {
   "users:manage": ADMINS,
   "patients:manage": STAFF,
   "catalog:manage": ADMINS,
+  "catalog:read": STAFF,
   "availability:submit-own": ["psychologist"],
   "availability:submit-any": STAFF,
   "agenda:read-own": ["psychologist"],
