@@ -47,20 +47,26 @@ describe("DashboardPage", () => {
   });
 
   it.each(["reception", "admin", "superadmin"])(
-    "AC-05: shows %s Inicio, the sample data notice, the search and Por hacer, in that order",
+    "AC-21: shows %s Inicio, the patient links, the sample data notice and Por hacer, in that order",
     async (role) => {
       requirePermissionMock.mockResolvedValue({ ...actor, role });
       render(await DashboardPage());
+      const newAttention = screen.getByRole("link", { name: "Nueva atención" });
+      const patients = screen.getByRole("link", { name: "Pacientes" });
       const blocks = [
         screen.getByRole("heading", { level: 1, name: "Inicio" }),
+        newAttention,
+        patients,
         screen.getByText("Datos de prueba"),
-        screen.getByRole("searchbox"),
         screen.getByRole("heading", { level: 2, name: "Por hacer" }),
       ];
 
       blocks.slice(1).forEach((block, index) => {
         expect(blocks[index].compareDocumentPosition(block)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
       });
+      expect(newAttention.getAttribute("href")).toBe("/dashboard/attention/new");
+      expect(patients.getAttribute("href")).toBe("/dashboard/patients");
+      expect(screen.queryByRole("searchbox")).toBeNull();
       expect(screen.getByRole("region", { name: "Por llamar" })).toBeTruthy();
       expect(screen.getByRole("region", { name: "Por cobrar" })).toBeTruthy();
       expect(screen.queryByText(NO_ACCESS)).toBeNull();
@@ -68,7 +74,7 @@ describe("DashboardPage", () => {
   );
 
   it.each(["user", "psychologist"])(
-    "AC-04: shows %s only Inicio and the no-access message",
+    "AC-22: shows %s only Inicio and the no-access message, without links",
     async (role) => {
       requirePermissionMock.mockResolvedValue({ ...actor, role });
       const { container } = render(await DashboardPage());
@@ -77,6 +83,7 @@ describe("DashboardPage", () => {
       expect(screen.getByText(NO_ACCESS)).toBeTruthy();
       expect(container.textContent).toBe(`Inicio${NO_ACCESS}`);
       expect(screen.queryByRole("searchbox")).toBeNull();
+      expect(screen.queryByRole("link")).toBeNull();
       for (const value of SAMPLE_VALUES) expect(container.innerHTML).not.toContain(value);
     },
   );

@@ -296,3 +296,109 @@ Nota: este resumen no autoriza cambios, merge ni liberación.
 
 - Sí: Producto (Ronald) acepta la Fase 2 en el commit `d599700fbf9e93a2967e00e0ac18cd85f3c0558e`.
 - Esta aceptación no aprueba specs ni autoriza cambios, merge ni liberación a DEV Beta.
+
+---
+
+# Fase 3: Inicio sin búsqueda ficticia
+
+## Portada (Fase 3)
+
+- Iniciativa: INC-02 · Pacientes, Fase 3 (Inicio sin búsqueda ficticia; spec patients-identification)
+- Estado de la ronda: CERRADA
+- PR: #19 (borrador)
+- Rama: `feat/madre-pacientes-fase3`
+- Commit probado: `6eeee83b763bd395880339334aecf7d23516290f`
+- URL probada: http://localhost:3000/dashboard
+- Fecha: sin dato
+- Validador de Producto: Ronald
+- Modalidad: ASISTIDA
+
+## Gate de inicio de ronda (Fase 3)
+
+- gate: obligatorio
+- Justificación: sin dato
+- alcance: PR
+- PR: #19 · Rama: `feat/madre-pacientes-fase3` · Commit exacto: `6eeee83b763bd395880339334aecf7d23516290f`
+- Datos para empezar: URL http://localhost:3000/dashboard · Commit exacto `6eeee83b763bd395880339334aecf7d23516290f` · Casos UAT-09 y UAT-11 · Validador Ronald
+- Anotación del entorno: `docs/evidence/environment.md`
+
+| # | Condición | Estado |
+|---|---|---|
+| 1 | PR identificable, con rama y commit exacto | PR #19 (borrador), rama y commit identificados |
+| 2 | Verificaciones técnicas previas a UAT aprobadas por el reviewer | APROBADO emitido antes del commit, sobre el árbol de trabajo (ver «Revisión técnica») |
+| 3 | Copia local o entorno de pruebas del commit del PR | Entorno local. Commit servido en localhost no verificado por `product` |
+| 4 | Cuentas y bases de datos de prueba aisladas de producción | Anotación vigente en `docs/evidence/environment.md` |
+| 5 | Alcance funcional y casos UAT disponibles para el Orchestrator | Casos UAT-09 y UAT-11 definidos en la spec (Fase 3) |
+| 6 | Instrucciones sencillas para el usuario funcional | sin dato |
+
+### Revisión técnica (Fase 3)
+
+APROBADO del reviewer emitido antes del commit `6eeee83`, sobre el árbol de trabajo; después solo se marcaron las casillas de la spec. Según lo informado:
+
+- `npx vitest run`: PASS (1426 pruebas, 7 omitidas)
+- `npm run lint`: PASS
+- `npm run build`: PASS
+- No ejecutado: un chequeo lateral denegado (fecha de `.env.local` y clases `h-8`/`h-11`), que Ronald aceptó sin hacer
+
+El APROBADO del reviewer no es aceptación funcional.
+
+## Registro UAT compacto (Fase 3)
+
+Entorno verificado: local, http://localhost:3000. alcance: PR.
+
+Verificación de código (una vez por ronda y funcionalidad): sin dato.
+
+### Pruebas
+
+#### Automatizadas
+
+| Prueba | Tipo | Estado de resultado | Commit exacto | Qué validó | Conclusión de impacto ante commit nuevo |
+|---|---|---|---|---|---|
+| Suite vitest, lint y build (reviewer) | automatizada | PASS (7 pruebas omitidas) | árbol de trabajo previo a `6eeee83` | sin dato | sin dato |
+
+Estado de ciclo de vida: 1. resultado automatizado.
+
+#### Manuales
+
+Resultados informados en el resumen de Producto.
+
+| Prueba | Tipo | Estado de resultado | Commit exacto | Qué validó el usuario | Conclusión de impacto ante commit nuevo |
+|---|---|---|---|---|---|
+| UAT-09 | manual | PASS | `6eeee83` | Inicio de recepción, con los dos enlaces altos y cómodos de tocar | sin dato |
+| UAT-11 | manual | PASS | `6eeee83` | Inicio del psicólogo sin acceso | sin dato |
+
+Estado de ciclo de vida de UAT-09 y UAT-11: 2. resultado manual confirmado.
+
+**Resultado general: PASS (2 de 2).**
+
+### Observaciones (12 campos, Fase 3)
+
+Ninguna.
+
+## Resumen de cierre (Fase 3)
+
+```md
+Funcionalidad o iniciativa: INC-02 · Pacientes, Fase 3 (Inicio sin búsqueda ficticia)
+URL: http://localhost:3000/dashboard
+Commit: 6eeee83b763bd395880339334aecf7d23516290f
+Validador: Ronald
+
+Resultados (una línea por funcionalidad):
+- UAT-09 · Inicio de recepción, con los dos enlaces altos y cómodos de tocar · PASS
+- UAT-11 · Inicio del psicólogo sin acceso · PASS
+Resultado general: PASS (2 de 2)
+
+Observaciones: ninguna
+
+Pendientes o bloqueados:
+- Commit servido en localhost: no verificado por product
+- Developer original y publicador: PENDIENTE · orchestrator
+- Gate de liberación a DEV Beta: PENDIENTE · DevOps / Integrador
+Aceptación: sí
+Nota: este resumen no autoriza cambios, merge ni liberación.
+```
+
+## Aceptación funcional (Fase 3)
+
+- Sí: Producto (Ronald) acepta la Fase 3 en el commit `6eeee83b763bd395880339334aecf7d23516290f`.
+- Esta aceptación no aprueba specs ni autoriza cambios, merge ni liberación a DEV Beta.
