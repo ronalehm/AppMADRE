@@ -5,7 +5,7 @@
 - ID: SPEC-patients-identification
 - Riesgo: alto (datos personales, incluidos menores, en un centro de salud; autorización; esquema y migración)
 - Ruta: SDD-ADVANCED (disparadores: datos personales y de salud, esquema de base de datos, permisos)
-- Fase actual: Fase 2
+- Fase actual: Fase 3
 - Depende de: `docs/specs/users-madre-roles.md` (INC-01, en `main`, UAT aceptada según `docs/evidence/users-madre-roles-uat.md`; aporta `patients:manage`)
 
 ## Objetivo
@@ -78,7 +78,10 @@ Se sigue el patrón de `modules/users`: página de servidor, Server Actions y co
 | `modules/patients/components/PatientSummary.tsx` | nuevo: datos de identificación; lo usan UI-02 y la ficha | 1 |
 | `modules/patients/components/PatientsView.tsx` | nuevo: tabla, búsqueda y paginación, siguiendo `modules/users/components/UsersView.tsx` sin parámetros en la URL (RN-11) y sin filtros de usuarios | 2 |
 | `modules/patients/components/PatientDetailSheet.tsx` | nuevo: panel lateral según `05` §4, siguiendo `UserDetailSheet.tsx` (que es de otro módulo) | 2 |
-| `lib/db.ts` (`getDb`), `lib/auth.ts` (`requirePermission`, `getActor`), `lib/roles.ts` (`can`) | existente, sin cambios | 1 y 2 |
+| `lib/db.ts` (`getDb`), `lib/auth.ts` (`requirePermission`, `getActor`), `lib/roles.ts` (`can`) | existente, sin cambios | 1 a 3 |
+| `buttonVariants` sobre `Link` de `next/link` (enlaces del Inicio, como `UsersNoAccess.tsx`) | shadcn (instalado) | 3 |
+| `modules/reception/components/ReceptionHome.tsx` | existente, se modifica | 3 |
+| `modules/reception/components/ReceptionHome.test.tsx` | nuevo: prueba la rama sin `patients:manage`, que ningún rol actual alcanza | 3 |
 | `lib/navigation.ts`, `lib/navigation.test.ts` | existente, se modifica | 1 y 2 |
 | `next.config.ts`, `next.config.test.ts` | existente, se modifica: solo añade `logging` | 1 |
 
@@ -98,13 +101,36 @@ Qué pasa con `modules/reception/`:
 | `ReceptionHome` | Se mantiene; en Fase 3 cambia el buscador por enlaces a «Nueva atención» y «Pacientes» |
 | `findPeople`, `data/sample.ts`, `types/reception.types.ts`, `TodoList`, `AgendaView`, `AppointmentCard` | Se mantienen sin cambios hasta que haya citas y saldos reales (INC-04B, INC-08). Su tipo `Patient` es de datos de prueba y no se usa como contrato de `patients` |
 
-Lo que esta spec sustituye, sin editar las specs firmadas:
+Inicio en la Fase 3 (con `agenda:read-all`), en este orden:
 
-- `reception-home.md`: desde Fase 3, RN-02 y la parte del buscador de RN-01 y sus AC; desde Fase 2, «Pacientes» en RN-08.
+1. Título «Inicio».
+2. Solo con `patients:manage`: dos enlaces en una fila que puede partirse (`flex flex-wrap gap-2`), primero «Nueva atención» (`/dashboard/attention/new`, variante `default`) y después «Pacientes» (`/dashboard/patients`, variante `outline`). Cada uno es un `Link` con `buttonVariants` y al menos 44 px de alto (`h-11`). Sin componente, icono ni constante nuevos.
+3. La insignia «Datos de prueba», justo encima de «Por hacer» y después de los enlaces: rotula solo los datos ficticios, nunca los enlaces reales.
+4. «Por hacer» (`TodoList`), sin cambios.
+
+Permiso de los enlaces: `app/dashboard/page.tsx` calcula `can(actor.role, "patients:manage", actor.isPsychologist)` y lo pasa como `<ReceptionHome canManagePatients={…} />` (`canManagePatients: boolean`). La elección entre `ReceptionHome` y `ReceptionNoAccess` sigue dependiendo de `agenda:read-all`. Hoy `patients:manage` y `agenda:read-all` son el mismo conjunto (`STAFF`, `lib/roles.ts`): un actor sin `patients:manage` recibe `ReceptionNoAccess`, sin enlaces, y así se cumple AC-22. El permiso se pasa igualmente para que los enlaces no dependan de esa coincidencia.
+
+Lo que esta spec sustituye, sin editar las specs firmadas. Lo que no se nombra aquí sigue vigente.
+
+- `reception-home.md`:
+  - Desde Fase 2, «Pacientes» en RN-08.
+  - Desde Fase 3, el buscador: en «Alcance y reglas», RN-01 (también su orden, por el de arriba), RN-02, AC-01 a AC-04, «No funcionales» (filtrado en el navegador y accesibilidad del buscador), «Diseño y dependencias», trazabilidad y «Tests» (`searchPatients`, `PatientSearch`).
+  - Desde Fase 3, la exclusión de «Atender a alguien» (Nueva atención) del Inicio, solo en cuanto al enlace. RN-03 y AC-05 siguen vigentes para «Por hacer».
+- `reception-data-access.md`, desde Fase 3:
+  - «Incluye», solo «incluido el buscador».
+  - RN-05, solo «El buscador no se renderiza» (ya no existe). No enviar datos sin permiso sigue vigente, igual que AC-07 y AC-08.
+  - RN-06: en Inicio, «igual que hoy» y el filtrado del buscador. La parte de Agenda sigue vigente.
+  - Matriz de acceso, «Buscador y "Por hacer"»: pasa a ser enlaces y «Por hacer».
+  - AC-05: se retira «buscador»; «Por hacer» y Agenda siguen igual.
+  - «Contratos y datos»: se elimina `PatientSearchProps`; también en la trazabilidad de RN-06.
+  - «Diseño y dependencias»: `PatientSearch.tsx` se elimina y `ReceptionHome` solo entrega datos de prueba a «Por hacer».
+  - «Tests»: se eliminan los casos de `PatientSearch.test.tsx`, y en `app/dashboard/page.test.tsx` «contenido y orden actuales» pasa a ser el orden de arriba.
+  - RN-04 no cambia: `ReceptionNoAccess` sigue sin buscador, «Por hacer», datos ni enlaces.
+- `reception-home-calls-per-day.md`: nada; «Por llamar» no cambia.
 - `reception-agenda.md`: desde Fase 2, «Pacientes» en la lista «Próximamente» de RN-08.
 - `auth-clerk-neon.md`, CA-52: desde Fase 1, «Usuarios» deja de ir justo después de «Inicio».
 
-Coordinación: la restricción por `agenda:read-all` de `reception-data-access.md` ya está en el código (`lib/navigation.ts`, `app/dashboard/page.tsx`). La Fase 2 la conserva. La Fase 3 toca archivos que esa spec también cambia: revisarla contra el código antes de aprobarla.
+Coordinación: `reception-data-access.md` ya está en el código (`lib/navigation.ts`, `app/dashboard/page.tsx`, datos solo de servidor y `ReceptionNoAccess`). La Fase 3 toca archivos que esa spec también cambió; revisado contra el código al preparar esta fase, lo que se sustituye figura arriba. `data/sample.ts` sigue siendo solo de servidor.
 
 ## Contratos y datos
 
@@ -288,8 +314,8 @@ No se abrió ni copió ningún `.env*`. Aplicar `0007` requiere una orden expres
 
 ### Fase 3
 
-- [ ] AC-21 (RN-02) Dado un actor con `patients:manage` en `/dashboard`, no hay buscador de datos ficticios y hay enlaces a «Nueva atención» y «Pacientes»; «Por hacer» sigue igual, con «Datos de prueba».
-- [ ] AC-22 (RN-10, negativo) Dado un actor sin `patients:manage` en `/dashboard`, no ve esos enlaces.
+- [x] AC-21 (RN-02) Dado un actor con `patients:manage` en `/dashboard`, no hay buscador de datos ficticios y hay enlaces a «Nueva atención» y «Pacientes»; «Por hacer» sigue igual, con «Datos de prueba» debajo de los enlaces, de modo que no los rotula.
+- [x] AC-22 (RN-10, negativo) Dado un actor sin `patients:manage` en `/dashboard`, no ve esos enlaces.
 
 ## Trazabilidad
 
@@ -302,7 +328,7 @@ No se abrió ni copió ningún `.env*`. Aplicar `0007` requiere una orden expres
 | RN-07 | schema estricto, DDL | AC-07, AC-08, AC-17 | `patients.schema.test.ts` (incluye lectura del SQL), componentes |
 | RN-08 | alta atómica | AC-09, AC-10 | `patients.service.test.ts`, verificación M5 |
 | RN-09 | `existed` | AC-01, AC-02 | `PatientIdentification.test.tsx` |
-| RN-10 | acciones, páginas, `NAV_ITEMS` | AC-12, AC-13, AC-18, AC-19, AC-22 | `patients.actions.test.ts`, tests de página, `lib/navigation.test.ts` |
+| RN-10 | acciones, páginas, `NAV_ITEMS`, `canManagePatients` | AC-12, AC-13, AC-18, AC-19, AC-22 | `patients.actions.test.ts`, tests de página, `lib/navigation.test.ts`, `ReceptionHome.test.tsx` |
 | RN-11 | logs, Server Actions, `next.config.ts` (`logging.serverFunctions`) | AC-14, AC-20 | `patients.actions.test.ts`, `next.config.test.ts`, `PatientsView.test.tsx` |
 | RN-12 | `listPatientsSchema`, `listPatients`, `listPatientsAction` | AC-15, AC-16, AC-23, AC-24 | `patients.schema.test.ts`, `patients.service.test.ts`, `patients.actions.test.ts`, `PatientsView.test.tsx` |
 
@@ -313,7 +339,7 @@ No se abrió ni copió ningún `.env*`. Aplicar `0007` requiere una orden expres
 | Tablas | Lectura estática del SQL | Restricciones y concurrencia (M1–M7) | No | No | Aplicar, revertir y reaplicar solo en base desechable |
 | Búsqueda y alta | Sí | Acciones con servicio y base mockeados | Feliz y negativo | Rol, sin sesión, campos extra | No |
 | Listado y ficha | Sí | Acciones | Escritorio y 390 px | Rol, datos fuera de URL | No |
-| Inicio (Fase 3) | Página | No | Smoke | Rol sin permiso | No |
+| Inicio (Fase 3) | Página y `ReceptionHome` | No | UAT-09 y UAT-11, escritorio y 390 px | Rol sin permiso; `.next/static` sin datos de prueba | No |
 
 ## Tests
 
@@ -327,6 +353,9 @@ Unit tests (base y Clerk mockeados; ninguno se conecta a una base):
 - `PatientIdentification`, `PatientsView`: flujos de los AC con las acciones mockeadas. `PatientsView`: primera página, búsqueda con espera (como `UsersView`), vuelta a la página 1 al cambiar el término, respuesta atrasada descartada, paginación, «Sin resultados», error genérico, ficha sin contacto con foco devuelto al cerrar y URL sin cambios.
 - Páginas `attention/new`, `patients` y `dashboard`: permiso exigido y nada renderizado si redirige.
 - `lib/navigation.test.ts`: orden, filtrado por rol y `UPCOMING_MODULES`.
+- Fase 3, `app/dashboard/page.test.tsx`: `reception`, `admin` y `superadmin` ven, en este orden, «Inicio», el enlace «Nueva atención», el enlace «Pacientes» (con sus `href`), «Datos de prueba» y «Por hacer», sin `searchbox`; `user` y `psychologist` ven solo «Inicio» y el mensaje sin acceso, sin ningún enlace. Se conservan los casos de redirección y de datos de prueba ausentes.
+- Fase 3, `modules/reception/components/ReceptionHome.test.tsx` (con `vi.mock("server-only", () => ({}))`): `canManagePatients={true}` muestra los dos enlaces; `false` no muestra ninguno y conserva «Datos de prueba» y «Por hacer». Junto con la página cubre AC-22, porque ningún rol actual tiene `agenda:read-all` sin `patients:manage`.
+- Fase 3, regresión: `TodoList.test.tsx`, `AgendaView.test.tsx` y `findPeople.test.ts` pasan sin cambios.
 - `next.config.test.ts` (existente, en la raíz): añade que `logging.serverFunctions` es `false`; los casos de cabeceras no cambian.
 
 `PatientSummary` y `PatientDetailSheet` son presentacionales; se cubren desde las pruebas anteriores.
@@ -358,13 +387,14 @@ Datos inventados: DNI `00000001` (menor, «Prueba Uno Ejemplo»), DNI `00000002`
 | UAT-07 | 2 | Admin busca «prueba dos», «PRUEBA Dós» y `00000001`; abre la ficha | Encuentra en los tres; ficha sin contacto; URL sin datos |
 | UAT-08 | 2 | Psicólogo escribe `/dashboard/patients` | No accede |
 | UAT-10 | 2 | Recepción registra el CE inventado `ABCDEFGH` («Prueba Cuatro Ejemplo») y en «Pacientes» escribe `abcdefgh` | Aparece ese paciente |
-| UAT-09 | 3 | Recepción abre Inicio y usa los enlaces | Sin buscador ficticio; los enlaces funcionan |
+| UAT-09 | 3 | Recepción abre Inicio en escritorio y a 390 px, usa los dos enlaces y abre «Ver N más» en «Por hacer» | Sin buscador ficticio; los enlaces funcionan; «Datos de prueba» aparece debajo de ellos, sobre «Por hacer», que sigue igual; sin desplazamiento horizontal |
+| UAT-11 | 3 | Psicólogo abre Inicio | Solo «Inicio» y el mensaje sin acceso: sin enlaces, buscador, «Datos de prueba» ni «Por hacer» |
 
 Los pacientes de prueba quedan en la base desechable: no hay borrado en este alcance.
 
 ## Archivos sensibles
 
-Ninguno en la Fase 2: no toca migraciones, `lib/db.ts`, `lib/roles.ts`, `lib/auth.ts` ni otra ruta sensible. La migración `0007` es de la Fase 1 y ya está integrada.
+Ninguno en la Fase 3: no toca migraciones, `lib/db.ts`, `lib/roles.ts`, `lib/auth.ts` ni otra ruta sensible.
 
 ## Cambios de gobierno
 
@@ -376,10 +406,10 @@ Ninguno.
 
 Identificación del paciente (UI-02). 5 tareas, 20 archivos (8 son pruebas; supera la guía de ~15 sin partir la entrega de UI-02). Todas en secuencia: cada una usa el contrato de la anterior.
 
-Estado al 29/12/2026: integrada en `main` (PR #14; verificación de la migración registrada con el PR #15). Fuente: `docs/evidence/patients-identification.md`.
+Estado al 29/12/2026: integrada en `main` (PR #14; verificación de la migración registrada con el PR #15). Fuentes: `docs/evidence/patients-identification.md` y `docs/evidence/patients-identification-uat.md` (posterior).
 
-- Migración: M2 a M6 en PASS (M5 ejecutó las dos sentencias SQL del servicio, no `registerPatient` ni el driver HTTP). M7 en PASS **parcial**: `created_by` nulo comprobado; reversión manual y reaplicación NO EJECUTADO. M1 (desde cero) NO EJECUTADO: requiere una base descartable.
-- UAT de la Fase 1: NO EJECUTADA (pendiente). El PR #14 se integró antes de la UAT. Según «Tests», M1 y la parte pendiente de M7 bloquean esa UAT.
+- Migración: M2 a M6 en PASS (M5 ejecutó las dos sentencias SQL del servicio, no `registerPatient` ni el driver HTTP). M1 y la reversión y reaplicación de M7, que la primera evidencia daba por NO EJECUTADO, figuran en PASS en el registro UAT (base desechable `madre_m1`, commit `9f2f5f7`); `created_by` nulo, PASS previo.
+- UAT de la Fase 1: aceptada por Producto en el commit `9f2f5f7` (UAT-01 a UAT-06 en PASS; UAT-05 no prueba concurrencia estricta; el caso adicional con admin, NO EJECUTADO). El PR #14 se integró antes de la UAT, anotado como desviación.
 
 - [x] T1 — Migración, schemas y reglas · archivos: `db/migrations/0007_persons_patients.sql`, `modules/patients/schemas/patients.schema.ts`, `modules/patients/schemas/patients.schema.test.ts`, `modules/patients/types/patients.types.ts`, `modules/patients/utils/patientRules.ts`, `modules/patients/utils/patientRules.test.ts` · depende de: — · secuencial (base)
 - [x] T2 — Buscar y registrar · archivos: `modules/patients/services/patients.service.ts`, `modules/patients/services/patients.service.test.ts` · depende de: T1 · secuencial
@@ -391,6 +421,8 @@ Estado al 29/12/2026: integrada en `main` (PR #14; verificación de la migració
 
 Listado y ficha (UI-09, UI-10). 5 tareas, 16 archivos (6 son pruebas). Requiere aprobar de nuevo la spec. No instala paquetes ni componentes.
 
+Estado al 29/12/2026: integrada en `main` (PR #16). Aceptada por Producto en el commit `d599700` (UAT-07 y UAT-08 en PASS; UAT-10 en PASS CON OBSERVACIÓN, INC-02-ADJ-02, pospuesta al backlog). Fuente: `docs/evidence/patients-identification-uat.md`.
+
 - [x] T6 — Listado en el servidor · archivos: `modules/patients/schemas/patients.schema.ts`, `modules/patients/schemas/patients.schema.test.ts`, `modules/patients/types/patients.types.ts`, `modules/patients/services/patients.service.ts`, `modules/patients/services/patients.service.test.ts` · depende de: T5 · secuencial (base)
 - [x] T7 — Acción de listado · archivos: `modules/patients/actions/patients.actions.ts`, `modules/patients/actions/patients.actions.test.ts` · depende de: T6 · paralelo con T8
 - [x] T8 — Ficha en panel lateral · archivos: `modules/patients/components/PatientDetailSheet.tsx` · depende de: T5 · paralelo con T6 y T7
@@ -401,11 +433,11 @@ En T10, `lib/navigation.test.ts` actualiza el orden de `NAV_ITEMS`, las listas p
 
 ### Fase 3
 
-Inicio sin búsqueda ficticia. 1 tarea, 7 archivos. Al empezarla, actualizar `Fase actual` y volver a aprobar.
+Inicio sin búsqueda ficticia. 1 tarea, 8 archivos (2 son pruebas que se crean o cambian y 2 que se eliminan). Requiere aprobar de nuevo la spec. No instala paquetes ni componentes.
 
-- [ ] T11 — Sustituir el buscador del Inicio · archivos: `modules/reception/components/ReceptionHome.tsx`, `modules/reception/components/PatientSearch.tsx` (eliminar), `modules/reception/components/PatientSearch.test.tsx` (eliminar), `modules/reception/utils/searchPatients.ts` (eliminar), `modules/reception/utils/searchPatients.test.ts` (eliminar), `app/dashboard/page.tsx`, `app/dashboard/page.test.tsx` · depende de: T10 · secuencial
+- [x] T11 — Sustituir el buscador del Inicio · archivos: `modules/reception/components/ReceptionHome.tsx`, `modules/reception/components/ReceptionHome.test.tsx` (nuevo), `modules/reception/components/PatientSearch.tsx` (eliminar), `modules/reception/components/PatientSearch.test.tsx` (eliminar), `modules/reception/utils/searchPatients.ts` (eliminar), `modules/reception/utils/searchPatients.test.ts` (eliminar), `app/dashboard/page.tsx`, `app/dashboard/page.test.tsx` · depende de: T10 · secuencial
 
-`ReceptionHome` recibe desde la página si el actor tiene `patients:manage`.
+`ReceptionHome` recibe `canManagePatients` desde la página; orden y enlaces, en «Diseño y dependencias».
 
 ## Preguntas abiertas
 
