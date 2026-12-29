@@ -148,7 +148,7 @@ Hazlas en orden. De CAT-01 a CAT-07 entra como **Administrador**, en «Servicios
 ## Cierre (lo completa Producto)
 
 - Aceptación: [x] sí · [ ] no — «si, acepto la funcionalidad» (chat, 29/12/2026)
-- Pendientes o bloqueados: `revalidar CAT-09 tras integrar main`
+- Pendientes o bloqueados: `ninguno`
 
 | ID de observación | Prueba | Qué se esperaba | Qué ocurrió | Prioridad (P0 a P3) | Decisión (incluir en este ciclo, backlog, rechazar, reformular) |
 |---|---|---|---|---|---|
@@ -199,7 +199,7 @@ Verificación de código: catálogo de servicios · `modules/catalog`, `app/dash
 | CAT-06 | manual | PASS | `da57e7f` | Desactivar y activar un servicio (respuesta del responsable: «pasa», 29/12/2026) | `f34b49c` integra `main` (Pacientes): ajena → PASS vigente |
 | CAT-07 | manual | PASS | `da57e7f` | Ver el historial de un servicio y de una categoría (respuesta del responsable: «pasa», 29/12/2026) | `f34b49c` integra `main` (Pacientes): ajena → PASS vigente |
 | CAT-08 | manual | PASS | `da57e7f` | Recepción: solo consulta, sin botones y sin el servicio desactivado (respuesta del responsable: «pasa», 29/12/2026) | `f34b49c` integra `main` (Pacientes): ajena → PASS vigente |
-| CAT-09 | manual | PASS | `da57e7f` | Psicólogo y Usuario no ven el menú ni entran por la URL (respuesta del responsable: «pasa», 29/12/2026) | `f34b49c` integra `main` (menú con Pacientes): afectada → revalidar |
+| CAT-09 | manual | PASS | `da57e7f` | Psicólogo y Usuario no ven el menú ni entran por la URL (respuesta del responsable: «pasa», 29/12/2026) | `f34b49c` integra `main` (menú con Pacientes): afectada → revalidada en PASS sobre `c14adee` (respuesta del responsable: «pasa») |
 
 Observaciones: ninguna todavía. Cada una se registra con los 12 campos de `docs/forms/uat.md` §6.
 
