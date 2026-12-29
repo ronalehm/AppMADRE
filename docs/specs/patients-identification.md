@@ -5,7 +5,7 @@
 - ID: SPEC-patients-identification
 - Riesgo: alto (datos personales, incluidos menores, en un centro de salud; autorización; esquema y migración)
 - Ruta: SDD-ADVANCED (disparadores: datos personales y de salud, esquema de base de datos, permisos)
-- Fase actual: Fase 1
+- Fase actual: Fase 2
 - Depende de: `docs/specs/users-madre-roles.md` (INC-01, en `main`, UAT aceptada según `docs/evidence/users-madre-roles-uat.md`; aporta `patients:manage`)
 
 ## Objetivo
@@ -46,7 +46,7 @@ Reglas:
 - RN-09: tras buscar o registrar se indica «Paciente ya registrado» o «Paciente nuevo».
 - RN-10: toda lectura y escritura exige `patients:manage`, verificado en el servidor en cada solicitud.
 - RN-11: términos de búsqueda, nombres, documentos y fechas no van en la URL ni en los logs (`03` §8). Incluye el log de desarrollo de Next: `next.config.ts` fija `logging: { serverFunctions: false }`.
-- RN-12: en el listado, un término con algún dígito busca el número de documento exacto (normalizado como en RN-03, de cualquier tipo); sin dígitos busca por nombre: todas las palabras, sin distinguir mayúsculas ni tildes. Sin término, lista todos por apellidos y nombres, de 8 en 8.
+- RN-12: en el listado, el término se normaliza primero a Unicode NFC (después, espacios simples y recorte; hasta 100 caracteres, contados tras normalizar) y solo entonces se interpreta y compara. Con algún dígito busca el número de documento exacto (normalizado como en RN-03, de cualquier tipo). Sin dígitos devuelve quien coincida por nombre (todas las palabras, sin distinguir mayúsculas ni tildes) **o** por número de documento exacto normalizado como en RN-03 (cubre el CE formado solo por letras). Sin término, lista todos por apellidos y nombres, de 8 en 8.
 - RN-13: textos visibles en español; identificadores en inglés; colores solo por tokens.
 
 ## Actores y matriz de acceso
@@ -104,7 +104,7 @@ Lo que esta spec sustituye, sin editar las specs firmadas:
 - `reception-agenda.md`: desde Fase 2, «Pacientes» en la lista «Próximamente» de RN-08.
 - `auth-clerk-neon.md`, CA-52: desde Fase 1, «Usuarios» deja de ir justo después de «Inicio».
 
-Coordinación: el borrador `reception-data-access.md` (sin commit, rama `feat/reception-data-access`) toca `lib/navigation.ts`, `app/dashboard/page.tsx` y `PatientSearch`. Quien se integre segundo se ajusta al primero; si va antes que la Fase 3, se conserva su restricción por `agenda:read-all`.
+Coordinación: la restricción por `agenda:read-all` de `reception-data-access.md` ya está en el código (`lib/navigation.ts`, `app/dashboard/page.tsx`). La Fase 2 la conserva. La Fase 3 toca archivos que esa spec también cambia: revisarla contra el código antes de aprobarla.
 
 ## Contratos y datos
 
@@ -125,14 +125,27 @@ type Patient = {
 // Zod strict objects, validated again on the server.
 type FindPatientInput = { docType: DocumentType; docNumber: string };
 type RegisterPatientInput = FindPatientInput & { firstNames: string; lastNames: string; birthDate: string };
-type ListPatientsInput = { q: string; page: number }; // q: up to 100 chars; page >= 1
+type ListPatientsInput = { q: string; page: number }; // Phase 2; q: NFC, up to 100 chars; page: integer >= 1
+type PatientsPage = { rows: Patient[]; total: number; page: number; pageCount: number }; // Phase 2
 
 type Failure = { ok: false; error: string; fieldErrors?: Partial<Record<keyof RegisterPatientInput, string>> };
 
 findPatientAction(input: unknown): Promise<{ ok: true; patient: Patient | null } | Failure>;
 registerPatientAction(input: unknown): Promise<{ ok: true; patient: Patient; existed: boolean } | Failure>;
-listPatientsAction(input: unknown): Promise<{ ok: true; rows: Patient[]; total: number; page: number; pageCount: number } | Failure>; // Phase 2
+listPatientsAction(input: unknown): Promise<({ ok: true } & PatientsPage) | Failure>; // Phase 2
+
+// Phase 2 service, also exported by modules/patients/server.ts for the page's first load.
+listPatients(input: ListPatientsInput): Promise<PatientsPage>;
 ```
+
+Listado (Fase 2):
+
+- `listPatientsSchema` (zod estricto) normaliza `q` según RN-12: `normalize("NFC")`, espacios simples, recorte y después el máximo de 100.
+- `listPatientsAction` reutiliza el `handle` existente de `patients.actions.ts`; `listPatients` reutiliza `toPatient` (edad y clasificación).
+- Nombre: cada palabra debe estar en `persons.search_name`. A la palabra se le aplica en SQL el mismo `lower` y `translate` de la columna (mismos caracteres que `0007`), con `%`, `_` y `\` escapados. Todo va por parámetros.
+- Documento: `doc_number` igual al término sin espacios y en mayúsculas. Sin dígitos se combina con el nombre mediante `or`; un nombre que coincida además con un CE de letras solo añade esa fila.
+- Sin migración, índice ni cambios en el alta.
+- Una sola sentencia devuelve el total y la página, que se ajusta a la última válida (patrón de `listUsers`, `modules/users/services/users.service.ts`). Orden: apellidos, nombres e `id`.
 
 Cada acción: actor activo con `can(actor.role, "patients:manage")`, después schema estricto y después servicio. Una entrada o actor no válido no llega a la base. Los logs llevan solo el nombre de la operación y el SQLSTATE si tiene 5 caracteres alfanuméricos.
 
@@ -213,7 +226,7 @@ create table patients (
 |---|---|
 | Cuentas y base de **prueba** aisladas de producción y DEV Beta, Clerk en instancia Development, host de Neon distinto, datos inventados | Declarado por Oztacen el 29/12 (`docs/evidence/environment.md`) |
 | `.env.local` apunta a Clerk y Neon **propios de MADRE** | Declarado por el responsable (`users-madre-roles.md`, D6); no verificado en los paneles |
-| Qué migraciones tiene hoy la base de prueba | Solo consta que `0006` figuraba aplicada en la UAT de INC-01; no se comprobó ahora |
+| Qué migraciones tiene la base de prueba | `0001`–`0007`; `0007` la aplicó el usuario el 29/12 (`docs/evidence/environment.md`). La Fase 2 no añade migraciones |
 | Cuentas y base de producción y de DEV Beta | Sin dato; fuera de esta spec |
 
 No se abrió ni copió ningún `.env*`. Aplicar `0007` requiere una orden expresa del responsable, indicando la base. El driver de Neon no conecta a un PostgreSQL local sin proxy: la opción prevista es una rama desechable de Neon.
@@ -238,6 +251,8 @@ No se abrió ni copió ningún `.env*`. Aplicar `0007` requiere una orden expres
 | Datos personales en URL o logs | Pruebas y revisión del diff | Bloquea la aceptación | Corregir antes de integrar |
 | Next imprime en desarrollo los argumentos de las Server Actions | `next.config.test.ts` | `logging.serverFunctions: false` | Reiniciar `npm run dev` si estaba en marcha |
 | Nombre con tildes descompuestas (NFD) | `patients.schema.test.ts` | Se normaliza a NFC antes de validar y guardar | No aplica |
+| Término de búsqueda con tildes descompuestas (NFD) | `patients.schema.test.ts` | Se normaliza a NFC antes de interpretar y comparar | No aplica |
+| Respuesta de una búsqueda anterior que llega tarde | `PatientsView.test.tsx` | Se descarta; se muestra la del último término | No aplica |
 | Documento o nombre mal digitado | Recepción lo nota | Sin edición en este alcance (S6) | Spec posterior |
 | Misma persona con DNI y con CE | No se detecta | Quedan dos fichas | Spec posterior de fusión |
 
@@ -262,12 +277,14 @@ No se abrió ni copió ningún `.env*`. Aplicar `0007` requiere una orden expres
 
 ### Fase 2
 
-- [ ] AC-15 (RN-12) Dado el listado, cuando se escribe parte del nombre sin tildes o el documento completo, entonces aparece el paciente.
-- [ ] AC-16 (RN-12) Dados más de 8 pacientes, se pagina; sin coincidencias aparece «Sin resultados»; `%` y `_` se buscan como texto.
-- [ ] AC-17 (RN-07; CA-02) Dada la ficha, muestra documento, nombres, apellidos, nacimiento, edad y clasificación, sin celular ni correo.
-- [ ] AC-18 (RN-10, negativo) Dado un actor sin `patients:manage`, cuando abre `/dashboard/patients` o llama a la acción de listado, no obtiene datos.
-- [ ] AC-19 (RN-10) Dados `reception`, `admin` o `superadmin`, «Pacientes» es un enlace del menú y ya no figura como «Pronto»; `psychologist` y `user` no ven el enlace.
-- [ ] AC-20 (RN-11, negativo) Dado un término de búsqueda o una ficha abierta, ni el término, ni el documento, ni el nombre aparecen en la URL.
+- [x] AC-15 (RN-12) Dado el listado, cuando se escribe parte del nombre sin tildes o el documento completo, entonces aparece el paciente.
+- [x] AC-16 (RN-12) Dados más de 8 pacientes, se pagina; sin coincidencias aparece «Sin resultados»; `%` y `_` se buscan como texto.
+- [x] AC-17 (RN-07; CA-02) Dada la ficha, muestra documento, nombres, apellidos, nacimiento, edad y clasificación, sin celular ni correo.
+- [x] AC-18 (RN-10, negativo) Dado un actor sin `patients:manage`, cuando abre `/dashboard/patients` o llama a la acción de listado, no obtiene datos.
+- [x] AC-19 (RN-10) Dados `reception`, `admin` o `superadmin`, «Pacientes» es un enlace del menú y ya no figura como «Pronto»; `psychologist` y `user` no ven el enlace.
+- [x] AC-20 (RN-11, negativo) Dado un término de búsqueda o una ficha abierta, ni el término, ni el documento, ni el nombre aparecen en la URL.
+- [x] AC-23 (RN-12) Dado un nombre guardado con tildes o «ñ», cuando se busca con el término en NFD (tildes descompuestas), entonces aparece igual que con el término en NFC.
+- [x] AC-24 (RN-04, RN-12) Dado un CE formado solo por letras, cuando se escribe completo en el listado (también en minúsculas o con espacios), entonces aparece ese paciente; la búsqueda por nombre con términos sin dígitos sigue funcionando.
 
 ### Fase 3
 
@@ -287,7 +304,7 @@ No se abrió ni copió ningún `.env*`. Aplicar `0007` requiere una orden expres
 | RN-09 | `existed` | AC-01, AC-02 | `PatientIdentification.test.tsx` |
 | RN-10 | acciones, páginas, `NAV_ITEMS` | AC-12, AC-13, AC-18, AC-19, AC-22 | `patients.actions.test.ts`, tests de página, `lib/navigation.test.ts` |
 | RN-11 | logs, Server Actions, `next.config.ts` (`logging.serverFunctions`) | AC-14, AC-20 | `patients.actions.test.ts`, `next.config.test.ts`, `PatientsView.test.tsx` |
-| RN-12 | `listPatientsAction` | AC-15, AC-16 | `patients.service.test.ts`, `PatientsView.test.tsx` |
+| RN-12 | `listPatientsSchema`, `listPatients`, `listPatientsAction` | AC-15, AC-16, AC-23, AC-24 | `patients.schema.test.ts`, `patients.service.test.ts`, `patients.actions.test.ts`, `PatientsView.test.tsx` |
 
 ## Matriz de pruebas
 
@@ -304,9 +321,10 @@ Unit tests (base y Clerk mockeados; ninguno se conecta a una base):
 
 - `patients.schema`: DNI y CE válidos e inválidos (7, 8 y 9 dígitos; CE de 7, 8, 12 y 13), espacios, minúsculas, ceros, tipo desconocido, campos vacíos y largos, caracteres de control, fecha futura, hoy, inexistente y anterior a 1900, campos extra (`phone`, `email`), nombres y apellidos en NFD que salen en NFC (incluido uno de 100 caracteres tras normalizar, que se acepta). Lee `0007_persons_patients.sql` y comprueba que no declara columnas de celular, teléfono ni correo.
 - `patientRules`: 18 años hoy y mañana, 29 de febrero, fecha de Lima cerca de la medianoche UTC.
-- `patients.service`: encontrado y no encontrado, alta, conflicto que relee sin escribir, `created_by`; Fase 2: nombre, documento, escape de comodines, paginación.
-- `patients.actions`: cada rol (incluida la marca), sin sesión, fila revocada, entrada inválida sin llamar al servicio, mensaje genérico y log sin datos personales.
-- `PatientIdentification`, `PatientsView`: flujos de los AC con las acciones mockeadas.
+- `patients.service`: encontrado y no encontrado, alta, conflicto que relee sin escribir, `created_by`. Fase 2 (`listPatients`): término con dígitos solo por documento (con espacios y minúsculas); sin dígitos, nombre `or` documento (CE `ABCDEFGH`); varias palabras; término vacío lista todos; escape de `%`, `_` y `\`; mismos caracteres de `translate` que `0007`; orden, total, 8 por página, página fuera de rango y resultado vacío.
+- `patients.schema`, Fase 2 (`listPatientsSchema`): término en NFD que sale en NFC (con tilde y con «ñ»), incluido uno de 100 caracteres tras normalizar; espacios sobrantes; vacío; 101 caracteres; `page` 0, negativa o decimal; campo extra.
+- `patients.actions`: cada rol (incluida la marca), sin sesión, fila revocada, entrada inválida sin llamar al servicio, mensaje genérico y log sin datos personales; Fase 2: lo mismo para `listPatientsAction`, sin el término en el log.
+- `PatientIdentification`, `PatientsView`: flujos de los AC con las acciones mockeadas. `PatientsView`: primera página, búsqueda con espera (como `UsersView`), vuelta a la página 1 al cambiar el término, respuesta atrasada descartada, paginación, «Sin resultados», error genérico, ficha sin contacto con foco devuelto al cerrar y URL sin cambios.
 - Páginas `attention/new`, `patients` y `dashboard`: permiso exigido y nada renderizado si redirige.
 - `lib/navigation.test.ts`: orden, filtrado por rol y `UPCOMING_MODULES`.
 - `next.config.test.ts` (existente, en la raíz): añade que `logging.serverFunctions` es `false`; los casos de cabeceras no cambian.
@@ -337,15 +355,20 @@ Datos inventados: DNI `00000001` (menor, «Prueba Uno Ejemplo»), DNI `00000002`
 | UAT-04 | 1 | DNI de 7 dígitos, campos vacíos y fecha futura | Errores junto al campo, nada guardado |
 | UAT-05 | 1 | Dos sesiones registran a la vez el DNI `00000004` | Un solo paciente; la segunda lo ve como existente |
 | UAT-06 | 1 | Psicólogo mira el menú y escribe `/dashboard/attention/new` | Sin entrada; no accede |
-| UAT-07 | 2 | Admin busca «prueba dos» y `00000001`; abre la ficha | Encuentra ambos; ficha sin contacto; URL sin datos |
+| UAT-07 | 2 | Admin busca «prueba dos», «PRUEBA Dós» y `00000001`; abre la ficha | Encuentra en los tres; ficha sin contacto; URL sin datos |
 | UAT-08 | 2 | Psicólogo escribe `/dashboard/patients` | No accede |
+| UAT-10 | 2 | Recepción registra el CE inventado `ABCDEFGH` («Prueba Cuatro Ejemplo») y en «Pacientes» escribe `abcdefgh` | Aparece ese paciente |
 | UAT-09 | 3 | Recepción abre Inicio y usa los enlaces | Sin buscador ficticio; los enlaces funcionan |
 
 Los pacientes de prueba quedan en la base desechable: no hay borrado en este alcance.
 
 ## Archivos sensibles
 
-- `db/migrations/0007_persons_patients.sql`
+Ninguno en la Fase 2: no toca migraciones, `lib/db.ts`, `lib/roles.ts`, `lib/auth.ts` ni otra ruta sensible. La migración `0007` es de la Fase 1 y ya está integrada.
+
+## Cambios de gobierno
+
+Ninguno.
 
 ## Plan de tareas
 
@@ -353,10 +376,10 @@ Los pacientes de prueba quedan en la base desechable: no hay borrado en este alc
 
 Identificación del paciente (UI-02). 5 tareas, 20 archivos (8 son pruebas; supera la guía de ~15 sin partir la entrega de UI-02). Todas en secuencia: cada una usa el contrato de la anterior.
 
-Estado de la implementación: los 18 archivos originales de T1–T5 ya existen o están modificados, sin commit. Pendiente de implementar, tras volver a aprobar:
+Estado al 29/12/2026: integrada en `main` (PR #14; verificación de la migración registrada con el PR #15). Fuente: `docs/evidence/patients-identification.md`.
 
-- T1: normalización NFC en `patients.schema.ts` y sus casos en `patients.schema.test.ts` (RN-05, AC-05). El DDL no cambia.
-- T5: `logging: { serverFunctions: false }` en `next.config.ts` y su caso en `next.config.test.ts` (RN-11, AC-14).
+- Migración: M2 a M6 en PASS (M5 ejecutó las dos sentencias SQL del servicio, no `registerPatient` ni el driver HTTP). M7 en PASS **parcial**: `created_by` nulo comprobado; reversión manual y reaplicación NO EJECUTADO. M1 (desde cero) NO EJECUTADO: requiere una base descartable.
+- UAT de la Fase 1: NO EJECUTADA (pendiente). El PR #14 se integró antes de la UAT. Según «Tests», M1 y la parte pendiente de M7 bloquean esa UAT.
 
 - [x] T1 — Migración, schemas y reglas · archivos: `db/migrations/0007_persons_patients.sql`, `modules/patients/schemas/patients.schema.ts`, `modules/patients/schemas/patients.schema.test.ts`, `modules/patients/types/patients.types.ts`, `modules/patients/utils/patientRules.ts`, `modules/patients/utils/patientRules.test.ts` · depende de: — · secuencial (base)
 - [x] T2 — Buscar y registrar · archivos: `modules/patients/services/patients.service.ts`, `modules/patients/services/patients.service.test.ts` · depende de: T1 · secuencial
@@ -366,13 +389,15 @@ Estado de la implementación: los 18 archivos originales de T1–T5 ya existen o
 
 ### Fase 2
 
-Listado y ficha (UI-09, UI-10). 5 tareas, 15 archivos. Al empezarla, actualizar `Fase actual` y volver a aprobar.
+Listado y ficha (UI-09, UI-10). 5 tareas, 16 archivos (6 son pruebas). Requiere aprobar de nuevo la spec. No instala paquetes ni componentes.
 
-- [ ] T6 — Listado en el servidor · archivos: `modules/patients/schemas/patients.schema.ts`, `modules/patients/schemas/patients.schema.test.ts`, `modules/patients/services/patients.service.ts`, `modules/patients/services/patients.service.test.ts` · depende de: T5 · secuencial (base)
-- [ ] T7 — Acción de listado · archivos: `modules/patients/actions/patients.actions.ts`, `modules/patients/actions/patients.actions.test.ts` · depende de: T6 · paralelo con T8
-- [ ] T8 — Ficha en panel lateral · archivos: `modules/patients/components/PatientDetailSheet.tsx` · depende de: T5 · paralelo con T6 y T7
-- [ ] T9 — Vista de listado · archivos: `modules/patients/components/PatientsView.tsx`, `modules/patients/components/PatientsView.test.tsx` · depende de: T7, T8 · secuencial
-- [ ] T10 — Ruta, API pública y menú · archivos: `modules/patients/index.ts`, `modules/patients/server.ts`, `app/dashboard/patients/page.tsx`, `app/dashboard/patients/page.test.tsx`, `lib/navigation.ts`, `lib/navigation.test.ts` · depende de: T9 · secuencial (archivos compartidos)
+- [x] T6 — Listado en el servidor · archivos: `modules/patients/schemas/patients.schema.ts`, `modules/patients/schemas/patients.schema.test.ts`, `modules/patients/types/patients.types.ts`, `modules/patients/services/patients.service.ts`, `modules/patients/services/patients.service.test.ts` · depende de: T5 · secuencial (base)
+- [x] T7 — Acción de listado · archivos: `modules/patients/actions/patients.actions.ts`, `modules/patients/actions/patients.actions.test.ts` · depende de: T6 · paralelo con T8
+- [x] T8 — Ficha en panel lateral · archivos: `modules/patients/components/PatientDetailSheet.tsx` · depende de: T5 · paralelo con T6 y T7
+- [x] T9 — Vista de listado · archivos: `modules/patients/components/PatientsView.tsx`, `modules/patients/components/PatientsView.test.tsx` · depende de: T7, T8 · secuencial
+- [x] T10 — Ruta, API pública y menú · archivos: `modules/patients/index.ts`, `modules/patients/server.ts`, `app/dashboard/patients/page.tsx`, `app/dashboard/patients/page.test.tsx`, `lib/navigation.ts`, `lib/navigation.test.ts` · depende de: T9 · secuencial (archivos compartidos)
+
+En T10, `lib/navigation.test.ts` actualiza el orden de `NAV_ITEMS`, las listas por rol (`reception`: Inicio, Nueva atención, Pacientes, Agenda; `admin` y `superadmin`: Inicio, Nueva atención, Pacientes, Usuarios, Agenda) y `UPCOMING_MODULES` sin «Pacientes». `AppSidebar.tsx` no cambia.
 
 ### Fase 3
 
@@ -392,6 +417,8 @@ Aprobar la spec acepta la propuesta de cada una. Para cambiar alguna, se edita a
 4. **Esquema (#18).** Propuesta: tablas `persons` y `patients` en `public` según la matriz y el DDL, sin adoptar el esquema `madre`.
 5. **Entorno (#19).** ¿Confirmas que las cuentas de Clerk y la base de Neon de prueba son propias de MADRE? Cuál base desechable se usa y la orden para migrarla se piden aparte.
 6. **Inicio (Fase 3).** Propuesta: retirar el buscador ficticio. Alternativa: conservarlo y omitir la Fase 3, con dos búsquedas que dan resultados distintos.
+
+7. **CE solo con letras (RN-12).** Propuesta: un término sin dígitos busca por nombre o por documento exacto. Alternativa: exigir al menos un dígito en el CE (cambia RN-04 y la validación del alta).
 
 ## Definition of Done
 

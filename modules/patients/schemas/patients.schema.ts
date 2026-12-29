@@ -51,3 +51,12 @@ export const registerPatientSchema = z
     birthDate: birthDateField,
   })
   .superRefine(checkDocNumber);
+
+// RN-12: NFC first, then single spaces and trim; the limit counts the normalized term.
+export const listPatientsSchema = z.strictObject({
+  q: z
+    .string("Escribe un término de búsqueda válido.")
+    .transform((value) => value.normalize("NFC").replace(/\s+/g, " ").trim())
+    .pipe(z.string().max(100, "Máximo 100 caracteres.")),
+  page: z.int("La página no es válida.").min(1, "La página no es válida."),
+});

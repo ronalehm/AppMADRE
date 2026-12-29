@@ -6,15 +6,20 @@ const mocks = vi.hoisted(() => ({
   sql: vi.fn(),
   find: vi.fn(),
   register: vi.fn(),
+  list: vi.fn(),
 }));
 
 // Real getActor and `can` over mocked Clerk and database; real schemas; mocked service.
 vi.mock("server-only", () => ({}));
 vi.mock("@clerk/nextjs/server", () => ({ auth: mocks.auth, currentUser: mocks.currentUser }));
 vi.mock("@/lib/db", () => ({ getDb: () => mocks.sql }));
-vi.mock("../services/patients.service", () => ({ findPatient: mocks.find, registerPatient: mocks.register }));
+vi.mock("../services/patients.service", () => ({
+  findPatient: mocks.find,
+  registerPatient: mocks.register,
+  listPatients: mocks.list,
+}));
 
-import { findPatientAction, registerPatientAction } from "./patients.actions";
+import { findPatientAction, listPatientsAction, registerPatientAction } from "./patients.actions";
 
 const GENERIC = "No se pudo completar la acción. Inténtalo de nuevo.";
 const ACTOR_ID = "actor-1";
@@ -22,9 +27,35 @@ const DOCUMENT = { docType: "DNI", docNumber: "00000001" };
 const REGISTRATION = { ...DOCUMENT, firstNames: "Prueba Uno", lastNames: "Ejemplo", birthDate: "2015-03-02" };
 const PATIENT = { id: "person-1", ...REGISTRATION, age: 11, classification: "minor" };
 
+const PAGE = { rows: [PATIENT], total: 1, page: 1, pageCount: 1 };
+
+const DOCUMENT_ERROR = { docNumber: "El DNI tiene 8 dígitos." };
+
 const ACTIONS = [
-  { name: "findPatientAction", action: findPatientAction, input: DOCUMENT, service: mocks.find },
-  { name: "registerPatientAction", action: registerPatientAction, input: REGISTRATION, service: mocks.register },
+  {
+    name: "findPatientAction",
+    action: findPatientAction,
+    input: DOCUMENT,
+    service: mocks.find,
+    invalid: { ...DOCUMENT, docNumber: "1234567" },
+    fieldErrors: DOCUMENT_ERROR,
+  },
+  {
+    name: "registerPatientAction",
+    action: registerPatientAction,
+    input: REGISTRATION,
+    service: mocks.register,
+    invalid: { ...REGISTRATION, docNumber: "1234567" },
+    fieldErrors: DOCUMENT_ERROR,
+  },
+  {
+    name: "listPatientsAction",
+    action: listPatientsAction,
+    input: { q: "Ejemplo", page: 1 },
+    service: mocks.list,
+    invalid: { q: "a".repeat(101), page: 1 },
+    fieldErrors: { q: "Máximo 100 caracteres." },
+  },
 ];
 
 function signInAs(role: string, { status = "active", isPsychologist = false } = {}) {
@@ -42,11 +73,12 @@ beforeEach(() => {
   signInAs("reception");
   mocks.find.mockResolvedValue(PATIENT);
   mocks.register.mockResolvedValue({ patient: PATIENT, existed: false });
+  mocks.list.mockResolvedValue(PAGE);
 });
 
 afterEach(() => logged.mockRestore());
 
-describe.each(ACTIONS)("$name access (AC-12)", ({ action, input, service }) => {
+describe.each(ACTIONS)("$name access (AC-12, AC-18)", ({ action, input, invalid, service }) => {
   it.each(["reception", "admin", "superadmin"])("allows %s", async (role) => {
     signInAs(role);
 
@@ -84,11 +116,11 @@ describe.each(ACTIONS)("$name access (AC-12)", ({ action, input, service }) => {
   it("does not reveal field errors to an actor without permission", async () => {
     signInAs("user");
 
-    expect(await action({ docType: "DNI", docNumber: "1" })).toEqual({ ok: false, error: GENERIC });
+    expect(await action(invalid)).toEqual({ ok: false, error: GENERIC });
   });
 });
 
-describe.each(ACTIONS)("$name input (AC-07, AC-08)", ({ action, input, service }) => {
+describe.each(ACTIONS)("$name input (AC-07, AC-08)", ({ action, input, invalid, fieldErrors, service }) => {
   it.each([
     ["phone", "999999999"],
     ["email", "prueba@example.com"],
@@ -103,12 +135,8 @@ describe.each(ACTIONS)("$name input (AC-07, AC-08)", ({ action, input, service }
     expect(service).not.toHaveBeenCalled();
   });
 
-  it("returns the field error of an invalid document without calling the service", async () => {
-    expect(await action({ ...input, docNumber: "1234567" })).toEqual({
-      ok: false,
-      error: GENERIC,
-      fieldErrors: { docNumber: "El DNI tiene 8 dígitos." },
-    });
+  it("returns the field error of an invalid value without calling the service", async () => {
+    expect(await action(invalid)).toEqual({ ok: false, error: GENERIC, fieldErrors });
     expect(service).not.toHaveBeenCalled();
   });
 });
@@ -150,6 +178,42 @@ describe("registerPatientAction", () => {
       fieldErrors: { firstNames: "Este campo es obligatorio.", birthDate: "La fecha no puede ser futura." },
     });
     expect(mocks.register).not.toHaveBeenCalled();
+  });
+});
+
+describe("listPatientsAction", () => {
+  it("passes the normalized input and returns the page", async () => {
+    expect(await listPatientsAction({ q: "  Prueba   Uno ", page: 2 })).toEqual({ ok: true, ...PAGE });
+    expect(mocks.list).toHaveBeenCalledWith({ q: "Prueba Uno", page: 2 });
+  });
+
+  it.each([
+    { q: "Ejemplo" },
+    { page: 1 },
+    { q: "Ejemplo", page: 0 },
+    { q: "Ejemplo", page: 1.5 },
+    { q: "Ejemplo", page: "1" },
+    { q: null, page: 1 },
+  ])("rejects %o without calling the service", async (input) => {
+    expect(await listPatientsAction(input)).toMatchObject({ ok: false, error: GENERIC });
+    expect(mocks.list).not.toHaveBeenCalled();
+  });
+
+  it("never logs the search term (AC-20)", async () => {
+    const term = "Ejemplo Secreto";
+    const others = (["log", "info", "warn", "debug"] as const).map((method) =>
+      vi.spyOn(console, method).mockImplementation(() => {}),
+    );
+    mocks.list.mockRejectedValue(Object.assign(new Error(term), { code: "XX000", detail: term }));
+
+    await listPatientsAction({ q: term, page: 1 });
+    await listPatientsAction({ q: term, page: 0 });
+
+    expect(logged.mock.calls).toEqual([["listPatientsAction failed", { code: "XX000" }]]);
+    for (const spy of others) {
+      expect(spy).not.toHaveBeenCalled();
+      spy.mockRestore();
+    }
   });
 });
 
