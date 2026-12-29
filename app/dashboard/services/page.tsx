@@ -1,9 +1,15 @@
 import { requirePermission } from "@/lib/auth";
+import { can } from "@/lib/roles";
 import { CatalogView } from "@/modules/catalog";
-import { listCatalogServices } from "@/modules/catalog/server";
+import { listCatalogServices, listCategories, listManagedServices } from "@/modules/catalog/server";
 
 export default async function ServicesPage() {
-  await requirePermission("catalog:read");
-  const services = await listCatalogServices();
-  return <CatalogView services={services} />;
+  const actor = await requirePermission("catalog:read");
+
+  if (can(actor.role, "catalog:manage")) {
+    const [services, categories] = await Promise.all([listManagedServices(), listCategories()]);
+    return <CatalogView services={services} categories={categories} />;
+  }
+
+  return <CatalogView services={await listCatalogServices()} />;
 }
