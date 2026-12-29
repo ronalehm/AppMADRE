@@ -62,6 +62,8 @@ Checklist; la regla está en `docs/SETUP.md`, «UAT y cambios solicitados».
 - Justificación: `<...>`
 - alcance: PR | preliminar
 - PR: `<...>` · Rama: `<...>` · Commit exacto: `<...>`
+- Datos para empezar: URL `<...>` · Commit exacto `<...>` · Casos `<...>` · Validador (nombre) `<...>`
+- Anotación del entorno: `docs/evidence/environment.md`
 
 | # | Condición | Estado |
 |---|---|---|
@@ -108,4 +110,27 @@ Reporte: `prueba · esperado · observado · estado · siguiente acción`
 
 Entrada mínima de observación: `ID · prueba · qué se vio · estado · siguiente acción`
 
-Instrucción al usuario: `pantalla · pasos · esperado · recuperación`
+Casos (una fila por funcionalidad):
+
+| Qué hacer | Qué debe pasar | ¿Pasa? |
+|---|---|---|
+| `<ID · URL · acción>` | `<resultado observable>` | pasa \| no pasa \| con observación |
+
+## 8. Resumen de cierre
+
+```md
+Funcionalidad o iniciativa: <...>
+URL: <...>
+Commit: <...>
+Validador: <nombre>
+
+Resultados (una línea por funcionalidad):
+- <funcionalidad> · <resultado>
+
+Observaciones:
+- <ID> · esperado: <...> · ocurrió: <...> · prioridad: <...> · decisión de Producto: <...>
+
+Pendientes o bloqueados: <...>
+Aceptación: sí | no
+Nota: este resumen no autoriza cambios.
+```
