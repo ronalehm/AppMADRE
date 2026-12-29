@@ -124,11 +124,11 @@ Todos pertenecen a la Fase 1.
 - [x] AC-07 (RN-05) Dado un saldo pendiente, entonces "Por cobrar" muestra cliente, paciente, servicio y monto, sin botones de cobro ni validación.
 - [x] AC-08 (RN-06) Dados más de 3 elementos, entonces el resto se ve al abrir "Ver N más"; sin pendientes, aparece "Todo al día".
 - [x] AC-09 (RN-07) Dado el diff, entonces no hay documentos, teléfonos ni nombres que parezcan reales, ni credenciales.
-- [ ] AC-10 (RN-08) Dado el menú expandido o el de celular, entonces ve las entradas actuales que su rol permite y "Próximamente" con las seis entradas "Pronto"; contraído, el grupo no se ve.
-- [ ] AC-11 (RN-08, negativo) Dado un clic o Enter en una entrada "Pronto", entonces no navega ni produce una página 404.
-- [ ] AC-12 (RN-09, negativo) Dado un usuario sin sesión, cuando entra a `/dashboard`, entonces va a `/sign-in`.
+- [x] AC-10 (RN-08) Dado el menú expandido o el de celular, entonces ve las entradas actuales que su rol permite y "Próximamente" con las seis entradas "Pronto"; contraído, el grupo no se ve.
+- [x] AC-11 (RN-08, negativo) Dado un clic o Enter en una entrada "Pronto", entonces no navega ni produce una página 404.
+- [x] AC-12 (RN-09, negativo) Dado un usuario sin sesión, cuando entra a `/dashboard`, entonces va a `/sign-in`.
 - [x] AC-13 (RN-09, negativo) Dado `requirePermission` que rechaza, entonces la página no renderiza el Inicio.
-- [ ] AC-14 (RN-10) Dado un ancho de 390 px y luego de escritorio, en tema claro y oscuro, entonces no hay desplazamiento horizontal, todo es legible y no hay colores fuera de tokens.
+- [x] AC-14 (RN-10) Dado un ancho de 390 px y luego de escritorio, en tema claro y oscuro, entonces no hay desplazamiento horizontal, todo es legible y no hay colores fuera de tokens.
 
 ## Trazabilidad
 
