@@ -2,14 +2,11 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 
-import type { Appointment } from "../types/reception.types";
-import { findPeople } from "../utils/findPeople";
+import type { Appointment, PatientMatch } from "../types/reception.types";
 
-type AppointmentCardProps = { appointment: Appointment };
+type AppointmentCardProps = { appointment: Appointment; people: PatientMatch };
 
-export function AppointmentCard({ appointment }: AppointmentCardProps) {
-  const people = findPeople(appointment.patientId);
-  if (!people) return null;
+export function AppointmentCard({ appointment, people }: AppointmentCardProps) {
   const { patient, client } = people;
 
   return (

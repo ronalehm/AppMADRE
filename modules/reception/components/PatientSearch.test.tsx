@@ -1,6 +1,10 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { SAMPLE_CLIENTS, SAMPLE_PATIENTS } from "../data/sample";
 import { PatientSearch } from "./PatientSearch";
+
+vi.mock("server-only", () => ({}));
 
 const NO_MATCH = "No encontramos a nadie con ese nombre o documento";
 
@@ -12,7 +16,7 @@ describe("PatientSearch", () => {
   afterEach(cleanup);
 
   it("shows no results and no message with an empty or blank field", () => {
-    render(<PatientSearch />);
+    render(<PatientSearch patients={SAMPLE_PATIENTS} clients={SAMPLE_CLIENTS} />);
 
     expect(screen.queryByRole("listitem")).toBeNull();
     expect(screen.queryByText(NO_MATCH)).toBeNull();
@@ -24,7 +28,7 @@ describe("PatientSearch", () => {
   });
 
   it("finds by partial name ignoring case and accents, with document and client", () => {
-    render(<PatientSearch />);
+    render(<PatientSearch patients={SAMPLE_PATIENTS} clients={SAMPLE_CLIENTS} />);
 
     search("ALVARO");
 
@@ -38,7 +42,7 @@ describe("PatientSearch", () => {
     ["00000004", "Inés Demo", "DNI 00000004"],
     ["000000003", "Martín Ficticio", "CE 000000003"],
   ])("finds by document number %s", (docNumber, name, document) => {
-    render(<PatientSearch />);
+    render(<PatientSearch patients={SAMPLE_PATIENTS} clients={SAMPLE_CLIENTS} />);
 
     search(docNumber);
 
@@ -48,7 +52,7 @@ describe("PatientSearch", () => {
   });
 
   it("shows the no-match message", () => {
-    render(<PatientSearch />);
+    render(<PatientSearch patients={SAMPLE_PATIENTS} clients={SAMPLE_CLIENTS} />);
 
     search("zzz");
 
@@ -57,7 +61,7 @@ describe("PatientSearch", () => {
   });
 
   it("presents the phone as the client's, never as the patient's", () => {
-    render(<PatientSearch />);
+    render(<PatientSearch patients={SAMPLE_PATIENTS} clients={SAMPLE_CLIENTS} />);
 
     search("Álvaro");
 
@@ -69,7 +73,7 @@ describe("PatientSearch", () => {
   });
 
   it("indicates when the patient is also the client", () => {
-    render(<PatientSearch />);
+    render(<PatientSearch patients={SAMPLE_PATIENTS} clients={SAMPLE_CLIENTS} />);
 
     search("José");
 

@@ -14,8 +14,7 @@ import {
 } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
-import { SAMPLE_APPOINTMENTS } from "../data/sample";
-import type { Appointment } from "../types/reception.types";
+import type { Appointment, Client, Patient } from "../types/reception.types";
 import { findPeople } from "../utils/findPeople";
 import { AppointmentCard } from "./AppointmentCard";
 
@@ -26,24 +25,27 @@ const DAYS: { day: Appointment["day"]; label: string }[] = [
 
 const ALL = "all";
 
-type AgendaViewProps = { appointments?: Appointment[] };
+type AgendaViewProps = { appointments: Appointment[]; patients: Patient[]; clients: Client[] };
 
-export function AgendaView({ appointments = SAMPLE_APPOINTMENTS }: AgendaViewProps) {
+export function AgendaView({ appointments, patients, clients }: AgendaViewProps) {
   const selectId = useId();
   const [day, setDay] = useState<Appointment["day"]>("today");
   const [psychologist, setPsychologist] = useState(ALL);
 
   // An appointment without a known patient and client is neither shown nor counted.
-  const known = appointments.filter((appointment) => findPeople(appointment.patientId));
-  const psychologists = [...new Set(known.map((appointment) => appointment.psychologist))];
+  const known = appointments.flatMap((appointment) => {
+    const people = findPeople(appointment.patientId, patients, clients);
+    return people ? [{ appointment, people }] : [];
+  });
+  const psychologists = [...new Set(known.map(({ appointment }) => appointment.psychologist))];
   const options = [
     { value: ALL, label: "Todos" },
     ...psychologists.map((name) => ({ value: name, label: name })),
   ];
   const visible = known
-    .filter((appointment) => appointment.day === day)
-    .filter((appointment) => psychologist === ALL || appointment.psychologist === psychologist)
-    .sort((a, b) => a.time.localeCompare(b.time));
+    .filter(({ appointment }) => appointment.day === day)
+    .filter(({ appointment }) => psychologist === ALL || appointment.psychologist === psychologist)
+    .sort((a, b) => a.appointment.time.localeCompare(b.appointment.time));
   const count = visible.length === 1 ? "1 cita" : `${visible.length} citas`;
 
   return (
@@ -95,8 +97,8 @@ export function AgendaView({ appointments = SAMPLE_APPOINTMENTS }: AgendaViewPro
       </p>
       {visible.length > 0 && (
         <ul className="flex flex-col gap-2">
-          {visible.map((appointment) => (
-            <AppointmentCard key={appointment.id} appointment={appointment} />
+          {visible.map(({ appointment, people }) => (
+            <AppointmentCard key={appointment.id} appointment={appointment} people={people} />
           ))}
         </ul>
       )}
