@@ -63,3 +63,36 @@ describe("filterServices", () => {
     expect(codes("xyz")).toEqual([]);
   });
 });
+
+describe("filterServices with several words and typos", () => {
+  it.each(["ninos online", "online ninos", "atencion   NIÑOS"])(
+    "%j matches words in any order across name and category",
+    (query) => {
+      expect(codes(query)).toEqual(["onlinemenor"]);
+    },
+  );
+
+  it("requires every word to match", () => {
+    expect(codes("talleres online")).toEqual([]);
+  });
+
+  it.each([
+    ["taleres", ["taller"]],
+    ["concentrasion", ["atencion"]],
+    ["terapais especializadas", ["atencion"]],
+    ["onlin ninos", ["onlinemenor"]],
+  ])("tolerates the typo in %j", (query, expected) => {
+    expect(codes(query)).toEqual(expected);
+  });
+
+  it("does not guess words shorter than four letters", () => {
+    expect(codes("tal")).toEqual(["taller"]);
+    expect(codes("tol")).toEqual([]);
+  });
+
+  it("ignores near matches when there are exact ones", () => {
+    const similar = [service("a", "Uno", "Pareja"), service("b", "Dos", "Parejo")];
+
+    expect(filterServices(similar, "pareja").map(({ code }) => code)).toEqual(["a"]);
+  });
+});
