@@ -2,7 +2,8 @@
 
 **Versión:** v0.2 · 13/12/2026  
 **Estado:** propuesta de comportamiento del sistema, para validar en Orchestrator después de aprobar las historias. No es una SPEC firmada, no fija rutas/API/migraciones definitivas ni autoriza cambios de código.  
-**Trazabilidad:** B01–B11 de los niveles 1 y 2; CA-01–21 del handoff base; datos de `04_Diccionario_de_datos.md`.
+**Trazabilidad:** B01–B11 de los niveles 1 y 2; CA-01–21 del handoff base; datos de `04_Diccionario_de_datos.md`.  
+**Alineación:** conforme a `10_Decisiones_13-12-2026.md` (DEC-01 a DEC-44); roadmap en `11_Roadmap_incrementos.md` v0.3.
 
 ## 1. Base técnica y límites
 
@@ -56,13 +57,13 @@ Los nombres de operaciones son descriptivos, no endpoints, tablas o firmas aprob
 
 | ID | Entrada/interfaz | Validación y operación de dominio | Persistencia/resultado | Error o alternativa mínima |
 |---|---|---|---|---|
-| B01 | DNI; nombres, apellidos, nacimiento al crear | Normalizar/buscar DNI; reutilizar identidad, determinar si ya existía antes de iniciar la solicitud; calcular edad/clasificación | Identidad, rol paciente; referencia de atención previa derivada | Datos inválidos o coincidencia: corregir/reutilizar; no crear duplicado |
+| B01 | DNI o CE (DEC-07); nombres, apellidos, nacimiento al crear | Normalizar/buscar DNI o CE; reutilizar identidad, determinar si ya existía antes de iniciar la solicitud; calcular edad/clasificación | Identidad, rol paciente; referencia de atención previa derivada | Datos inválidos o coincidencia: corregir/reutilizar; no crear duplicado |
 | B02 | Código de servicio; motivo o campos de 02.1 | Cargar catálogo confirmado, resolver ruta de admisión; consultar tratamiento/última atención real; evaluar indicación/documentación por personal autorizado | Servicio seleccionado, ruta, resultado y evidencia pertinente | Ofrecer consulta previa si terapia no habilitada; no pedir motivo adicional ni requisitos genéricos |
 | B03 | Servicio, modalidad, cantidades y oferta | Validar combinación comercial autorizada; aplicar tarifa y descuento por oferta; conservar precio integral fijo y plan pactado | Condiciones acordadas y su versión/referencia | Mostrar inconsistencia comercial, no calcular descuento no autorizado |
 | B04 | Fecha/hora, profesional, duración, recurrencia y ajustes | Expandir serie a N sesiones; verificar agenda del profesional y paciente; validar tipo de servicio y cantidad; documentos sin agenda | Propuesta de citas/cronograma o plazo; aún no reservas confirmadas | Ajustar sesión/serie; no generar bloqueos temporizados |
-| B05 | DNI Cliente/Tutor; datos obligatorios | Si coincide con paciente, reutilizar identificación; si es otro, buscar/registrar; completar celular y correo | Identidad, rol comercial y vínculo con contratación | Incompleto: corregir los cinco campos; no atribuir autoridad de representación automáticamente |
+| B05 | DNI o CE del Cliente/Tutor (DEC-07); datos obligatorios | Si coincide con paciente, reutilizar identificación; si es otro, buscar/registrar; completar celular y correo | Identidad, rol comercial y vínculo con contratación | Incompleto: corregir los cinco campos; no atribuir autoridad de representación automáticamente |
 | B06 | Consentimiento aplicable; firmante; canales | Verificar documento vigente o registrar nuevo; validar autorización del firmante según corresponda; registrar preferencias | Consentimiento/versiones, vigencia, autorizaciones de canales | Gestionar faltante antes de atención; no exigir autorización de teléfono/WhatsApp |
-| B07 | Importe pactado, pago verificado, medio, referencia cuando aplica | Revalidar importes y agenda; operación consistente e idempotente; confirmar solo si cobro inicial verificado y programación válida | Pago, contratación confirmada, citas, saldo económico separado; solicitud documentaria si aplica | Corregir error, preservar evidencia si hubo cobro, impedir duplicidad; no crear deuda o política de mora |
+| B07 | Importe pactado, pago verificado, medio, referencia cuando aplica | Revalidar importes y agenda; operación consistente e idempotente; confirmar solo si cobro inicial verificado y programación válida | Pago, contratación confirmada, citas, saldo económico separado; solicitud documentaria si aplica | Corregir error, preservar evidencia si hubo cobro, impedir duplicidad; el pago inicial no genera deuda; no crear política de mora (#27) |
 | B08 | Cita, momento de aviso, resultado o nueva fecha | Verificar estado y transición; comparar aviso con fecha/hora de cita; confirmar disponibilidad nueva; distinguir asistencia real y consumo administrativo | Estado actual, historial, consumo único; última atención clínica derivada; aviso 24 h | Si hay conflicto, no modificar cita; no consumir dos veces; no cargo automático por casos no definidos |
 | B09 | Sesión original, motivo, sustento, autorización, nueva fecha | Verificar excepción autorizada; conservar identidad y evidencia; nueva fecha sin conflicto | Registro de recuperación e historial; movimiento de consumo coherente | Denegación conserva situación original; no inventar aprobador ni límite |
 | B10 | Contratación, motivo, autorización; reactivación con fechas | Conservar pagos y saldo; impedir atención activa mientras suspendida; al reactivar comprobar disponibilidad | Estado de suspensión, historial y citas pendientes reprogramadas | Sin autorización no suspender; conflicto mantiene estado coherente; no devolución automática |
@@ -72,7 +73,7 @@ Los nombres de operaciones son descriptivos, no endpoints, tablas o firmas aprob
 
 ```mermaid
 flowchart TD
-    A[Iniciar B01] --> B[Consultar DNI antes de registrar]
+    A[Iniciar B01] --> B[Consultar DNI o CE antes de registrar]
     B --> C{¿Ya existía?}
     C -->|Sí| D[Recuperar paciente y conservar indicador previo]
     C -->|No| E[Crear paciente y conservar indicador nuevo]
@@ -174,7 +175,7 @@ sequenceDiagram
 
 | Prueba propuesta | Resultado verificable | Referencia |
 |---|---|---|
-| Buscar DNI existente y crear paciente nuevo | Identidad sin duplicidad; registro previo correcto; no pedir contactos del paciente | B01 |
+| Buscar DNI o CE existente y crear paciente nuevo | Identidad sin duplicidad; registro previo correcto; no pedir contactos del paciente | B01 |
 | Servicio directo y cada rama 02.1 | Campos correspondientes; consulta previa ante no habilitación; sin motivo redundante | B02 |
 | Cambiar oferta/catálogo | Importe pactado preservado; integrales sin descuento por paquete | B03 |
 | Recurrencia semanal, personalizada, edición individual | N sesiones, cada fecha/profesional correctos; sin colisión | B04 |
@@ -187,4 +188,4 @@ sequenceDiagram
 | Suspender/reactivar | Saldo, pagos e historial conservados | B10 |
 | Informe/constancia | Plazo conforme al catálogo, ninguna cita generada | B11 |
 
-**P01 y P02 quedan fuera:** el saldo inicial y las cuotas pactadas pueden representarse; no implementar cobranza posterior, abonos, bloqueo por deuda ni remuneración/liquidación sin sus reglas. Estos controles técnicos son hipótesis de implementación para la SPEC, no nuevas condiciones del negocio.
+**P01 definido y P02 fuera:** el saldo inicial y las cuotas pactadas pueden representarse. El cobro de cuotas por sesión y el bloqueo de «Asistió» con la cuota de esa sesión pendiente cuando sea exigible forman parte del alcance (DEC-28, 29, 35). Siguen fuera los abonos no pactados, la mora (#27) y P02 (remuneración/liquidación) sin sus reglas. Estos controles técnicos son hipótesis de implementación para la SPEC, no nuevas condiciones del negocio.

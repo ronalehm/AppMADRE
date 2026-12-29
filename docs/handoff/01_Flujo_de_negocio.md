@@ -2,7 +2,8 @@
 
 **Versión:** v0.2 · 13/12/2026  
 **Base:** Handoff Discovery v0.1 y decisiones expresas del responsable.  
-**Estado:** alcance operativo mínimo definido; dos procesos financieros pendientes. Documento para revisión de Product Roadmap, no aprobación de ejecución.
+**Estado:** alcance operativo mínimo definido; P01 definido para el proceso ordinario de pago de cuotas por DEC-28, 29, 35 y 38 a 44 (`10` §8); siguen pendientes la mora (#27) y el momento de la segunda cuota de los integrales (#28); P02 (liquidación de honorarios) pendiente. Documento para revisión de Product Roadmap, no aprobación de ejecución.  
+**Alineación:** conforme a `10_Decisiones_13-12-2026.md` (DEC-01 a DEC-44); roadmap en `11_Roadmap_incrementos.md` v0.3.
 
 ## 1. Propósito y límites
 
@@ -44,7 +45,7 @@ flowchart TD
     T -->|Sí| N
     T -->|No| U((Fin de las sesiones))
     O --> V((Entrega del documento))
-    K -.-> W[P01 Cuotas posteriores: pendiente]
+    K -.-> W["P01 Cuotas por sesión (DEC-28, 29, 35, 38–44)"]
     N -.-> X[P02 Honorarios: pendiente]
 ```
 
@@ -77,7 +78,7 @@ Las flechas discontinuas representan dependencias futuras, no pasos habilitados 
 | B09 | Recuperar excepcionalmente | Recuperación autorizada sin doble consumo | Definido mínimo |
 | B10 | Suspender/reactivar | Continuidad preservando saldo e historial | Definido mínimo |
 | B11 | Servicios documentarios | Solicitud pagada, plazo conocido y documento entregado | Definido mínimo; no nuevo circuito clínico |
-| P01 | Cuotas posteriores | Seguimiento y registro de cobros posteriores | Pendiente de definición |
+| P01 | Cuotas posteriores | Seguimiento y registro de cobros posteriores | Definido (`10` §8); mora pendiente #27 |
 | P02 | Liquidación de honorarios | Cálculo y liquidación de remuneración | Pendiente de definición |
 
 ## 5. Secuencia entre actores (vista transversal)
@@ -113,7 +114,7 @@ El consentimiento se obtiene del firmante correspondiente, aunque pueda ser la m
 - Una cita para consulta o sesión individual; cronograma completo para paquetes e integrales de varias sesiones; visita de una hora; sin citas para documentos. Programar antes de cobrar. Confirmación con pago verificado en el mismo proceso, sin reservas provisionales ni temporizadores.
 - Correo formal, WhatsApp y llamadas opcionales; recordatorio 24 h. Respetar confidencialidad y firma autorizada.
 - Controlar saldo de sesiones aparte del saldo de dinero. Una inasistencia puede consumir sesión administrativamente sin convertirse en atención clínica.
-- Se conservan las reglas mínimas de excepciones acordadas, sin crear políticas nuevas. P01 y P02 no se implementan sin definición.
+- Se conservan las reglas mínimas de excepciones acordadas, sin crear políticas nuevas. P02 no se implementa sin definición.
 
 No se incluye historia clínica completa, integración con Teams, diagnóstico automático, portal de autoservicio ni una nueva pasarela de cobros. El uso de Teams es referencia de comportamiento de agenda. No se imponen nuevos roles ni responsabilidades no acordadas.
 

@@ -1707,25 +1707,21 @@ test("product Bash: git grep/diff/blame block hard links in their scope (L10, AC
   assert.equal(productBash(q, `git diff ${nx}`).code, 2, "5001 files, whole repo");
 });
 
-// AC-C21: el adaptador no contradice el contrato (card por paso, acciones tras CADA paso)
-test("AC-C21: adaptador product.md alineado con el contrato de card por paso", () => {
+// AC-C21: el adaptador no contradice el contrato (card por funcionalidad, sin menú entre pasos)
+test("AC-C21: adaptador product.md alineado con el contrato de card por funcionalidad", () => {
   const root = join(import.meta.dirname, "../..");
   const adapter = readFileSync(join(root, ".claude/agents/product.md"), "utf8");
   const contract = readFileSync(join(root, "docs/uat/product-agent.md"), "utf8");
-  assert.match(adapter, /por paso/);
   assert.doesNotMatch(adapter, /requiere terminal/);
   assert.doesNotMatch(adapter, /No avances hasta cerrar el caso/);
-  assert.match(adapter, /incluida la primera/);
-  assert.match(adapter, /mismo mensaje/);
-  assert.match(adapter, /Paso n de m/);
-  assert.match(adapter, /1 continuar/);
-  assert.match(adapter, /2 repetir/);
-  assert.match(adapter, /3 registrar/);
-  assert.match(contract, /después de CADA paso/);
-  assert.match(contract, /Paso n de m/);
-  assert.match(contract, /1 continuar/);
-  assert.match(contract, /2 repetir/);
-  assert.match(contract, /3 registrar/);
+  for (const text of [adapter, contract]) {
+    for (const t of ["Qué hacer", "Qué debe pasar", "¿Pasa?", "pasa / no pasa / con observación", "Funcionalidad n de m", "mensaje posterior"]) {
+      assert.ok(text.includes(t), `falta ${t}`);
+    }
+    for (const t of ["Paso n de m", "1 continuar", "2 repetir", "3 registrar"]) {
+      assert.ok(!text.includes(t), `sobra ${t}`);
+    }
+  }
 });
 
 // DEMO-ADJ-01: en PowerShell 5.1 la card no usa parámetros/operadores exclusivos de PowerShell 7

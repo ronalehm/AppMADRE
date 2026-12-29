@@ -2,7 +2,8 @@
 
 **Versión:** v0.2 · 13/12/2026  
 **Estado:** datos de negocio confirmados y propuesta de consolidación lógica. No constituye esquema físico aprobado, migración ni diagnóstico de Neon.  
-**Fuentes:** decisiones de Discovery; catálogo Excel hoja `Servicios` (32 códigos) y `Guia de registro`; cuadro de servicios; estructura de la matriz histórica (solo encabezados, no se transfieren registros); revisión de AppMADRE `main`.
+**Fuentes:** decisiones de Discovery; catálogo Excel hoja `Servicios` (32 códigos) y `Guia de registro` (esta hoja solo vale para catálogo y precios, no para la secuencia operativa; DEC-36); cuadro de servicios; estructura de la matriz histórica (solo encabezados, no se transfieren registros); revisión de AppMADRE `main`.  
+**Alineación:** conforme a `10_Decisiones_13-12-2026.md` (DEC-01 a DEC-44); roadmap en `11_Roadmap_incrementos.md` v0.3.
 
 ## 1. Qué tenemos y qué falta
 
@@ -50,7 +51,7 @@ Diagrama conceptual para el caso habitual de un paciente por contratación. **De
 | paciente_id | Identificador | T | Identificador/rol paciente, puede compartir identidad de persona |
 | nombres | Texto | O | Identificación aportada |
 | apellidos | Texto | O | Identificación aportada |
-| dni | Texto | O | Buscar por DNI antes de crear; preservar ceros; unicidad de identidad según modelo autorizado |
+| documento (tipo y número) | Tipo: DNI o CE; número: texto | O | Documento DNI o CE (DEC-07). Buscar por DNI o CE antes de crear; preservar ceros; unicidad de identidad según modelo autorizado |
 | fecha_nacimiento | Fecha | O | Fecha real, no futura |
 | edad | Entero / edad calculada | D | En la fecha de referencia; no capturar manualmente |
 | clasificacion | Enum derivado | D | Niño o adolescente / Adulto; adultos desde 18 años según criterio trabajado |
@@ -109,7 +110,7 @@ El alcance no incluye historia clínica completa ni diagnóstico generado por la
 | duracion_visita | Minutos | C | Visita a colegio: 60 |
 | ruta_admision | Enum lógico | T | Directa o terapéutica, derivada de reglas B02; resolver naturaleza de opción online sin inventar requisitos |
 
-La lista exacta de las 32 opciones y códigos está en `00_Handoff_Discovery_v0.1.md` sección 5 y en el Excel incluido. No reconstruir una segunda fuente maestra. La orientación vocacional mencionada en Discovery no figura con código/precio en esa lista: no inventar alta ni tarifa; respetar el catálogo confirmado. El grupo de edad del paciente y la modalidad online se distinguen de la categoría comercial.
+La lista exacta de las 32 opciones y códigos está en `APP_MADRE_Handoff_Discovery_v0.1.md` sección 5 y en el Excel incluido. No reconstruir una segunda fuente maestra. La orientación vocacional mencionada en Discovery no figura con código/precio en esa lista: no inventar alta ni tarifa; respetar el catálogo confirmado. El grupo de edad del paciente y la modalidad online se distinguen de la categoría comercial.
 
 ### D05 — Oferta / condiciones comerciales (B03)
 
@@ -123,12 +124,12 @@ La lista exacta de las 32 opciones y códigos está en `00_Handoff_Discovery_v0.
 | precio_promocional | Decimal PEN | C | Según condición comercial aportada |
 | vigencia_desde / hasta | Fecha | C | Cuando oferta tiene vigencia |
 | forma_pago | Enum | O | Único / cuotas según condiciones aprobadas |
-| cuotas_previstas | Conjunto de importes y condición | C | Según oferta, fecha o número de sesión si está establecido |
+| cuotas_previstas | Conjunto de importes y condición | C | Plan de cuotas configurado por el administrador: cantidad, importe y momento de pago de cada cuota (DEC-38, 39). Sin plan autorizado, pago único (DEC-43) |
 | servicios_aplicables | Relación oferta–servicio | O | RN-COM-16: configurada por el administrador; una oferta sin servicios asignados no está disponible. No deducir por coincidencia de tarifa |
 | permite_combinar_servicios | Booleano | O | RN-COM-15: indica si la oferta admite combinar servicios distintos en un mismo paquete. Por defecto, no |
 | estado | Activo / Inactivo | O | RN-COM-18: solo las ofertas activas y vigentes se ofrecen en recepción; sin renovación automática |
 
-No exigir edición de todos los parámetros a recepción. Administrar cambios comerciales autorizados fuera del proceso de cobro. No calcular tarifa de paquetes combinados con reglas inventadas: reutilizar condiciones existentes. La gestión de cuotas posteriores sigue P01.
+No exigir edición de todos los parámetros a recepción. Administrar cambios comerciales autorizados fuera del proceso de cobro. No calcular tarifa de paquetes combinados con reglas inventadas: reutilizar condiciones existentes. La gestión de cuotas posteriores se rige por DEC-28, 29, 35 y 38 a 44 (`10` §8).
 
 ### D06 — Contratación y detalle (B03–B07)
 
@@ -213,7 +214,7 @@ No hay cronograma para consulta o sesión individual. Para paquetes/integrales d
 
 Mantener historia de cambios de autorización y documento; no utilizar permisos para marketing ni exponer datos clínicos. Plantillas originales no modificadas en este paquete; cláusula de comunicaciones en el handoff base.
 
-### D10 — Pago inicial / Cuota pactada (B07; P01 pendiente)
+### D10 — Pago inicial / Cuota pactada (B07, B08; P01 definido en `10` §8)
 
 | Campo | Tipo | Oblig. | Regla |
 |---|---|---|---|
@@ -231,7 +232,7 @@ Mantener historia de cambios de autorización y documento; no utilizar permisos 
 | cuota_vencimiento_pactado | Fecha o número de sesión | C | Solo cuando está establecido en oferta |
 | saldo_economico | Decimal | D | Total pactado menos pagos reconocidos |
 
-No almacenar datos de tarjeta ni secretos. No inventar medios adicionales, abonos parciales, adelantamientos ni regla de mora. Las cuotas previstas no constituyen un nuevo flujo de cobranza implementado.
+No almacenar datos de tarjeta ni secretos. No inventar medios adicionales, abonos parciales, adelantamientos ni regla de mora (pendiente #27).
 
 ## 6. Operación y trazabilidad
 
@@ -315,4 +316,4 @@ La matriz contiene datos personales y de salud; no se incluye en el paquete. Mig
 
 ## 8. Pendientes y criterios de integridad
 
-P01: flujo de pago de cuotas posteriores (no agregar reglas de mora, abono ni bloqueo). P02: honorarios (no crear tabla de liquidación ni cálculos sin definición). Los parámetros lógicos de soporte no se convierten en campos de formulario adicionales. La revisión de esquema local debe producir matriz `dato lógico | tabla/campo real | tipo/constraint actual | reutilizar/adaptar/crear | evidencia | brecha`. Verificar identidad única, integridad de relaciones, dinero en decimal, no superposición, consumo único, autorizaciones por rol, trazabilidad y preservación de datos históricos. No crear migraciones destructivas ni modificar bases hasta aprobación. Ver `03_Flujos_tecnicos_referencia.md` y `06_Revision_repositorios.md`.
+P01: definido para el proceso ordinario de pago de cuotas por DEC-28, 29, 35 y 38 a 44 (`10` §8); siguen pendientes la mora (#27) y el momento de la segunda cuota de los integrales (#28). No agregar reglas de mora ni abonos no pactados. P02 (pendiente): honorarios (no crear tabla de liquidación ni cálculos sin definición). Los parámetros lógicos de soporte no se convierten en campos de formulario adicionales. La revisión de esquema local debe producir matriz `dato lógico | tabla/campo real | tipo/constraint actual | reutilizar/adaptar/crear | evidencia | brecha`. Verificar identidad única, integridad de relaciones, dinero en decimal, no superposición, consumo único, autorizaciones por rol, trazabilidad y preservación de datos históricos. No crear migraciones destructivas ni modificar bases hasta aprobación. Ver `03_Flujos_tecnicos_referencia.md` y `06_Revision_repositorios.md`.

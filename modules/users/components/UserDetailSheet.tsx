@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Sheet, SheetClose, SheetContent, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ROLE_LABELS } from "@/lib/roles";
+import { can, ROLE_LABELS } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 import { getUserSessionsAction } from "../actions/users.actions";
 import type { ClerkActivity, IdentityState, UserRow, UserStatus } from "../types/users.types";
@@ -131,6 +131,10 @@ function DetailBody({
           <span className="truncate">{row.email}</span>
         </InfoRow>
         <InfoRow label="Rol">{ROLE_LABELS[row.role]}</InfoRow>
+        {/* RN-07: shown only where the mark takes effect. */}
+        {row.isPsychologist && !can(row.role, "agenda:read-own") && can(row.role, "agenda:read-own", true) ? (
+          <InfoRow label="También atiende como psicólogo">Sí</InfoRow>
+        ) : null}
         {identity ? (
           <InfoRow label="Identidad">
             <IdentityBadge state={identity} detail />

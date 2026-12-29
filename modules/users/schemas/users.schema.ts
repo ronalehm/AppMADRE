@@ -4,7 +4,7 @@ import { ROLES } from "@/lib/roles";
 export const USER_STATUSES = ["active", "revoked", "invited"] as const;
 export const SORT_KEYS = ["name", "-name", "email", "-created"] as const;
 // Roles the panel can assign; superadmin never (D4).
-export const PANEL_ROLES = ["user", "admin"] as const;
+export const PANEL_ROLES = ["user", "psychologist", "reception", "admin"] as const;
 
 // Largest value Postgres accepts as an integer parameter.
 const MAX_PAGE = 2_147_483_647;
@@ -78,6 +78,9 @@ export const nameInputSchema = z.strictObject({
 const roleFields = {
   role: z.enum(PANEL_ROLES, "Elige un rol válido."),
   expectedRole: z.enum(ROLES), // role of the row the UI saw
+  // «Also works as a psychologist» (RN-07, RN-08); absent when the dialog does not offer it.
+  isPsychologist: z.boolean().optional(),
+  expectedIsPsychologist: z.boolean().optional(),
 };
 const editFullSchema = z.strictObject({ ...nameInputSchema.shape, ...roleFields });
 const editRoleOnlySchema = z.strictObject({ id: z.uuid(), ...roleFields });
