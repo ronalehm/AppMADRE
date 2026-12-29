@@ -13,6 +13,7 @@ import { CategoryFormDialog } from "./CategoryFormDialog";
 const onOpenChange = vi.fn();
 const onSaved = vi.fn();
 const name = () => screen.getByLabelText("Nombre") as HTMLInputElement;
+const abbreviation = () => screen.getByLabelText("Abreviatura") as HTMLInputElement;
 const save = () => fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
 
 beforeEach(() => {
@@ -31,18 +32,36 @@ describe("CategoryFormDialog", () => {
     save();
 
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
-    expect(mocks.create).toHaveBeenCalledWith({ name: "Nueva" });
+    expect(mocks.create).toHaveBeenCalledWith({ name: "Nueva", abbreviation: "Nue" });
     expect(onSaved).toHaveBeenCalledWith("Nueva");
   });
 
-  it("renames an existing category, starting from its name", async () => {
-    render(<CategoryFormDialog open onOpenChange={onOpenChange} category={{ id: 3, name: "Vieja" }} />);
+  it("AC-04: proposes three letters from the name until others are written", () => {
+    render(<CategoryFormDialog open onOpenChange={onOpenChange} />);
+    fireEvent.change(name(), { target: { value: "Estimulación" } });
+    expect(abbreviation().value).toBe("Est");
+
+    fireEvent.change(abbreviation(), { target: { value: "abc" } });
+    fireEvent.change(name(), { target: { value: "Otra" } });
+
+    expect(abbreviation().value).toBe("abc");
+  });
+
+  it("renames an existing category, keeping its abbreviation", async () => {
+    render(
+      <CategoryFormDialog
+        open
+        onOpenChange={onOpenChange}
+        category={{ id: 3, name: "Vieja", abbreviation: "Vie", code: "003-Vie" }}
+      />,
+    );
     expect(name().value).toBe("Vieja");
     fireEvent.change(name(), { target: { value: "Otra" } });
+    expect(abbreviation().value).toBe("Vie");
 
     save();
 
-    await waitFor(() => expect(mocks.rename).toHaveBeenCalledWith({ id: 3, data: { name: "Otra" } }));
+    await waitFor(() => expect(mocks.rename).toHaveBeenCalledWith({ id: 3, data: { name: "Otra", abbreviation: "Vie" } }));
   });
 
   it("stays open on Escape while saving", () => {
@@ -53,6 +72,19 @@ describe("CategoryFormDialog", () => {
 
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
 
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it("AC-03: shows the abbreviation error next to its field", async () => {
+    mocks.create.mockResolvedValue({ ok: false, field: "abbreviation", error: "Usa 3 letras, sin tildes ni ñ." });
+    render(<CategoryFormDialog open onOpenChange={onOpenChange} />);
+    fireEvent.change(name(), { target: { value: "Yo" } });
+
+    save();
+
+    expect(await screen.findByText("Usa 3 letras, sin tildes ni ñ.")).toBeTruthy();
+    expect(abbreviation().getAttribute("aria-invalid")).toBe("true");
+    expect(name().getAttribute("aria-invalid")).toBeNull();
     expect(onOpenChange).not.toHaveBeenCalled();
   });
 

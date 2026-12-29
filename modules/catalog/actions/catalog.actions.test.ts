@@ -34,8 +34,8 @@ import {
 } from "./catalog.actions";
 
 const GENERIC = "No se pudo completar la acción. Inténtalo de nuevo.";
-const service = { name: "Nuevo", categoryId: 1, code: "nuevo", billing: "per_session", priceCents: 5000, scope: null };
-const update = { name: "Nuevo", categoryId: 1, code: "nuevo", priceCents: 5000, scope: null };
+const service = { name: "Nuevo", categoryId: 1, abbreviation: "ConNue", billing: "per_session", priceCents: 5000, scope: null };
+const update = { name: "Nuevo", categoryId: 1, abbreviation: "ConNue", priceCents: 5000, scope: null };
 
 const writes = [mocks.createService, mocks.updateService, mocks.setServiceActive, mocks.createCategory, mocks.renameCategory];
 
@@ -43,8 +43,8 @@ const actions = [
   ["createServiceAction", () => createServiceAction(service), mocks.createService, [service, "actor-1"]],
   ["updateServiceAction", () => updateServiceAction({ id: 7, data: update }), mocks.updateService, [7, update, "actor-1"]],
   ["setServiceActiveAction", () => setServiceActiveAction({ id: 7, active: false }), mocks.setServiceActive, [7, false, "actor-1"]],
-  ["createCategoryAction", () => createCategoryAction({ name: "Nueva" }), mocks.createCategory, [{ name: "Nueva" }, "actor-1"]],
-  ["renameCategoryAction", () => renameCategoryAction({ id: 2, data: { name: "Otra" } }), mocks.renameCategory, [2, { name: "Otra" }, "actor-1"]],
+  ["createCategoryAction", () => createCategoryAction({ name: "Nueva", abbreviation: "Nue" }), mocks.createCategory, [{ name: "Nueva", abbreviation: "Nue" }, "actor-1"]],
+  ["renameCategoryAction", () => renameCategoryAction({ id: 2, data: { name: "Otra", abbreviation: "Otr" } }), mocks.renameCategory, [2, { name: "Otra", abbreviation: "Otr" }, "actor-1"]],
 ] as const;
 
 beforeEach(() => {
@@ -80,7 +80,7 @@ describe.each(actions)("%s", (_name, run, write, args) => {
 describe("errors", () => {
   it.each([
     [{ name: " " }, "name", "Escribe el nombre."],
-    [{ code: "Con Espacios" }, "code", "Usa solo letras minúsculas, sin espacios ni tildes."],
+    [{ abbreviation: "Con" }, "abbreviation", "Usa 6 letras, sin tildes ni ñ."],
     [{ priceCents: 0 }, "priceCents", "El precio debe ser mayor que cero."],
     [{ categoryId: 0 }, "categoryId", "Elige una categoría."],
   ])("AC-03: points at the invalid field for %j", async (invalid, field, error) => {
@@ -91,9 +91,17 @@ describe("errors", () => {
   it.each([
     [{ priceCents: 10_000_000_000 }, "priceCents", "El precio es demasiado alto."],
     [{ name: "a".repeat(121) }, "name", "El texto es demasiado largo."],
-    [{ code: "a".repeat(121) }, "code", "El texto es demasiado largo."],
   ])("says why an oversized value is rejected", async (oversized, field, error) => {
     await expect(createServiceAction({ ...service, ...oversized })).resolves.toEqual({ ok: false, field, error });
+  });
+
+  it("AC-03: asks a category for three letters and writes nothing", async () => {
+    await expect(createCategoryAction({ name: "Nueva", abbreviation: "Nueva" })).resolves.toEqual({
+      ok: false,
+      field: "abbreviation",
+      error: "Usa 3 letras, sin tildes ni ñ.",
+    });
+    expect(mocks.createCategory).not.toHaveBeenCalled();
   });
 
   it("rejects an extra key around an edit without writing", async () => {
@@ -115,12 +123,12 @@ describe("errors", () => {
   });
 
   it("passes on an error the user can fix", async () => {
-    mocks.createService.mockRejectedValue(new CatalogError("Ya existe un servicio con ese código.", "code"));
+    mocks.createService.mockRejectedValue(new CatalogError("Esa categoría no existe.", "categoryId"));
 
     await expect(createServiceAction(service)).resolves.toEqual({
       ok: false,
-      field: "code",
-      error: "Ya existe un servicio con ese código.",
+      field: "categoryId",
+      error: "Esa categoría no existe.",
     });
   });
 

@@ -21,7 +21,6 @@ const GENERIC_ERROR = "No se pudo completar la acción. Inténtalo de nuevo.";
 // Messages for the fields a person can get wrong in a form.
 const FIELD_ERRORS: Record<string, string> = {
   name: "Escribe el nombre.",
-  code: "Usa solo letras minúsculas, sin espacios ni tildes.",
   priceCents: "El precio debe ser mayor que cero.",
   categoryId: "Elige una categoría.",
   billing: "Elige cómo se cobra.",
@@ -37,7 +36,11 @@ function invalid(error: z.ZodError): CatalogActionResult {
   const issue = error.issues[0];
   const field = String(issue?.path.at(-1) ?? "");
   const tooBig = field === "priceCents" ? "El precio es demasiado alto." : "El texto es demasiado largo.";
-  const message = field in FIELD_ERRORS && (issue?.code === "too_big" ? tooBig : FIELD_ERRORS[field]);
+  // The abbreviation says in the schema how many letters it takes: three or six.
+  const message =
+    field === "abbreviation"
+      ? issue?.message
+      : field in FIELD_ERRORS && (issue?.code === "too_big" ? tooBig : FIELD_ERRORS[field]);
   return message ? { ok: false, error: message, field } : { ok: false, error: GENERIC_ERROR };
 }
 

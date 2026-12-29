@@ -13,8 +13,17 @@ vi.mock("../actions/catalog.actions", () => ({
   renameCategoryAction: vi.fn(),
 }));
 
-const perSession = (code: string, category: string, name: string, priceCents: number): CatalogService => ({
+const perSession = (
+  id: number,
+  code: string,
+  category: string,
+  name: string,
+  priceCents: number,
+): CatalogService => ({
+  id,
   code,
+  abbreviation: code.split("-")[1],
+  categoryCode: "001-Con",
   category,
   name,
   billing: "per_session",
@@ -24,11 +33,14 @@ const perSession = (code: string, category: string, name: string, priceCents: nu
 });
 
 const services: CatalogService[] = [
-  perSession("consultaadulto", "Consulta psicológica", "Adultos", 6000),
-  perSession("atencion", "Terapias especializadas", "Atención y concentración", 5000),
-  perSession("onlinemenor", "Atención online", "Niños y adolescentes", 4000),
+  perSession(2, "002-ConAdu", "Consulta psicológica", "Adultos", 6000),
+  perSession(10, "010-EspAte", "Terapias especializadas", "Atención y concentración", 5000),
+  perSession(22, "022-OnlNin", "Atención online", "Niños y adolescentes", 4000),
   {
-    code: "integralmenor",
+    id: 27,
+    code: "027-IntNin",
+    abbreviation: "IntNin",
+    categoryCode: "008-Int",
     category: "Servicios integrales",
     name: "Evaluación e informe",
     billing: "fixed_total",
@@ -101,7 +113,7 @@ describe("CatalogView", () => {
       "24 sesiones",
     ]);
     expect(cells("Consulta psicológica")).toEqual([
-      "Adultosconsultaadulto",
+      "Adultos002-ConAdu",
       "S/ 60.00",
       "S/ 228.00",
       "S/ 432.00",
@@ -116,7 +128,7 @@ describe("CatalogView", () => {
 
     expect(headers("Servicios integrales")).toEqual(["Servicio", "Precio total", "Incluye"]);
     expect(cells("Servicios integrales")).toEqual([
-      "Evaluación e informeintegralmenor",
+      "Evaluación e informe027-IntNin",
       "S/ 500.00",
       "6 sesiones",
     ]);
@@ -143,6 +155,23 @@ describe("CatalogView", () => {
     expect(screen.queryByRole("table")).toBeNull();
   });
 
+  it("RN-01: shows the code of the category", () => {
+    render(<CatalogView services={services} />);
+    choose("Servicios integrales");
+
+    expect(screen.getByText("008-Int")).toBeTruthy();
+  });
+
+  it.each(["002", "conadu", "002-conadu"])("AC-06: finds a service by %j", (query) => {
+    render(<CatalogView services={services} />);
+    choose("Servicios integrales");
+
+    search(query);
+
+    expect(screen.getByText("002-ConAdu")).toBeTruthy();
+    expect(screen.queryByText("010-EspAte")).toBeNull();
+  });
+
   it("says when the catalog is empty", () => {
     render(<CatalogView services={[]} />);
 
@@ -153,12 +182,12 @@ describe("CatalogView", () => {
 
 describe("CatalogView for administration", () => {
   const categoryList = [
-    { id: 1, name: "Consulta psicológica" },
-    { id: 2, name: "Sin servicios" },
+    { id: 1, name: "Consulta psicológica", abbreviation: "Con", code: "001-Con" },
+    { id: 2, name: "Sin servicios", abbreviation: "Sin", code: "009-Sin" },
   ];
   const managed = [
-    { ...services[0], id: 10, categoryId: 1, active: true },
-    { ...perSession("viejo", "Consulta psicológica", "Antiguo", 3000), id: 11, categoryId: 1, active: false },
+    { ...services[0], categoryId: 1, active: true },
+    { ...perSession(11, "033-ConAnt", "Consulta psicológica", "Antiguo", 3000), categoryId: 1, active: false },
   ];
   const admin = () => render(<CatalogView services={managed} categories={categoryList} />);
   const rowOf = (code: string) => within(screen.getByText(code).closest("tr")!);
@@ -174,7 +203,7 @@ describe("CatalogView for administration", () => {
   it("offers creating, renaming and editing to administration", () => {
     admin();
 
-    fireEvent.click(rowOf("consultaadulto").getByRole("button", { name: `Editar ${services[0].name}` }));
+    fireEvent.click(rowOf("002-ConAdu").getByRole("button", { name: `Editar ${services[0].name}` }));
 
     expect(screen.getByRole("dialog", { name: "Editar servicio" })).toBeTruthy();
   });
@@ -183,8 +212,8 @@ describe("CatalogView for administration", () => {
     actions.setActive.mockResolvedValue({ ok: true });
     admin();
 
-    expect(rowOf("viejo").getByText("Desactivado")).toBeTruthy();
-    fireEvent.click(rowOf("viejo").getByRole("button", { name: "Activar Antiguo" }));
+    expect(rowOf("033-ConAnt").getByText("Desactivado")).toBeTruthy();
+    fireEvent.click(rowOf("033-ConAnt").getByRole("button", { name: "Activar Antiguo" }));
 
     await waitFor(() => expect(actions.setActive).toHaveBeenCalledWith({ id: 11, active: true }));
   });
@@ -193,7 +222,7 @@ describe("CatalogView for administration", () => {
     actions.setActive.mockResolvedValue({ ok: false, error: "No se pudo." });
     admin();
 
-    fireEvent.click(rowOf("consultaadulto").getByRole("button", { name: `Desactivar ${services[0].name}` }));
+    fireEvent.click(rowOf("002-ConAdu").getByRole("button", { name: `Desactivar ${services[0].name}` }));
 
     expect((await screen.findByRole("alert")).textContent).toBe(`${services[0].name}: No se pudo.`);
     choose("Sin servicios");
@@ -207,5 +236,6 @@ describe("CatalogView for administration", () => {
 
     expect(screen.getByText("Esta categoría todavía no tiene servicios.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Renombrar categoría Sin servicios" })).toBeTruthy();
+    expect(screen.getByText("009-Sin")).toBeTruthy();
   });
 });

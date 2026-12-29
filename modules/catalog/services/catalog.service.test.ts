@@ -21,7 +21,11 @@ import {
 } from "./catalog.service";
 
 const row = {
-  code: "consultamenor",
+  id: 1,
+  number: 1,
+  abbreviation: "ConNin",
+  category_number: 1,
+  category_abbreviation: "Con",
   category: "Consulta psicológica",
   name: "Niños y adolescentes",
   billing: "per_session",
@@ -41,7 +45,10 @@ describe("listCatalogServices", () => {
 
     await expect(listCatalogServices()).resolves.toEqual([
       {
-        code: "consultamenor",
+        id: 1,
+        code: "001-ConNin",
+        abbreviation: "ConNin",
+        categoryCode: "001-Con",
         category: "Consulta psicológica",
         name: "Niños y adolescentes",
         billing: "per_session",
@@ -53,11 +60,11 @@ describe("listCatalogServices", () => {
   });
 
   it("orders by category and then by service, keeping the order returned", async () => {
-    sqlMock.mockResolvedValue([row, { ...row, code: "consultaadulto" }]);
+    sqlMock.mockResolvedValue([row, { ...row, id: 2, number: 2, abbreviation: "ConAdu" }]);
 
     const services = await listCatalogServices();
 
-    expect(services.map(({ code }) => code)).toEqual(["consultamenor", "consultaadulto"]);
+    expect(services.map(({ code }) => code)).toEqual(["001-ConNin", "002-ConAdu"]);
     const query = (sqlMock.mock.calls[0][0] as TemplateStringsArray).join("");
     expect(query).toMatch(/order by category\.sort_order, service\.sort_order/);
   });
@@ -72,7 +79,8 @@ describe("listCatalogServices", () => {
     { price: "0.00" },
     { price: null },
     { billing: "monthly" },
-    { code: "Consulta 1" },
+    { number: 0 },
+    { abbreviation: "connin" },
     { name: "" },
   ])("rejects the whole list on an invalid row: %j", async (invalid) => {
     sqlMock.mockResolvedValue([row, { ...row, ...invalid }]);
@@ -129,18 +137,53 @@ describe("0008_catalog_services.sql", () => {
   });
 });
 
+describe("0010_catalog_codes.sql", () => {
+  const read = (file: string) => readFileSync(path.join(process.cwd(), "db/migrations", file), "utf8");
+  const sql = read("0010_catalog_codes.sql");
+  const assigned = [...sql.matchAll(/\((\d+), '([A-Za-z]+)', '([^']+)'\)/g)].map(([, number, abbreviation, key]) => ({
+    code: `${number.padStart(3, "0")}-${abbreviation}`,
+    key,
+  }));
+
+  it("AC-01: numbers the 8 categories as in the spec", () => {
+    expect(assigned.slice(0, 8).map(({ code }) => code)).toEqual(
+      "001-Con 002-Psi 003-Esp 004-Cog 005-Est 006-Onl 007-Otr 008-Int".split(" "),
+    );
+  });
+
+  it("AC-01: numbers the 32 services in screen order with the spec abbreviations", () => {
+    const services = assigned.slice(8);
+    const seeded = [...read("0008_catalog_services.sql").matchAll(/\('(\w+)', '[^']+', '[^']+', '(?:per_session|fixed_total)',/g)];
+
+    expect(services.map(({ key }) => key)).toEqual(seeded.map(([, code]) => code));
+    expect(services.map(({ code }) => code)).toEqual(
+      (
+        "001-ConNin 002-ConAdu 003-ConPar 004-PsiInf 005-PsiAdo 006-PsiAdu 007-PsiPar 008-PsiFam " +
+        "009-EspCon 010-EspAte 011-EspEmo 012-EspSoc 013-EspCom 014-EspMot 015-EspGru 016-CogNin " +
+        "017-CogAdu 018-EstCog 019-EstMot 020-EstLen 021-EstSoc 022-OnlNin 023-OnlAdu 024-OnlPar " +
+        "025-OtrPad 026-OtrTal 027-IntNin 028-IntAdu 029-IntAre 030-IntEvo 031-IntCns 032-IntVis"
+      ).split(" "),
+    );
+  });
+
+  it("AC-07: records the history before dropping the old code", () => {
+    expect(sql.indexOf("insert into catalog_changes")).toBeGreaterThan(-1);
+    expect(sql.lastIndexOf("insert into catalog_changes")).toBeLessThan(sql.indexOf("\nalter table catalog_services drop column code"));
+  });
+});
+
 const queryText = () => (sqlMock.mock.calls[0][0] as TemplateStringsArray).join("?");
 const queryValues = () => sqlMock.mock.calls[0].slice(1);
 
 const input = {
   name: "Psicomotriz",
   categoryId: 5,
-  code: "psicomotriz",
+  abbreviation: "EstPsi",
   billing: "per_session" as const,
   priceCents: 4550,
   scope: null,
 };
-const update = { name: input.name, categoryId: 5, code: input.code, priceCents: 4550, scope: null };
+const update = { name: input.name, categoryId: 5, abbreviation: input.abbreviation, priceCents: 4550, scope: null };
 
 describe("reading for administration", () => {
   it("RN-02: the public list leaves out deactivated services", async () => {
@@ -159,10 +202,12 @@ describe("reading for administration", () => {
     expect(queryText()).not.toContain("where service.active");
   });
 
-  it("lists the categories in order", async () => {
-    sqlMock.mockResolvedValue([{ id: 1, name: "Consulta psicológica" }]);
+  it("lists the categories in order, with their codes", async () => {
+    sqlMock.mockResolvedValue([{ id: 1, number: 1, abbreviation: "Con", name: "Consulta psicológica" }]);
 
-    await expect(listCategories()).resolves.toEqual([{ id: 1, name: "Consulta psicológica" }]);
+    await expect(listCategories()).resolves.toEqual([
+      { id: 1, code: "001-Con", abbreviation: "Con", name: "Consulta psicológica" },
+    ]);
   });
 });
 
@@ -170,8 +215,8 @@ describe("writing", () => {
   const writes = [
     ["createService", () => createService(input, "actor-1")],
     ["updateService", () => updateService(7, update, "actor-1")],
-    ["createCategory", () => createCategory({ name: "Nueva" }, "actor-1")],
-    ["renameCategory", () => renameCategory(1, { name: "Nueva" }, "actor-1")],
+    ["createCategory", () => createCategory({ name: "Nueva", abbreviation: "Nue" }, "actor-1")],
+    ["renameCategory", () => renameCategory(1, { name: "Nueva", abbreviation: "Nue" }, "actor-1")],
   ] as const;
 
   it.each(writes)("RN-09: %s writes the change and its history in one statement", async (_name, write) => {
@@ -200,7 +245,7 @@ describe("writing", () => {
 
   it.each([
     ["updateService", () => updateService(99, update, "a")],
-    ["renameCategory", () => renameCategory(99, { name: "X" }, "a")],
+    ["renameCategory", () => renameCategory(99, { name: "X", abbreviation: "Xxx" }, "a")],
     ["setServiceActive", () => setServiceActive(99, false, "a")],
   ])("%s fails when the row does not exist", async (_name, write) => {
     sqlMock.mockResolvedValue([]);
@@ -209,7 +254,29 @@ describe("writing", () => {
   });
 
   it.each([
-    ["23505", "catalog_services_code_key", "code", "Ya existe un servicio con ese código."],
+    ["createService", () => createService(input, "a")],
+    ["createCategory", () => createCategory({ name: "N", abbreviation: "Nnn" }, "a")],
+  ])("AC-02: %s takes the number after the highest one, in the same statement", async (_name, write) => {
+    sqlMock.mockResolvedValue([{ entity_id: 1 }]);
+
+    await write();
+
+    expect(queryText()).toContain("coalesce(max(number), 0) + 1");
+  });
+
+  it.each([
+    ["updateService", () => updateService(7, update, "a")],
+    ["renameCategory", () => renameCategory(1, { name: "N", abbreviation: "Nnn" }, "a")],
+  ])("AC-05: %s writes the abbreviation and never the number", async (_name, write) => {
+    sqlMock.mockResolvedValue([{ entity_id: 7 }]);
+
+    await write();
+
+    expect(queryText()).toContain("abbreviation = ?");
+    expect(queryText()).not.toMatch(/\bnumber\b/);
+  });
+
+  it.each([
     ["23505", "catalog_categories_name_plain_key", "name", "Ya existe una categoría con ese nombre."],
     ["23505", "catalog_categories_name_key", "name", "Ya existe una categoría con ese nombre."],
     ["23503", "catalog_services_category_id_fkey", "categoryId", "Esa categoría no existe."],
@@ -232,8 +299,10 @@ describe("simultaneous creations", () => {
 
   it.each([
     ["createService", "catalog_services_sort_order_key", () => createService(input, "a")],
-    ["createCategory", "catalog_categories_sort_order_key", () => createCategory({ name: "N" }, "a")],
-  ])("%s retries once when another one took its position", async (_name, constraint, create) => {
+    ["createService", "catalog_services_number_key", () => createService(input, "a")],
+    ["createCategory", "catalog_categories_number_key", () => createCategory({ name: "N", abbreviation: "Nnn" }, "a")],
+    ["createCategory", "catalog_categories_sort_order_key", () => createCategory({ name: "N", abbreviation: "Nnn" }, "a")],
+  ])("%s retries once when another one took %s", async (_name, constraint, create) => {
     sqlMock.mockRejectedValueOnce(collision(constraint)).mockResolvedValueOnce([{ entity_id: 1 }]);
 
     await create();
@@ -244,9 +313,9 @@ describe("simultaneous creations", () => {
   it("reports the duplicate that the retry finds", async () => {
     sqlMock
       .mockRejectedValueOnce(collision("catalog_services_sort_order_key"))
-      .mockRejectedValueOnce(collision("catalog_services_code_key"));
+      .mockRejectedValueOnce(collision("catalog_services_category_id_fkey"));
 
-    await expect(createService(input, "a")).rejects.toMatchObject({ field: "code" });
+    await expect(createService(input, "a")).rejects.toMatchObject({ field: "categoryId" });
   });
 
   it("gives up after the second collision", async () => {

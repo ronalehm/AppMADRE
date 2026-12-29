@@ -81,7 +81,7 @@ function PerSessionTable({ category, services, actions }: TableProps) {
       </TableHeader>
       <TableBody>
         {services.map((service) => (
-          <TableRow key={service.code}>
+          <TableRow key={service.id}>
             <ServiceName service={service} />
             <TableCell className="text-right tabular-nums">{formatSoles(service.priceCents)}</TableCell>
             {PACKAGE_SIZES.map((sessions) => (
@@ -110,7 +110,7 @@ function FixedTotalTable({ category, services, actions }: TableProps) {
       </TableHeader>
       <TableBody>
         {services.map((service) => (
-          <TableRow key={service.code}>
+          <TableRow key={service.id}>
             <ServiceName service={service} />
             <TableCell className="text-right tabular-nums">{formatSoles(service.priceCents)}</TableCell>
             <TableCell className="whitespace-normal">{service.scope}</TableCell>
@@ -124,10 +124,11 @@ function FixedTotalTable({ category, services, actions }: TableProps) {
 
 function CategoryCard({
   category,
+  code,
   services,
   actions,
   onRename,
-}: TableProps & { onRename?: () => void }) {
+}: TableProps & { code?: string; onRename?: () => void }) {
   // The columns depend on how a service is charged, never on the category name.
   const perSession = services.filter(({ billing }) => billing === "per_session");
   const fixedTotal = services.filter(({ billing }) => billing === "fixed_total");
@@ -135,8 +136,9 @@ function CategoryCard({
   return (
     <Card>
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
-        <CardTitle>
+        <CardTitle className="flex flex-wrap items-baseline gap-2">
           <h2>{category}</h2>
+          <span className="text-xs font-normal text-muted-foreground">{code}</span>
         </CardTitle>
         {onRename && (
           <Button variant="outline" className="h-11" aria-label={`Renombrar categoría ${category}`} onClick={onRename}>
@@ -180,16 +182,16 @@ export function CatalogView(props: CatalogViewProps) {
   const shown = searching ? [...new Set(visible.map(({ category }) => category))] : selected ? [selected] : [];
   const selectedId = managed?.categories.find(({ name }) => name === selected)?.id;
 
-  const byCode = (code: string) => managed?.services.find((service) => service.code === code);
+  const byId = (id: number) => managed?.services.find((service) => service.id === id);
   const actions: RowActions | undefined = managed
     ? {
         pending: isPending,
-        edit: ({ code }) => {
+        edit: ({ id }) => {
           setToggleError(undefined);
-          setServiceForm({ open: true, record: byCode(code) });
+          setServiceForm({ open: true, record: byId(id) });
         },
-        toggle: ({ code }) => {
-          const service = byCode(code);
+        toggle: ({ id }) => {
+          const service = byId(id);
           if (!service) return;
           setToggleError(undefined);
           startTransition(async () => {
@@ -269,11 +271,14 @@ export function CatalogView(props: CatalogViewProps) {
           {shown.length === 0 && <p role="status">No hay servicios con ese nombre.</p>}
           {shown.map((category) => {
             const record = managed?.categories.find(({ name }) => name === category);
+            const inCategory = visible.filter((service) => service.category === category);
             return (
               <CategoryCard
                 key={category}
                 category={category}
-                services={visible.filter((service) => service.category === category)}
+                // Readers get the code with each service; an empty category only has its record.
+                code={record?.code ?? inCategory[0]?.categoryCode}
+                services={inCategory}
                 actions={actions}
                 onRename={record && (() => setCategoryForm({ open: true, record }))}
               />
@@ -286,7 +291,6 @@ export function CatalogView(props: CatalogViewProps) {
           open={serviceForm.open}
           onOpenChange={(open) => setServiceForm((current) => ({ ...current, open }))}
           categories={managed.categories}
-          takenCodes={managed.services.map(({ code }) => code)}
           defaultCategoryId={selectedId}
           service={serviceForm.record}
         />

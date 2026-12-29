@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest";
 import type { CatalogService } from "../types/catalog.types";
 import { filterServices, formatSoles, PACKAGE_SIZES, packageTotalCents } from "./catalogRules";
 
-const service = (code: string, category: string, name: string): CatalogService => ({
+const service = (code: string, category: string, name: string, id = 1): CatalogService => ({
+  id,
   code,
+  abbreviation: code.split("-")[1] ?? "",
+  categoryCode: "001-Con",
   category,
   name,
   billing: "per_session",
@@ -51,8 +54,10 @@ describe("filterServices", () => {
     expect(codes(query)).toEqual(["atencion", "onlinemenor"]);
   });
 
-  it("matches the code", () => {
-    expect(codes("onlinem")).toEqual(["onlinemenor"]);
+  it.each(["019", "estmot", "019-estmot", "019-EstMot"])("AC-06: %j finds 019-EstMot by its code", (query) => {
+    const coded = [service("018-EstCog", "Estimulación", "Cognitiva"), service("019-EstMot", "Estimulación", "Psicomotriz")];
+
+    expect(filterServices(coded, query).map(({ code }) => code)).toEqual(["019-EstMot"]);
   });
 
   it("returns every service for an empty query", () => {
@@ -94,5 +99,13 @@ describe("filterServices with several words and typos", () => {
     const similar = [service("a", "Uno", "Pareja"), service("b", "Dos", "Parejo")];
 
     expect(filterServices(similar, "pareja").map(({ code }) => code)).toEqual(["a"]);
+  });
+});
+
+describe("filterServices with codes", () => {
+  const coded = [service("014-EspMot", "Terapias especializadas", "Psicomotriz")];
+
+  it("never guesses a code: a dictated one must not bring another service", () => {
+    expect(filterServices(coded, "019-estmot")).toEqual([]);
   });
 });

@@ -12,15 +12,17 @@ import type { ManagedService } from "../types/catalog.types";
 import { ServiceFormDialog } from "./ServiceFormDialog";
 
 const categories = [
-  { id: 1, name: "Terapias especializadas" },
-  { id: 2, name: "Estimulación" },
+  { id: 1, name: "Consulta psicológica", abbreviation: "Con", code: "001-Con" },
+  { id: 2, name: "Estimulación", abbreviation: "Est", code: "005-Est" },
 ];
 
 const existing: ManagedService = {
   id: 7,
   categoryId: 2,
   active: true,
-  code: "estimulacionmotriz",
+  code: "019-EstMot",
+  abbreviation: "EstMot",
+  categoryCode: "005-Est",
   category: "Estimulación",
   name: "Psicomotriz",
   billing: "per_session",
@@ -31,14 +33,13 @@ const existing: ManagedService = {
 
 const onOpenChange = vi.fn();
 
-const open = (service?: ManagedService) =>
+const open = (service?: ManagedService, defaultCategoryId = 2) =>
   render(
     <ServiceFormDialog
       open
       onOpenChange={onOpenChange}
       categories={categories}
-      takenCodes={["psicomotriz", "estimulacionmotriz"]}
-      defaultCategoryId={2}
+      defaultCategoryId={defaultCategoryId}
       service={service}
     />,
   );
@@ -56,21 +57,22 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("new service", () => {
-  it("AC-07: proposes a free code from the name", () => {
-    open();
+  it("AC-04: proposes the category letters and three from the name", () => {
+    open(undefined, 1);
 
-    type("Nombre", "Psicomotriz");
+    expect(field("Abreviatura").value).toBe("");
+    type("Nombre", "Lectura");
 
-    expect(field("Código").value).toBe("psicomotrizestimulacion");
+    expect(field("Abreviatura").value).toBe("ConLec");
   });
 
-  it("keeps a code written by hand", () => {
+  it("keeps an abbreviation written by hand", () => {
     open();
 
-    type("Código", "mio");
+    type("Abreviatura", "conabc");
     type("Nombre", "Otro nombre");
 
-    expect(field("Código").value).toBe("mio");
+    expect(field("Abreviatura").value).toBe("conabc");
   });
 
   it("saves the price in cents, accepting a comma, and closes", async () => {
@@ -84,7 +86,7 @@ describe("new service", () => {
     expect(mocks.create).toHaveBeenCalledWith({
       name: "Lectura",
       categoryId: 2,
-      code: "lectura",
+      abbreviation: "EstLec",
       billing: "per_session",
       priceCents: 4550,
       scope: null,
@@ -104,27 +106,27 @@ describe("new service", () => {
   });
 
   it("shows the server error next to its field and stays open", async () => {
-    mocks.create.mockResolvedValue({ ok: false, field: "code", error: "Ya existe un servicio con ese código." });
+    mocks.create.mockResolvedValue({ ok: false, field: "abbreviation", error: "Usa 6 letras, sin tildes ni ñ." });
     open();
     type("Nombre", "Lectura");
     type("Precio (S/)", "40");
 
     press("Guardar");
 
-    expect(await screen.findByText("Ya existe un servicio con ese código.")).toBeTruthy();
-    expect(field("Código").getAttribute("aria-invalid")).toBe("true");
+    expect(await screen.findByText("Usa 6 letras, sin tildes ni ñ.")).toBeTruthy();
+    expect(field("Abreviatura").getAttribute("aria-invalid")).toBe("true");
     expect(onOpenChange).not.toHaveBeenCalled();
   });
 });
 
 describe("editing", () => {
-  it("starts from the current values, keeps the code and does not offer the billing type", () => {
+  it("starts from the current values, keeps the abbreviation and does not offer the billing type", () => {
     open(existing);
 
     expect(field("Nombre").value).toBe("Psicomotriz");
     expect(field("Precio (S/)").value).toBe("40.00");
     type("Nombre", "Motricidad");
-    expect(field("Código").value).toBe("estimulacionmotriz");
+    expect(field("Abreviatura").value).toBe("EstMot");
     expect(screen.queryByLabelText("Cómo se cobra")).toBeNull();
   });
 
@@ -137,7 +139,7 @@ describe("editing", () => {
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
     expect(mocks.update).toHaveBeenCalledWith({
       id: 7,
-      data: { name: "Motricidad", categoryId: 2, code: "estimulacionmotriz", priceCents: 4000, scope: null },
+      data: { name: "Motricidad", categoryId: 2, abbreviation: "EstMot", priceCents: 4000, scope: null },
     });
   });
 

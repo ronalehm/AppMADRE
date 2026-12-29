@@ -38,7 +38,8 @@ function distance(a: string, b: string): number {
 
 // Short words are never guessed; the second comparison covers a half-typed word.
 function isNear(word: string, candidate: string): boolean {
-  if (word.length < 4) return false;
+  // Codes are dictated exactly: a near one is another service.
+  if (word.length < 4 || /\d/.test(word)) return false;
   const allowed = word.length >= 8 ? 2 : 1;
   return (
     distance(word, candidate) <= allowed || distance(word, candidate.slice(0, word.length)) <= allowed

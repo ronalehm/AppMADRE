@@ -23,7 +23,6 @@ export class CatalogError extends Error {
 
 const DUPLICATE_CATEGORY = ["Ya existe una categoría con ese nombre.", "name"] as const;
 const CONSTRAINT_ERRORS: Record<string, readonly [string, string]> = {
-  catalog_services_code_key: ["Ya existe un servicio con ese código.", "code"],
   catalog_categories_name_key: DUPLICATE_CATEGORY,
   catalog_categories_name_plain_key: DUPLICATE_CATEGORY,
   catalog_services_category_id_fkey: ["Esa categoría no existe.", "categoryId"],
@@ -41,12 +40,13 @@ async function write(statement: PromiseLike<unknown>): Promise<unknown[]> {
   }
 }
 
-// Two simultaneous creations compute the same position; the second one runs again.
+// Two simultaneous creations compute the same number and position; the second one runs again.
 async function create(statement: () => PromiseLike<unknown>): Promise<void> {
   try {
     await write(statement());
   } catch (error) {
-    if (!(error as { constraint?: string }).constraint?.endsWith("_sort_order_key")) throw error;
+    const { constraint = "" } = error as { constraint?: string };
+    if (!/_(number|sort_order)_key$/.test(constraint)) throw error;
     await write(statement());
   }
 }
@@ -59,8 +59,9 @@ function assertFound(rows: unknown[]) {
 export async function listCatalogServices(): Promise<CatalogService[]> {
   const sql = getDb();
   const rows = await sql`
-    select service.code, category.name as category, service.name, service.billing,
-           service.price, service.included_sessions, service.scope
+    select service.id, service.number, service.abbreviation, category.name as category,
+           category.number as category_number, category.abbreviation as category_abbreviation,
+           service.name, service.billing, service.price, service.included_sessions, service.scope
     from catalog_services as service
     join catalog_categories as category on category.id = service.category_id
     where service.active
@@ -73,8 +74,9 @@ export async function listCatalogServices(): Promise<CatalogService[]> {
 export async function listManagedServices(): Promise<ManagedService[]> {
   const sql = getDb();
   const rows = await sql`
-    select service.id, service.category_id, service.active, service.code, category.name as category,
-           service.name, service.billing, service.price, service.included_sessions, service.scope
+    select service.id, service.category_id, service.active, service.number, service.abbreviation,
+           category.name as category, category.number as category_number,
+           category.abbreviation as category_abbreviation, service.name, service.billing, service.price, service.included_sessions, service.scope
     from catalog_services as service
     join catalog_categories as category on category.id = service.category_id
     order by category.sort_order, service.sort_order
@@ -85,7 +87,7 @@ export async function listManagedServices(): Promise<ManagedService[]> {
 
 export async function listCategories(): Promise<CatalogCategory[]> {
   const sql = getDb();
-  const rows = await sql`select id, name from catalog_categories order by sort_order`;
+  const rows = await sql`select id, number, abbreviation, name from catalog_categories order by sort_order`;
 
   return categoryRowSchema.array().parse(rows);
 }
@@ -95,8 +97,8 @@ export async function createService(input: ServiceInput, actorId: string): Promi
   await create(
     () => sql`
     with created as (
-      insert into catalog_services (code, category_id, name, billing, price, scope, sort_order)
-      select ${input.code}, ${input.categoryId}, ${input.name}, ${input.billing},
+      insert into catalog_services (number, abbreviation, category_id, name, billing, price, scope, sort_order)
+      select coalesce(max(number), 0) + 1, ${input.abbreviation}, ${input.categoryId}, ${input.name}, ${input.billing},
              ${input.priceCents}::numeric / 100, ${input.scope},
              coalesce(max(sort_order), 0) + 1
       from catalog_services
@@ -118,7 +120,7 @@ export async function updateService(id: number, input: ServiceUpdate, actorId: s
       select * from catalog_services where id = ${id} for update
     ), updated as (
       update catalog_services as service
-      set code = ${input.code}, category_id = ${input.categoryId}, name = ${input.name},
+      set abbreviation = ${input.abbreviation}, category_id = ${input.categoryId}, name = ${input.name},
           price = ${input.priceCents}::numeric / 100, scope = ${input.scope}
       from previous
       where service.id = previous.id
@@ -158,8 +160,9 @@ export async function createCategory(input: CategoryInput, actorId: string): Pro
   await create(
     () => sql`
     with created as (
-      insert into catalog_categories (name, sort_order)
-      select ${input.name}, coalesce(max(sort_order), 0) + 1 from catalog_categories
+      insert into catalog_categories (number, abbreviation, name, sort_order)
+      select coalesce(max(number), 0) + 1, ${input.abbreviation}, ${input.name}, coalesce(max(sort_order), 0) + 1
+      from catalog_categories
       returning *
     )
     insert into catalog_changes (entity, entity_id, action, actor_id, after)
@@ -177,7 +180,7 @@ export async function renameCategory(id: number, input: CategoryInput, actorId: 
       select * from catalog_categories where id = ${id} for update
     ), updated as (
       update catalog_categories as category
-      set name = ${input.name}
+      set name = ${input.name}, abbreviation = ${input.abbreviation}
       from previous
       where category.id = previous.id
       returning category.*

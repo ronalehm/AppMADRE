@@ -36,7 +36,10 @@ beforeEach(() => {
   vi.clearAllMocks();
   listCatalogServicesMock.mockResolvedValue([
     {
-      code: "consultamenor",
+      id: 1,
+      code: "001-ConNin",
+      abbreviation: "ConNin",
+      categoryCode: "001-Con",
       category: "Consulta psicológica",
       name: "Niños y adolescentes",
       billing: "per_session",
@@ -45,13 +48,15 @@ beforeEach(() => {
       scope: null,
     },
   ]);
-  listCategoriesMock.mockResolvedValue([{ id: 1, name: "Consulta psicológica" }]);
+  listCategoriesMock.mockResolvedValue([{ id: 1, name: "Consulta psicológica", abbreviation: "Con", code: "001-Con" }]);
   listManagedServicesMock.mockResolvedValue([
     {
       id: 7,
       categoryId: 1,
       active: false,
-      code: "antiguo",
+      code: "033-ConAnt",
+      abbreviation: "ConAnt",
+      categoryCode: "001-Con",
       category: "Consulta psicológica",
       name: "Antiguo",
       billing: "per_session",
@@ -76,7 +81,7 @@ describe("ServicesPage", () => {
     render(await ServicesPage());
 
     expect(screen.getByRole("heading", { level: 1, name: "Servicios" })).toBeTruthy();
-    expect(screen.getByText("consultamenor")).toBeTruthy();
+    expect(screen.getByText("001-ConNin")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Nuevo servicio" })).toBeNull();
     expect(listManagedServicesMock).not.toHaveBeenCalled();
   });
@@ -86,7 +91,7 @@ describe("ServicesPage", () => {
 
     render(await ServicesPage());
 
-    expect(screen.getByText("antiguo")).toBeTruthy();
+    expect(screen.getByText("033-ConAnt")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Nuevo servicio" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Activar Antiguo" })).toBeTruthy();
     expect(listCatalogServicesMock).not.toHaveBeenCalled();

@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 import { createServiceAction, updateServiceAction } from "../actions/catalog.actions";
-import { suggestServiceCode } from "../schemas/catalog.schema";
+import { suggestAbbreviation } from "../schemas/catalog.schema";
 import type { CatalogCategory, CatalogService, ManagedService } from "../types/catalog.types";
 import { formatSoles } from "../utils/catalogRules";
 
@@ -26,7 +26,6 @@ function toCents(value: string): number | null {
 
 type FormProps = {
   categories: CatalogCategory[];
-  takenCodes: string[];
   defaultCategoryId: number;
   service?: ManagedService;
   onClose: () => void;
@@ -35,11 +34,12 @@ type FormProps = {
 };
 
 // Mounted on each open, so the inputs start from the current values.
-function ServiceForm({ categories, takenCodes, defaultCategoryId, service, onClose, busyRef }: FormProps) {
+function ServiceForm({ categories, defaultCategoryId, service, onClose, busyRef }: FormProps) {
   const [name, setName] = useState(service?.name ?? "");
   const [categoryId, setCategoryId] = useState(service?.categoryId ?? defaultCategoryId);
-  // null until written by hand: meanwhile the code follows the name.
-  const [typedCode, setTypedCode] = useState<string | null>(service?.code ?? null);
+  // null until written by hand: meanwhile the letters follow the category and the name.
+  // An existing service keeps its own, even when moved or renamed.
+  const [typedAbbreviation, setTypedAbbreviation] = useState<string | null>(service?.abbreviation ?? null);
   const [billing, setBilling] = useState<CatalogService["billing"]>(service?.billing ?? "per_session");
   const [price, setPrice] = useState(service ? (service.priceCents / 100).toFixed(2) : "");
   const [scope, setScope] = useState(service?.scope ?? "");
@@ -48,14 +48,14 @@ function ServiceForm({ categories, takenCodes, defaultCategoryId, service, onClo
   const [isPending, startTransition] = useTransition();
   const nameId = useId();
   const categoryFieldId = useId();
-  const codeId = useId();
+  const abbreviationId = useId();
   const billingId = useId();
   const priceId = useId();
   const scopeId = useId();
   const errorId = useId();
 
-  const categoryName = categories.find(({ id }) => id === categoryId)?.name ?? "";
-  const code = typedCode ?? (name.trim() ? suggestServiceCode(name, categoryName, takenCodes) : "");
+  const categoryLetters = categories.find(({ id }) => id === categoryId)?.abbreviation ?? "";
+  const abbreviation = typedAbbreviation ?? (name.trim() ? categoryLetters + suggestAbbreviation(name) : "");
   const categoryItems = Object.fromEntries(categories.map((item) => [String(item.id), item.name]));
 
   const invalid = (field: string) =>
@@ -80,7 +80,7 @@ function ServiceForm({ categories, takenCodes, defaultCategoryId, service, onClo
       return;
     }
 
-    const data = { name, categoryId, code, priceCents, scope: scope || null };
+    const data = { name, categoryId, abbreviation, priceCents, scope: scope || null };
     setErrors({});
     busyRef.current = true;
     startTransition(async () => {
@@ -195,16 +195,16 @@ function ServiceForm({ categories, takenCodes, defaultCategoryId, service, onClo
             {errorText("scope")}
           </div>
           <div className="grid gap-1.5">
-            <Label htmlFor={codeId}>Código</Label>
+            <Label htmlFor={abbreviationId}>Abreviatura</Label>
             <Input
-              id={codeId}
+              id={abbreviationId}
               className="h-11"
-              value={code}
-              maxLength={120}
-              onChange={(event) => setTypedCode(event.target.value)}
-              {...invalid("code")}
+              value={abbreviation}
+              maxLength={6}
+              onChange={(event) => setTypedAbbreviation(event.target.value)}
+              {...invalid("abbreviation")}
             />
-            {errorText("code")}
+            {errorText("abbreviation")}
           </div>
         </>
       )}
