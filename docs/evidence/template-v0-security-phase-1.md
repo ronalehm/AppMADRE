@@ -2,7 +2,8 @@
 
 - Spec: `docs/specs/template-v0-security-uat.md`, Fase 1, T5 (solo evidencia)
 - Fecha: 2026-12-29 (hora local, -05:00)
-- Base: `2675963`, rama `chore/template-v0-mejoras`, cambios de la fase sin commit
+- Base de las ejecuciones locales: `2675963`, rama `chore/template-v0-mejoras`, con los cambios de la fase entonces sin commit
+- PR: https://github.com/ronalehm/AppMADRE/pull/13 (commit de la fase `bcece3d`; cabeza `6f542e8`, merge de `main` en `fd2e67c`)
 - Entorno local: Windows 11, Git 2.49.0.windows.1, GNU bash 5.2.37 (Git Bash)
 - No se incluyen valores de secretos. Las autopruebas usan valores sintéticos aleatorios.
 
@@ -62,7 +63,8 @@ exit=0
 - `docs/security/secret-scanning.md` no menciona esta limitación de forma explícita. Solo dice que un formato está probado si la autoprueba informa `COVERAGE ... detected`. No se editó (fuera del alcance de esta tarea).
 - La cobertura probada se limita a los tres formatos de la tabla anterior y a `github-pat` de los casos S.
 - El cuelgue del primer intento sigue sin causa determinada. El job `secrets` tiene `timeout-minutes: 10`.
-- La prueba local es en Windows; Linux solo se comprobará en CI.
+- La prueba local es en Windows; la de Linux es la ejecución en CI (ver "PR y CI").
+- En CI el escaneo de `base..head` informó `1 commits scanned` y el rango tiene 2 commits (`git rev-list --count fd2e67c..6f542e8`). Inferencia no comprobada: el no contado es el merge `6f542e8`, porque `git log -p` no muestra parches de merges; en ese caso, el contenido de la resolución del conflicto no se escaneó.
 
 ## Verificación del reviewer (T1 a T4, reportada por el orquestador)
 
@@ -76,26 +78,47 @@ Veredicto: **APROBADO**. El agente de T5 no la repitió.
 | `npm ls vite` | PASS: `vite@8.4.6` |
 | `npm audit` | Sale con 1 por avisos ajenos a `vite` |
 
+## Commit, fin de línea y modo (AC-05)
+
+La persona hizo el commit y reportó `100755` en `git ls-tree HEAD scripts/hooks/`. Comprobado por el agente con consultas de lectura sobre `6f542e8`:
+
+- `git ls-files --eol scripts/gitleaks scripts/hooks`: los cinco archivos (`gitleaks.env`, `install.sh`, `run.sh`, `selftest.sh`, `pre-commit`) muestran `i/lf w/lf attr/text eol=lf`.
+- `git ls-files -s scripts/hooks`: `100755 95cd3630e7b83dd14d045dec36e4f10f140a73ce 0 scripts/hooks/pre-commit`.
+
+## PR y CI
+
+Según la persona, un conflicto en `docs/specs/approvals.jsonl` con `main` (PR #12) impidió que corriera el CI; lo resolvió con un merge (`6f542e8`, cuyo mensaje registra ese conflicto).
+
+`gh pr checks 13`: `secrets` PASS (14 s), `checks` PASS (1 min 57 s), `audit` PASS (5 s), Vercel PASS. Ejecución [52575127464](https://github.com/ronalehm/AppMADRE/actions/runs/52575127464), evento `pull_request`, sobre `6f542e8`, conclusión `success`.
+
+Log del job `secrets` (`gh run view`):
+
+- `install.sh`: SHA-256 esperado y real coinciden; `gitleaks 8.30.1 installed`.
+- `selftest.sh`: `PASS=35 FAIL=0`; `clerk-secret-key` y `webhook-secret` detectados, `postgres-url: not detected`. Hubo avisos `tr: write error: Broken pipe` sin ningún caso fallido.
+- Escaneo `fd2e67c..6f542e8`: `1 commits scanned`, `no leaks found`.
+
+Job `checks`: `npm ci --ignore-scripts`, `npm run lint`, `npx vitest run` (32 archivos pasan, 1 omitido) y `npm run build` en `success`.
+
+## Lockfile (AC-09)
+
+`git diff fd2e67c 6f542e8` sobre `package-lock.json`: los cambios de versión o paquetes nuevos son `vite` (8.3.6 a 8.4.6), `rolldown` y sus bindings, `@rolldown/pluginutils`, `@oxc-project/types`, `postcss`, `source-map-js` y `napi-windows-process-start-time` (dependencia opcional de `vite` 8.4.6). `package.json` no cambia.
+
 ## Criterios de aceptación
 
 | AC | Estado | Evidencia o motivo |
 |---|---|---|
-| AC-01 | **NO EJECUTADO** | Requiere el PR y la ejecución real del job `secrets` en CI. La autoprueba local no lo sustituye. |
+| AC-01 | Cumplido | Job `secrets` del PR #13 en PASS: gitleaks 8.30.1, `FAIL=0` y `base..head` sin hallazgos (con la salvedad del commit no contado, ver Limitaciones). |
 | AC-02 | Cumplido en local | S-2, S-8, S-10 y S-3 en MATCH. |
 | AC-03 | Cumplido | `.gitleaks.toml` solo tiene `useDefault` y la allowlist de huellas; `run.sh git .` informa `no leaks found`. |
 | AC-04 | Cumplido en local | S-12 en MATCH. |
-| AC-05 | **NO EJECUTADO** | Sin `git add`, los scripts siguen sin seguimiento: no se puede comprobar `i/lf` ni el modo `100755`. |
+| AC-05 | Cumplido | Los cinco archivos tienen `i/lf` y `pre-commit` tiene modo `100755`. |
 | AC-06 | Cumplido | Cinco líneas `uses:` con los SHA de la spec y su comentario de versión; no queda `@v7`. |
 | AC-07 | Cumplido | El diff de `ci.yml` añade `secrets` y cambia solo los `uses:` de `checks` y `audit`; `permissions` y `concurrency` sin cambios. `.gitattributes` conserva su línea y añade dos. |
 | AC-08 | Cumplido según el reviewer | `vite@8.4.6`; los avisos restantes de `npm audit` no son de `vite`. |
-| AC-09 | **Parcial** | `lint`, `vitest` y `build` en PASS según el reviewer. `npm ci --ignore-scripts` tras el reviewer y `checks` en CI: NO EJECUTADOS. |
+| AC-09 | Cumplido en CI; local con salvedad | `checks` en PASS con los cuatro comandos; diff del lockfile limitado a `vite` y sus dependencias. En local, `lint`, `vitest` y `build` en PASS según el reviewer; el resultado de `npm ci --ignore-scripts` local no está registrado en esta evidencia. |
 
 ## NO EJECUTADO
 
 | Paso | Motivo |
 |---|---|
-| `npm ci --ignore-scripts` tras el reviewer (salvo lo hecho en T1) | No se repitió en T5. |
-| `git add` y modo `100755` de `scripts/hooks/pre-commit` (AC-05) | Lo hace la persona: `git update-index --chmod=+x scripts/hooks/pre-commit`. |
-| Commit | Lo hace la persona. |
-| PR | Lo hace la persona. |
-| CI real (AC-01 y parte de AC-09) | Depende del PR. |
+| `npm ci --ignore-scripts` local tras el reviewer (salvo lo hecho en T1) | No se repitió en T5; en CI sí pasó. |

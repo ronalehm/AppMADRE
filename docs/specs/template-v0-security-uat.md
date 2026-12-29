@@ -126,15 +126,15 @@ Dependencia externa: Playwright MCP se instala a mano (`npm install -g @playwrig
 
 ### Fase 1
 
-- [ ] AC-01 (RN-01) Dado un PR a `main`, cuando corre CI, entonces el job `secrets` instala gitleaks 8.30.1, la autoprueba termina con `FAIL=0` y escanea `base..head` sin hallazgos.
-- [ ] AC-02 (RN-01, negativo) Dado un archivo de instalación con otro contenido (S-10) o un token sintético en un commit desechable (S-2, S-8), cuando se ejecuta la autoprueba, entonces se rechazan y el valor no aparece en la salida (S-3).
-- [ ] AC-03 (RN-02) Dado `.gitleaks.toml`, cuando se lee, entonces solo tiene `useDefault` y la allowlist de huellas; `run.sh git .` sobre el historial de MADRE informa "no leaks found".
-- [ ] AC-04 (RN-02, negativo) Dado un token junto a una huella en `docs/evidence/`, cuando se escanea (S-12), entonces se detecta.
-- [ ] AC-05 (RN-01) Dados los archivos nuevos, cuando se ejecuta `git ls-files --eol scripts/gitleaks scripts/hooks` y `git ls-files -s scripts/hooks`, entonces tienen `i/lf` y `pre-commit` tiene modo `100755`.
-- [ ] AC-06 (RN-03) Dado `ci.yml`, cuando se buscan las líneas `uses:`, entonces las cinco llevan uno de los dos SHA indicados con su comentario de versión y no queda `@v7`.
-- [ ] AC-07 (RN-05) Dado el diff de `ci.yml` y `.gitattributes`, entonces `checks` y `audit` conservan sus pasos, `permissions` y `concurrency` no cambian y la línea previa de `.gitattributes` sigue.
-- [ ] AC-08 (RN-04) Dado el lockfile nuevo, cuando se ejecuta `npm ls vite` y `npm audit`, entonces `vite` es >= 8.3.7 y no aparece GHSA-p4f5-76q4-ffq7; `package.json` no cambia.
-- [ ] AC-09 (RN-04) Dado el lockfile nuevo, cuando se ejecutan `npm ci --ignore-scripts`, `npm run lint`, `npx vitest run` y `npm run build`, entonces salen con 0 (en local y en `checks`), y el diff de `package-lock.json` solo toca `vite` y sus dependencias.
+- [x] AC-01 (RN-01) Dado un PR a `main`, cuando corre CI, entonces el job `secrets` instala gitleaks 8.30.1, la autoprueba termina con `FAIL=0` y escanea `base..head` sin hallazgos.
+- [x] AC-02 (RN-01, negativo) Dado un archivo de instalación con otro contenido (S-10) o un token sintético en un commit desechable (S-2, S-8), cuando se ejecuta la autoprueba, entonces se rechazan y el valor no aparece en la salida (S-3).
+- [x] AC-03 (RN-02) Dado `.gitleaks.toml`, cuando se lee, entonces solo tiene `useDefault` y la allowlist de huellas; `run.sh git .` sobre el historial de MADRE informa "no leaks found".
+- [x] AC-04 (RN-02, negativo) Dado un token junto a una huella en `docs/evidence/`, cuando se escanea (S-12), entonces se detecta.
+- [x] AC-05 (RN-01) Dados los archivos nuevos, cuando se ejecuta `git ls-files --eol scripts/gitleaks scripts/hooks` y `git ls-files -s scripts/hooks`, entonces tienen `i/lf` y `pre-commit` tiene modo `100755`.
+- [x] AC-06 (RN-03) Dado `ci.yml`, cuando se buscan las líneas `uses:`, entonces las cinco llevan uno de los dos SHA indicados con su comentario de versión y no queda `@v7`.
+- [x] AC-07 (RN-05) Dado el diff de `ci.yml` y `.gitattributes`, entonces `checks` y `audit` conservan sus pasos, `permissions` y `concurrency` no cambian y la línea previa de `.gitattributes` sigue.
+- [x] AC-08 (RN-04) Dado el lockfile nuevo, cuando se ejecuta `npm ls vite` y `npm audit`, entonces `vite` es >= 8.3.7 y no aparece GHSA-p4f5-76q4-ffq7; `package.json` no cambia.
+- [x] AC-09 (RN-04) Dado el lockfile nuevo, cuando se ejecutan `npm ci --ignore-scripts`, `npm run lint`, `npx vitest run` y `npm run build`, entonces salen con 0 (en local y en `checks`), y el diff de `package-lock.json` solo toca `vite` y sus dependencias.
 
 ### Fase 2
 
@@ -198,11 +198,11 @@ La Fase 2 no tiene rutas sensibles.
 
 ### Fase 1
 
-- [ ] T1: actualizar `vite` en el lockfile y correr la regresión (AC-08, AC-09) · archivos: `package-lock.json` · depende de: — · secuencial (base, archivo compartido)
-- [ ] T2: base de gitleaks: fin de línea, versión, instalador, ejecutor y allowlist · archivos: `.gitattributes`, `scripts/gitleaks/gitleaks.env`, `scripts/gitleaks/install.sh`, `scripts/gitleaks/run.sh`, `.gitleaks.toml` · depende de: T1 · secuencial
-- [ ] T3: autoprueba, hook pre-commit y documento · archivos: `scripts/gitleaks/selftest.sh`, `scripts/hooks/pre-commit`, `docs/security/secret-scanning.md` · depende de: T2 · paralelo con T4
-- [ ] T4: job `secrets` y acciones por SHA · archivos: `.github/workflows/ci.yml` · depende de: T2 · paralelo con T3
-- [ ] T5: verificación y evidencia (la persona instala gitleaks, corre la autoprueba, fija `100755`, hace commit y abre el PR) · archivos: `docs/evidence/template-v0-security-phase-1.md` · depende de: T3, T4 · secuencial
+- [x] T1: actualizar `vite` en el lockfile y correr la regresión (AC-08, AC-09) · archivos: `package-lock.json` · depende de: — · secuencial (base, archivo compartido)
+- [x] T2: base de gitleaks: fin de línea, versión, instalador, ejecutor y allowlist · archivos: `.gitattributes`, `scripts/gitleaks/gitleaks.env`, `scripts/gitleaks/install.sh`, `scripts/gitleaks/run.sh`, `.gitleaks.toml` · depende de: T1 · secuencial
+- [x] T3: autoprueba, hook pre-commit y documento · archivos: `scripts/gitleaks/selftest.sh`, `scripts/hooks/pre-commit`, `docs/security/secret-scanning.md` · depende de: T2 · paralelo con T4
+- [x] T4: job `secrets` y acciones por SHA · archivos: `.github/workflows/ci.yml` · depende de: T2 · paralelo con T3
+- [x] T5: verificación y evidencia (la persona instala gitleaks, corre la autoprueba, fija `100755`, hace commit y abre el PR) · archivos: `docs/evidence/template-v0-security-phase-1.md` · depende de: T3, T4 · secuencial
 
 ### Fase 2
 
