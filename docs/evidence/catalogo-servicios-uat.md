@@ -148,7 +148,7 @@ Hazlas en orden. De CAT-01 a CAT-07 entra como **Administrador**, en «Servicios
 ## Cierre (lo completa Producto)
 
 - Aceptación: [x] sí · [ ] no — «si, acepto la funcionalidad» (chat, 29/12/2026)
-- Pendientes o bloqueados: `ninguno`
+- Pendientes o bloqueados: `revalidar CAT-09 tras integrar main`
 
 | ID de observación | Prueba | Qué se esperaba | Qué ocurrió | Prioridad (P0 a P3) | Decisión (incluir en este ciclo, backlog, rechazar, reformular) |
 |---|---|---|---|---|---|
@@ -191,15 +191,15 @@ Verificación de código: catálogo de servicios · `modules/catalog`, `app/dash
 
 | Prueba | Tipo | Estado de resultado | Commit exacto | Qué validó el usuario | Impacto ante commit nuevo |
 |---|---|---|---|---|---|
-| CAT-01 | manual | PASS | `da57e7f` | Crear y renombrar una categoría (respuesta del responsable: «PASA», 29/12/2026) | Commit posterior solo de documentación: ajena → PASS vigente |
-| CAT-02 | manual | PASS | `da57e7f` | Crear un servicio por sesión, con su código y precios de paquete (respuesta del responsable: «pasa», 29/12/2026) | Commit posterior solo de documentación: ajena → PASS vigente |
-| CAT-03 | manual | PASS | `da57e7f` | Editar un servicio y moverlo de categoría sin que cambie su código (respuesta del responsable: «pasa», 29/12/2026) | Commit posterior solo de documentación: ajena → PASS vigente |
-| CAT-04 | manual | PASS | `da57e7f` | Cambiar un precio con confirmación y la opción de volver (respuesta del responsable: «pasa», 29/12/2026) | Commit posterior solo de documentación: ajena → PASS vigente |
-| CAT-05 | manual | PASS | `da57e7f` | Buscar por nombre y por código, y el aviso sin resultados (respuesta del responsable: «pasa», 29/12/2026) | Commit posterior solo de documentación: ajena → PASS vigente |
-| CAT-06 | manual | PASS | `da57e7f` | Desactivar y activar un servicio (respuesta del responsable: «pasa», 29/12/2026) | Commit posterior solo de documentación: ajena → PASS vigente |
-| CAT-07 | manual | PASS | `da57e7f` | Ver el historial de un servicio y de una categoría (respuesta del responsable: «pasa», 29/12/2026) | Commit posterior solo de documentación: ajena → PASS vigente |
-| CAT-08 | manual | PASS | `da57e7f` | Recepción: solo consulta, sin botones y sin el servicio desactivado (respuesta del responsable: «pasa», 29/12/2026) | Commit posterior solo de documentación: ajena → PASS vigente |
-| CAT-09 | manual | PASS | `da57e7f` | Psicólogo y Usuario no ven el menú ni entran por la URL (respuesta del responsable: «pasa», 29/12/2026) | Commit posterior solo de documentación: ajena → PASS vigente |
+| CAT-01 | manual | PASS | `da57e7f` | Crear y renombrar una categoría (respuesta del responsable: «PASA», 29/12/2026) | `f34b49c` integra `main` (Pacientes): ajena → PASS vigente |
+| CAT-02 | manual | PASS | `da57e7f` | Crear un servicio por sesión, con su código y precios de paquete (respuesta del responsable: «pasa», 29/12/2026) | `f34b49c` integra `main` (Pacientes): ajena → PASS vigente |
+| CAT-03 | manual | PASS | `da57e7f` | Editar un servicio y moverlo de categoría sin que cambie su código (respuesta del responsable: «pasa», 29/12/2026) | `f34b49c` integra `main` (Pacientes): ajena → PASS vigente |
+| CAT-04 | manual | PASS | `da57e7f` | Cambiar un precio con confirmación y la opción de volver (respuesta del responsable: «pasa», 29/12/2026) | `f34b49c` integra `main` (Pacientes): ajena → PASS vigente |
+| CAT-05 | manual | PASS | `da57e7f` | Buscar por nombre y por código, y el aviso sin resultados (respuesta del responsable: «pasa», 29/12/2026) | `f34b49c` integra `main` (Pacientes): ajena → PASS vigente |
+| CAT-06 | manual | PASS | `da57e7f` | Desactivar y activar un servicio (respuesta del responsable: «pasa», 29/12/2026) | `f34b49c` integra `main` (Pacientes): ajena → PASS vigente |
+| CAT-07 | manual | PASS | `da57e7f` | Ver el historial de un servicio y de una categoría (respuesta del responsable: «pasa», 29/12/2026) | `f34b49c` integra `main` (Pacientes): ajena → PASS vigente |
+| CAT-08 | manual | PASS | `da57e7f` | Recepción: solo consulta, sin botones y sin el servicio desactivado (respuesta del responsable: «pasa», 29/12/2026) | `f34b49c` integra `main` (Pacientes): ajena → PASS vigente |
+| CAT-09 | manual | PASS | `da57e7f` | Psicólogo y Usuario no ven el menú ni entran por la URL (respuesta del responsable: «pasa», 29/12/2026) | `f34b49c` integra `main` (menú con Pacientes): afectada → revalidar |
 
 Observaciones: ninguna todavía. Cada una se registra con los 12 campos de `docs/forms/uat.md` §6.
 
