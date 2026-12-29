@@ -1,11 +1,13 @@
 "use client";
 
+import { Check } from "lucide-react";
 import { useId, useState } from "react";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
 import type { CatalogService } from "../types/catalog.types";
 import { filterServices, formatSoles, PACKAGE_SIZES, packageTotalCents } from "../utils/catalogRules";
@@ -96,8 +98,13 @@ function CategoryCard({ category, services }: { category: string; services: Cata
 export function CatalogView({ services }: { services: CatalogService[] }) {
   const searchId = useId();
   const [query, setQuery] = useState("");
+  const [chosen, setChosen] = useState<string>();
+  const searching = query.trim() !== "";
   const visible = filterServices(services, query);
-  const categories = [...new Set(visible.map(({ category }) => category))];
+  const categories = [...new Set(services.map(({ category }) => category))];
+  const selected = chosen ?? categories[0];
+  // One category at a time; a search looks in all of them.
+  const shown = searching ? [...new Set(visible.map(({ category }) => category))] : [selected];
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
@@ -117,11 +124,34 @@ export function CatalogView({ services }: { services: CatalogService[] }) {
               onChange={(event) => setQuery(event.target.value)}
             />
           </div>
+          {!searching && (
+            <ToggleGroup
+              aria-label="Categoría"
+              variant="outline"
+              className="w-full flex-wrap"
+              value={[selected]}
+              onValueChange={(value: string[]) => {
+                // Pressing the marked category again must not unmark it.
+                if (value[0]) setChosen(value[0]);
+              }}
+            >
+              {categories.map((category) => (
+                <ToggleGroupItem
+                  key={category}
+                  value={category}
+                  className="h-11 px-4 aria-pressed:border-foreground aria-pressed:font-semibold"
+                >
+                  {selected === category && <Check aria-hidden />}
+                  {category}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          )}
           <p className="text-sm text-muted-foreground">
             Precios de paquete regular. Incluyen IGV. Las ofertas no están incluidas.
           </p>
-          {categories.length === 0 && <p role="status">No hay servicios con ese nombre.</p>}
-          {categories.map((category) => (
+          {shown.length === 0 && <p role="status">No hay servicios con ese nombre.</p>}
+          {shown.map((category) => (
             <CategoryCard
               key={category}
               category={category}

@@ -40,6 +40,7 @@ const cells = (category: string) =>
   within(table(category))
     .getAllByRole("cell")
     .map((cell) => cell.textContent);
+const choose = (category: string) => fireEvent.click(screen.getByRole("button", { name: category }));
 const search = (value: string) =>
   fireEvent.change(screen.getByLabelText("Buscar servicio"), { target: { value } });
 
@@ -54,15 +55,28 @@ describe("CatalogView", () => {
     ).toBeTruthy();
   });
 
-  it("AC-02: groups services by category in the order received", () => {
+  it("AC-02: offers every category in the order received and shows only the first", () => {
     render(<CatalogView services={services} />);
 
-    expect(categories()).toEqual([
+    const buttons = within(screen.getByRole("group", { name: "Categoría" })).getAllByRole("button");
+    expect(buttons.map((button) => button.textContent)).toEqual([
       "Consulta psicológica",
       "Terapias especializadas",
       "Atención online",
       "Servicios integrales",
     ]);
+    expect(categories()).toEqual(["Consulta psicológica"]);
+    expect(buttons[0].getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("shows the chosen category and keeps one always selected", () => {
+    render(<CatalogView services={services} />);
+
+    choose("Atención online");
+    expect(categories()).toEqual(["Atención online"]);
+
+    choose("Atención online");
+    expect(categories()).toEqual(["Atención online"]);
   });
 
   it("AC-03: shows the session price and the four package totals, with the code", () => {
@@ -88,6 +102,7 @@ describe("CatalogView", () => {
 
   it("AC-04: shows only the total price and what is included for fixed totals", () => {
     render(<CatalogView services={services} />);
+    choose("Servicios integrales");
 
     expect(headers("Servicios integrales")).toEqual(["Servicio", "Precio total", "Incluye"]);
     expect(cells("Servicios integrales")).toEqual([
@@ -97,14 +112,16 @@ describe("CatalogView", () => {
     ]);
   });
 
-  it("AC-05: filters without accents and restores the list when cleared", () => {
+  it("AC-05: searches every category without accents and returns to the chosen one when cleared", () => {
     render(<CatalogView services={services} />);
+    choose("Servicios integrales");
 
     search("atencion");
     expect(categories()).toEqual(["Terapias especializadas", "Atención online"]);
+    expect(screen.queryByRole("group", { name: "Categoría" })).toBeNull();
 
     search("");
-    expect(categories()).toHaveLength(4);
+    expect(categories()).toEqual(["Servicios integrales"]);
   });
 
   it("AC-05: says when nothing matches", () => {
