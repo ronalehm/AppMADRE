@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { sqlMock } = vi.hoisted(() => ({ sqlMock: vi.fn() }));
@@ -5,9 +7,9 @@ const { sqlMock } = vi.hoisted(() => ({ sqlMock: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ getDb: () => sqlMock }));
 
-import { registerPatientSchema } from "../schemas/patients.schema";
+import { listPatientsSchema, registerPatientSchema } from "../schemas/patients.schema";
 import type { DocumentType, RegisterPatientInput } from "../types/patients.types";
-import { findPatient, registerPatient } from "./patients.service";
+import { findPatient, listPatients, registerPatient } from "./patients.service";
 
 const ACTOR_ID = "11111111-1111-4111-8111-111111111111";
 
@@ -180,5 +182,122 @@ describe("registerPatient", () => {
     sqlMock.mockResolvedValue([]);
 
     await expect(registerPatient(input(), ACTOR_ID)).rejects.toThrow("Patient not found after conflict");
+  });
+});
+
+describe("listPatients", () => {
+  const listed = (n: number, overrides: Record<string, unknown> = {}) => ({
+    total: 1,
+    page: 1,
+    id: `person-${n}`,
+    doc_type: "DNI",
+    doc_number: `0000000${n}`,
+    first_names: `Prueba ${n}`,
+    last_names: "Ejemplo",
+    birth_date: "1990-05-10",
+    ...overrides,
+  });
+
+  // Parameters of the single statement: term, document number, name search, words, page.
+  const run = async (q: string, page = 1) => {
+    sqlMock.mockResolvedValue([{ total: 0, page: 1, id: null }]);
+    await listPatients(listPatientsSchema.parse({ q, page }));
+    return { text: sqlText(calls()[0]), values: params(calls()[0]) };
+  };
+
+  it.each([
+    ["00000001", "00000001"],
+    ["ab 000 001", "AB000001"],
+  ])("searches the term with digits %j only by document (AC-15)", async (q, docNumber) => {
+    const { values } = await run(q);
+
+    expect(values).toEqual([q, docNumber, false, q.split(" "), 1]);
+  });
+
+  it.each([
+    ["ABCDEFGH", "ABCDEFGH"],
+    [" abcd efgh ", "ABCDEFGH"],
+  ])("searches the term without digits %j by name or document (AC-24)", async (q, docNumber) => {
+    const { text, values } = await run(q);
+
+    expect(values.slice(1, 3)).toEqual([docNumber, true]);
+    expect(text).toContain("or p.doc_number = $ or ($::boolean and not exists");
+  });
+
+  it("requires every word in search_name (AC-15)", async () => {
+    const { text, values } = await run("prueba  Dos");
+
+    expect(values[3]).toEqual(["prueba", "Dos"]);
+    expect(text).toContain("from unnest($::text[]) as word where p.search_name not like '%' || translate(lower(word),");
+  });
+
+  it("lists everyone when the term is empty", async () => {
+    const { text, values } = await run("   ");
+
+    expect(values[0]).toBe("");
+    expect(text).toContain("where $ = '' or");
+  });
+
+  it("escapes %, _ and backslash so they are searched as text (AC-16)", async () => {
+    const { text, values } = await run("a%b _c \\d");
+
+    expect(values[3]).toEqual(["a\\%b", "\\_c", "\\\\d"]);
+    expect(text).toContain("escape '\\'");
+  });
+
+  it("translates the words with the same characters as search_name (AC-23)", async () => {
+    const migration = readFileSync(resolve(process.cwd(), "db/migrations/0007_persons_patients.sql"), "utf8");
+    const [, from, to] = /translate\(lower\([^)]*\),\s*'([^']+)',\s*'([^']+)'\)/.exec(migration)!;
+    const { text } = await run("jose");
+
+    expect(text).toContain(`translate(lower(word), '${from}', '${to}')`);
+  });
+
+  it("reads total and page in one statement, ordered, 8 per page", async () => {
+    const { text } = await run("", 3);
+
+    expect(calls()).toHaveLength(1);
+    expect(isWrite(calls()[0])).toBe(false);
+    expect(text).toContain("least($::bigint, greatest(ceil(count(*) / 8.0)::int, 1))::int as page");
+    expect(text).toContain("order by last_names, first_names, id limit 8 offset (pg.page - 1) * 8");
+    expect(text).toContain("order by f.last_names, f.first_names, f.id");
+    expect(text).toContain("birth_date::text");
+  });
+
+  it("returns the rows as patients with the total of the search (AC-16)", async () => {
+    sqlMock.mockResolvedValue([listed(1, { total: 9 }), listed(2, { total: 9, birth_date: "2020-01-01" })]);
+
+    const result = await listPatients({ q: "", page: 1 });
+
+    expect(result).toMatchObject({ total: 9, page: 1, pageCount: 2 });
+    expect(result.rows.map((row) => row.id)).toEqual(["person-1", "person-2"]);
+    expect(result.rows[1]).toEqual({
+      id: "person-2",
+      docType: "DNI",
+      docNumber: "00000002",
+      firstNames: "Prueba 2",
+      lastNames: "Ejemplo",
+      birthDate: "2020-01-01",
+      age: 6,
+      classification: "minor",
+    });
+  });
+
+  it("returns the last valid page when the requested one is out of range", async () => {
+    sqlMock.mockResolvedValue([listed(9, { total: 9, page: 2 })]);
+
+    await expect(listPatients({ q: "", page: 50 })).resolves.toMatchObject({ total: 9, page: 2, pageCount: 2 });
+  });
+
+  it("returns an empty page without matches (AC-16)", async () => {
+    sqlMock.mockResolvedValue([{ total: 0, page: 1, id: null }]);
+
+    await expect(listPatients({ q: "nadie", page: 1 })).resolves.toEqual({ rows: [], total: 0, page: 1, pageCount: 1 });
+  });
+
+  it("propagates database errors", async () => {
+    sqlMock.mockRejectedValue(new Error("boom"));
+
+    await expect(listPatients({ q: "", page: 1 })).rejects.toThrow("boom");
   });
 });

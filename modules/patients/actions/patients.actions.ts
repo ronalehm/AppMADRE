@@ -3,9 +3,9 @@
 import type { z } from "zod";
 import { type Actor, getActor } from "@/lib/auth";
 import { can } from "@/lib/roles";
-import { findPatientSchema, registerPatientSchema } from "../schemas/patients.schema";
-import { findPatient, registerPatient } from "../services/patients.service";
-import type { Failure, Patient } from "../types/patients.types";
+import { findPatientSchema, listPatientsSchema, registerPatientSchema } from "../schemas/patients.schema";
+import { findPatient, listPatients, registerPatient } from "../services/patients.service";
+import type { Failure, Patient, PatientsPage } from "../types/patients.types";
 
 const GENERIC_ERROR = "No se pudo completar la acción. Inténtalo de nuevo.";
 const SQLSTATE = /^[0-9A-Z]{5}$/i;
@@ -51,4 +51,8 @@ export async function registerPatientAction(
   return handle("registerPatientAction", registerPatientSchema, input, (actor, data) =>
     registerPatient(data, actor.id),
   );
+}
+
+export async function listPatientsAction(input: unknown): Promise<({ ok: true } & PatientsPage) | Failure> {
+  return handle("listPatientsAction", listPatientsSchema, input, (_actor, data) => listPatients(data));
 }

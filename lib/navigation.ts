@@ -24,6 +24,7 @@ export type NavItem = {
 export const NAV_ITEMS: readonly NavItem[] = [
   { title: "Inicio", href: "/dashboard", icon: LayoutDashboard },
   { title: "Nueva atención", href: "/dashboard/attention/new", icon: ClipboardPlus, permission: "patients:manage" },
+  { title: "Pacientes", href: "/dashboard/patients", icon: Contact, permission: "patients:manage" },
   { title: "Usuarios", href: "/dashboard/users", icon: Users, permission: "users:manage" },
   { title: "Agenda", href: "/dashboard/agenda", icon: CalendarDays, permission: "agenda:read-all" },
   { title: "Servicios", href: "/dashboard/services", icon: Briefcase, permission: "catalog:read" },
@@ -31,7 +32,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
 
 // Modules not built yet: shown as "Pronto" in the menu, deliberately without href (RN-08).
 export const UPCOMING_MODULES: readonly Pick<NavItem, "title" | "icon">[] = [
-  { title: "Pacientes", icon: Contact },
   { title: "Psicólogos", icon: Stethoscope },
   { title: "Pagos", icon: CreditCard },
   { title: "Campañas", icon: Megaphone },

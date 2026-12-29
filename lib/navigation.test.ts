@@ -27,10 +27,11 @@ describe("visibleNavItems", () => {
 });
 
 describe("NAV_ITEMS (CA-52)", () => {
-  it("has Inicio, Nueva atención, Usuarios, Agenda and Servicios, in that order", () => {
+  it("has Inicio, Nueva atención, Pacientes, Usuarios, Agenda and Servicios, in that order", () => {
     expect(NAV_ITEMS.map(({ title, href, permission }) => ({ title, href, permission }))).toEqual([
       { title: "Inicio", href: "/dashboard", permission: undefined },
       { title: "Nueva atención", href: "/dashboard/attention/new", permission: "patients:manage" },
+      { title: "Pacientes", href: "/dashboard/patients", permission: "patients:manage" },
       { title: "Usuarios", href: "/dashboard/users", permission: "users:manage" },
       { title: "Agenda", href: "/dashboard/agenda", permission: "agenda:read-all" },
       { title: "Servicios", href: "/dashboard/services", permission: "catalog:read" },
@@ -45,12 +46,20 @@ describe("NAV_ITEMS (CA-52)", () => {
     expect(visibleNavItems(role).map((item) => item.title)).not.toContain("Nueva atención");
   });
 
+  it.each(["reception", "admin", "superadmin"] as const)("AC-19: shows Pacientes as a link to %s", (role) => {
+    expect(visibleNavItems(role)).toContainEqual(expect.objectContaining({ title: "Pacientes", href: "/dashboard/patients" }));
+  });
+
+  it.each(["psychologist", "user"] as const)("AC-19: hides Pacientes from %s", (role) => {
+    expect(visibleNavItems(role).map((item) => item.title)).not.toContain("Pacientes");
+  });
+
   it.each([
     ["user", ["Inicio"]],
     ["psychologist", ["Inicio"]],
-    ["reception", ["Inicio", "Nueva atención", "Agenda", "Servicios"]],
-    ["admin", ["Inicio", "Nueva atención", "Usuarios", "Agenda", "Servicios"]],
-    ["superadmin", ["Inicio", "Nueva atención", "Usuarios", "Agenda", "Servicios"]],
+    ["reception", ["Inicio", "Nueva atención", "Pacientes", "Agenda", "Servicios"]],
+    ["admin", ["Inicio", "Nueva atención", "Pacientes", "Usuarios", "Agenda", "Servicios"]],
+    ["superadmin", ["Inicio", "Nueva atención", "Pacientes", "Usuarios", "Agenda", "Servicios"]],
   ] as const)("shows %s only its items, in order", (role, titles) => {
     expect(visibleNavItems(role).map((item) => item.title)).toEqual(titles);
   });
@@ -59,7 +68,6 @@ describe("NAV_ITEMS (CA-52)", () => {
 describe("UPCOMING_MODULES (RN-08)", () => {
   it("lists the upcoming modules in order, without links", () => {
     expect(UPCOMING_MODULES.map((item) => item.title)).toEqual([
-      "Pacientes",
       "Psicólogos",
       "Pagos",
       "Campañas",
