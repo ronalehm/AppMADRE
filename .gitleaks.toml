@@ -1,0 +1,12 @@
+# Default gitleaks rules plus one scoped exception for public values that the
+# generic-api-key rule reports in evidence files. Do not exclude whole folders.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Public key fingerprints printed by ssh-keygen in evidence files"
+condition = "AND"
+targetRules = ["generic-api-key"]
+regexTarget = "match"
+paths = ['''^docs/evidence/[^/]+\.md$''']
+regexes = ['''SHA256:[A-Za-z0-9+/]{43}([^A-Za-z0-9+/=]|$)''']
