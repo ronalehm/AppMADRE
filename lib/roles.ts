@@ -8,6 +8,7 @@ export type Permission =
   | "users:manage"
   | "patients:manage"
   | "catalog:manage"
+  | "catalog:read"
   | "availability:submit-own"
   | "availability:submit-any"
   | "agenda:read-own"
@@ -35,6 +36,7 @@ export const PERMISSIONS: Record<Permission, readonly Role[]> = {
   "users:manage": ADMINS,
   "patients:manage": STAFF,
   "catalog:manage": ADMINS,
+  "catalog:read": STAFF,
   "availability:submit-own": ["psychologist"],
   "availability:submit-any": STAFF,
   "agenda:read-own": ["psychologist"],
