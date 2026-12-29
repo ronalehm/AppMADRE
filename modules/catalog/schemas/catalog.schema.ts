@@ -1,21 +1,34 @@
 import { z } from "zod";
 
 // A service row joined with its category name. Postgres numeric arrives as a string.
-export const catalogRowSchema = z
-  .object({
-    code: z.string().regex(/^[a-z]+$/),
-    category: z.string().min(1),
-    name: z.string().min(1),
-    billing: z.enum(["per_session", "fixed_total"]),
-    price: z.coerce.number().positive(),
-    included_sessions: z.number().int().positive().nullable(),
-    scope: z.string().nullable(),
-  })
-  .transform(({ price, included_sessions, ...row }) => ({
-    ...row,
-    priceCents: Math.round(price * 100),
-    includedSessions: included_sessions,
-  }));
+const rowShape = {
+  code: z.string().regex(/^[a-z]+$/),
+  category: z.string().min(1),
+  name: z.string().min(1),
+  billing: z.enum(["per_session", "fixed_total"]),
+  price: z.coerce.number().positive(),
+  included_sessions: z.number().int().positive().nullable(),
+  scope: z.string().nullable(),
+};
+
+const toService = <T extends { price: number; included_sessions: number | null }>({
+  price,
+  included_sessions,
+  ...row
+}: T) => ({
+  ...row,
+  priceCents: Math.round(price * 100),
+  includedSessions: included_sessions,
+});
+
+export const catalogRowSchema = z.object(rowShape).transform(toService);
+
+// What administration needs on top: the ids to write with and whether it is offered.
+export const managedRowSchema = z
+  .object({ ...rowShape, id: z.number().int(), category_id: z.number().int(), active: z.boolean() })
+  .transform(({ category_id, ...row }) => ({ ...toService(row), categoryId: category_id }));
+
+export const categoryRowSchema = z.object({ id: z.number().int(), name: z.string().min(1) });
 
 const MAX_LENGTH = 120;
 const requiredText = z.string().normalize("NFC").trim().min(1).max(MAX_LENGTH);

@@ -8,7 +8,17 @@ const sqlMock = vi.hoisted(() => vi.fn());
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ getDb: () => sqlMock }));
 
-import { listCatalogServices } from "./catalog.service";
+import {
+  CatalogError,
+  createCategory,
+  createService,
+  listCatalogServices,
+  listCategories,
+  listManagedServices,
+  renameCategory,
+  setServiceActive,
+  updateService,
+} from "./catalog.service";
 
 const row = {
   code: "consultamenor",
@@ -20,7 +30,10 @@ const row = {
   scope: null,
 };
 
-beforeEach(() => sqlMock.mockReset());
+// Braces matter: Vitest would call a returned mock as a cleanup.
+beforeEach(() => {
+  sqlMock.mockReset();
+});
 
 describe("listCatalogServices", () => {
   it("converts each row to a service with its price in cents", async () => {
@@ -113,5 +126,133 @@ describe("0008_catalog_services.sql", () => {
 
   it("AC-01: loads the 6 fixed totals", () => {
     expect(prices("fixed_total")).toEqual(fixedTotal);
+  });
+});
+
+const queryText = () => (sqlMock.mock.calls[0][0] as TemplateStringsArray).join("?");
+const queryValues = () => sqlMock.mock.calls[0].slice(1);
+
+const input = {
+  name: "Psicomotriz",
+  categoryId: 5,
+  code: "psicomotriz",
+  billing: "per_session" as const,
+  priceCents: 4550,
+  scope: null,
+};
+const update = { name: input.name, categoryId: 5, code: input.code, priceCents: 4550, scope: null };
+
+describe("reading for administration", () => {
+  it("RN-02: the public list leaves out deactivated services", async () => {
+    sqlMock.mockResolvedValue([]);
+    await listCatalogServices();
+
+    expect(queryText()).toContain("where service.active");
+  });
+
+  it("lists every service with its id, category and state", async () => {
+    sqlMock.mockResolvedValue([{ ...row, id: 7, category_id: 1, active: false }]);
+
+    await expect(listManagedServices()).resolves.toEqual([
+      expect.objectContaining({ id: 7, categoryId: 1, active: false, priceCents: 5000 }),
+    ]);
+    expect(queryText()).not.toContain("where service.active");
+  });
+
+  it("lists the categories in order", async () => {
+    sqlMock.mockResolvedValue([{ id: 1, name: "Consulta psicológica" }]);
+
+    await expect(listCategories()).resolves.toEqual([{ id: 1, name: "Consulta psicológica" }]);
+  });
+});
+
+describe("writing", () => {
+  const writes = [
+    ["createService", () => createService(input, "actor-1")],
+    ["updateService", () => updateService(7, update, "actor-1")],
+    ["createCategory", () => createCategory({ name: "Nueva" }, "actor-1")],
+    ["renameCategory", () => renameCategory(1, { name: "Nueva" }, "actor-1")],
+  ] as const;
+
+  it.each(writes)("RN-09: %s writes the change and its history in one statement", async (_name, write) => {
+    sqlMock.mockResolvedValue([{ entity_id: 7 }]);
+
+    await write();
+
+    expect(sqlMock).toHaveBeenCalledTimes(1);
+    expect(queryText()).toContain("insert into catalog_changes");
+    expect(queryValues()).toContain("actor-1");
+  });
+
+  it.each([
+    [true, "activate"],
+    [false, "deactivate"],
+  ])("records setting active to %s as %s", async (active, action) => {
+    sqlMock.mockResolvedValue([{ entity_id: 7 }]);
+
+    await setServiceActive(7, active, "actor-1");
+
+    expect(queryValues()).toContain(action);
+    expect(queryText()).toContain("insert into catalog_changes");
+    // Only a real change of state is written and recorded.
+    expect(queryText()).toContain("and active <>");
+  });
+
+  it.each([
+    ["updateService", () => updateService(99, update, "a")],
+    ["renameCategory", () => renameCategory(99, { name: "X" }, "a")],
+    ["setServiceActive", () => setServiceActive(99, false, "a")],
+  ])("%s fails when the row does not exist", async (_name, write) => {
+    sqlMock.mockResolvedValue([]);
+
+    await expect(write()).rejects.toThrow(CatalogError);
+  });
+
+  it.each([
+    ["23505", "catalog_services_code_key", "code", "Ya existe un servicio con ese código."],
+    ["23505", "catalog_categories_name_plain_key", "name", "Ya existe una categoría con ese nombre."],
+    ["23505", "catalog_categories_name_key", "name", "Ya existe una categoría con ese nombre."],
+    ["23503", "catalog_services_category_id_fkey", "categoryId", "Esa categoría no existe."],
+  ])("AC-03, AC-04: explains error %s of %s on the field %s", async (code, constraint, field, message) => {
+    sqlMock.mockRejectedValue(Object.assign(new Error("db"), { code, constraint }));
+
+    await expect(createService(input, "a")).rejects.toMatchObject({ field, message });
+  });
+
+  it("does not translate an unknown database error", async () => {
+    const error = Object.assign(new Error("boom"), { code: "XX000" });
+    sqlMock.mockRejectedValue(error);
+
+    await expect(createService(input, "a")).rejects.toBe(error);
+  });
+});
+
+describe("simultaneous creations", () => {
+  const collision = (constraint: string) => Object.assign(new Error("db"), { code: "23505", constraint });
+
+  it.each([
+    ["createService", "catalog_services_sort_order_key", () => createService(input, "a")],
+    ["createCategory", "catalog_categories_sort_order_key", () => createCategory({ name: "N" }, "a")],
+  ])("%s retries once when another one took its position", async (_name, constraint, create) => {
+    sqlMock.mockRejectedValueOnce(collision(constraint)).mockResolvedValueOnce([{ entity_id: 1 }]);
+
+    await create();
+
+    expect(sqlMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("reports the duplicate that the retry finds", async () => {
+    sqlMock
+      .mockRejectedValueOnce(collision("catalog_services_sort_order_key"))
+      .mockRejectedValueOnce(collision("catalog_services_code_key"));
+
+    await expect(createService(input, "a")).rejects.toMatchObject({ field: "code" });
+  });
+
+  it("gives up after the second collision", async () => {
+    sqlMock.mockRejectedValue(collision("catalog_services_sort_order_key"));
+
+    await expect(createService(input, "a")).rejects.toThrow("db");
+    expect(sqlMock).toHaveBeenCalledTimes(2);
   });
 });
