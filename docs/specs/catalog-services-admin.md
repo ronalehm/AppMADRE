@@ -5,7 +5,8 @@
 - ID: SPEC-catalog-services-admin
 - Riesgo: medio-alto (cambia precios que se cobran; escritura en base y migración; autorización)
 - Ruta: SDD-ADVANCED (disparadores: esquema de base de datos y migración, autorización)
-- Fase actual: Fase 1
+- Fase actual: Fase 3
+- Fase 1: implementada (2026-12-29). RN-03 y AC-07 quedaron reemplazados por `docs/specs/catalog-codes.md`.
 - Depende de: `docs/specs/catalog-services.md` (implementada)
 
 ## Objetivo
@@ -90,6 +91,25 @@ type CategoryInput = { name: string };
 
 `catalog_changes`: `id`, `entity` (`service` o `category`), `entity_id`, `action`, `actor_id`, `changed_at`, `before` (`jsonb`, vacío al crear), `after` (`jsonb`).
 
+## Detalle de la Fase 3: historial en pantalla
+
+- Cada servicio y cada categoría tienen un botón «Historial», solo con `catalog:manage`, que abre un panel lateral.
+- Cada cambio muestra fecha y hora (hora de Lima), persona, qué pasó («Creó», «Editó», «Activó», «Desactivó») y, por cada dato que cambió, «Antes» y «Ahora».
+- Datos que se muestran: nombre, categoría, código, precio, «Incluye», tipo de cobro y estado. No se muestran identificadores internos ni el orden.
+- Persona: nombre y apellido de `app_users`; si no tiene, su correo; si el usuario ya no existe, «Usuario eliminado»; la renumeración (`migration-0010`) aparece como «Sistema».
+- Se muestran los últimos 50 cambios (supuesto).
+- La lectura es una Server Action que verifica sesión y `catalog:manage`; no escribe nada. No requiere migración.
+
+```ts
+type CatalogChange = {
+  id: number; at: string; actor: string;
+  action: "create" | "update" | "activate" | "deactivate";
+  fields: { label: string; before: string | null; after: string | null }[];
+};
+// getCatalogHistoryAction({ entity: "service" | "category", id })
+//   → { ok: true; changes: CatalogChange[] } | { ok: false; error: string }
+```
+
 ## Fallos, seguridad y recuperación
 
 | Fallo o amenaza | Respuesta | Recuperación |
@@ -113,7 +133,7 @@ Schemas (incluida la generación del código), servicio con base simulada, accio
 
 ## Archivos sensibles
 
-- `db/migrations/0009_catalog_service_active.sql`
+Ninguno en la Fase 3.
 
 ## Plan de tareas
 ### Fase 1
@@ -136,9 +156,9 @@ Schemas (incluida la generación del código), servicio con base simulada, accio
 
 ### Fase 3: historial en pantalla
 
-4 tareas, 6 archivos. Requiere su propia aprobación y firma.
+4 tareas, 11 archivos. Requiere su propia aprobación y firma.
 
-- [ ] T9 — Lectura del historial · archivos: `modules/catalog/services/catalog.service.ts`, `modules/catalog/services/catalog.service.test.ts`
+- [ ] T9 — Lectura del historial · archivos: `modules/catalog/services/catalog.service.ts`, `modules/catalog/services/catalog.service.test.ts`, `modules/catalog/schemas/catalog.schema.ts`, `modules/catalog/schemas/catalog.schema.test.ts`, `modules/catalog/types/catalog.types.ts`
 - [ ] T10 — Acción con permiso · archivos: `modules/catalog/actions/catalog.actions.ts`, `modules/catalog/actions/catalog.actions.test.ts` · depende de: T9
 - [ ] T11 — Panel de historial · archivos: `modules/catalog/components/CatalogHistorySheet.tsx`, `modules/catalog/components/CatalogHistorySheet.test.tsx` · depende de: T10
 - [ ] T12 — Botón «Historial» en la vista · archivos: `modules/catalog/components/CatalogView.tsx`, `modules/catalog/components/CatalogView.test.tsx` · depende de: T11
