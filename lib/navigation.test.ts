@@ -27,21 +27,30 @@ describe("visibleNavItems", () => {
 });
 
 describe("NAV_ITEMS (CA-52)", () => {
-  it("has Usuarios with users:manage right after Inicio and Agenda before Servicios", () => {
+  it("has Inicio, Nueva atención, Usuarios, Agenda and Servicios, in that order", () => {
     expect(NAV_ITEMS.map(({ title, href, permission }) => ({ title, href, permission }))).toEqual([
       { title: "Inicio", href: "/dashboard", permission: undefined },
+      { title: "Nueva atención", href: "/dashboard/attention/new", permission: "patients:manage" },
       { title: "Usuarios", href: "/dashboard/users", permission: "users:manage" },
       { title: "Agenda", href: "/dashboard/agenda", permission: "agenda:read-all" },
       { title: "Servicios", href: "/dashboard/services", permission: "catalog:read" },
     ]);
   });
 
+  it.each(["reception", "admin", "superadmin"] as const)("AC-13: shows Nueva atención to %s", (role) => {
+    expect(visibleNavItems(role).map((item) => item.title)).toContain("Nueva atención");
+  });
+
+  it.each(["psychologist", "user"] as const)("AC-13: hides Nueva atención from %s", (role) => {
+    expect(visibleNavItems(role).map((item) => item.title)).not.toContain("Nueva atención");
+  });
+
   it.each([
     ["user", ["Inicio"]],
     ["psychologist", ["Inicio"]],
-    ["reception", ["Inicio", "Agenda", "Servicios"]],
-    ["admin", ["Inicio", "Usuarios", "Agenda", "Servicios"]],
-    ["superadmin", ["Inicio", "Usuarios", "Agenda", "Servicios"]],
+    ["reception", ["Inicio", "Nueva atención", "Agenda", "Servicios"]],
+    ["admin", ["Inicio", "Nueva atención", "Usuarios", "Agenda", "Servicios"]],
+    ["superadmin", ["Inicio", "Nueva atención", "Usuarios", "Agenda", "Servicios"]],
   ] as const)("shows %s only its items, in order", (role, titles) => {
     expect(visibleNavItems(role).map((item) => item.title)).toEqual(titles);
   });

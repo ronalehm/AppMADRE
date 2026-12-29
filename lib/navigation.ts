@@ -1,6 +1,7 @@
 import {
   Briefcase,
   CalendarDays,
+  ClipboardPlus,
   Contact,
   CreditCard,
   LayoutDashboard,
@@ -22,6 +23,7 @@ export type NavItem = {
 
 export const NAV_ITEMS: readonly NavItem[] = [
   { title: "Inicio", href: "/dashboard", icon: LayoutDashboard },
+  { title: "Nueva atención", href: "/dashboard/attention/new", icon: ClipboardPlus, permission: "patients:manage" },
   { title: "Usuarios", href: "/dashboard/users", icon: Users, permission: "users:manage" },
   { title: "Agenda", href: "/dashboard/agenda", icon: CalendarDays, permission: "agenda:read-all" },
   { title: "Servicios", href: "/dashboard/services", icon: Briefcase, permission: "catalog:read" },

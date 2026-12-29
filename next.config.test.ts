@@ -16,6 +16,12 @@ const base = {
   "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
 };
 
+describe("next.config logging", () => {
+  it("does not print Server Action arguments in development", () => {
+    expect(nextConfig.logging).toEqual({ serverFunctions: false });
+  });
+});
+
 describe("next.config headers", () => {
   afterEach(() => vi.unstubAllEnvs());
 
