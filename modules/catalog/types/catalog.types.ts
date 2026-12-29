@@ -3,6 +3,7 @@ import type {
   catalogRowSchema,
   categoryRowSchema,
   categoryInputSchema,
+  changeRowSchema,
   managedRowSchema,
   serviceInputSchema,
   serviceUpdateSchema,
@@ -15,3 +16,5 @@ export type CategoryInput = z.output<typeof categoryInputSchema>;
 export type ServiceUpdate = z.output<typeof serviceUpdateSchema>;
 export type ManagedService = z.output<typeof managedRowSchema>;
 export type CatalogCategory = z.output<typeof categoryRowSchema>;
+export type CatalogChange = z.output<typeof changeRowSchema>;
+export type CatalogEntity = "service" | "category";

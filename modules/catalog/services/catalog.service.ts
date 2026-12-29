@@ -1,8 +1,10 @@
 import "server-only";
 import { getDb } from "@/lib/db";
-import { catalogRowSchema, categoryRowSchema, managedRowSchema } from "../schemas/catalog.schema";
+import { catalogRowSchema, categoryRowSchema, changeRowSchema, managedRowSchema } from "../schemas/catalog.schema";
 import type {
   CatalogCategory,
+  CatalogChange,
+  CatalogEntity,
   CatalogService,
   CategoryInput,
   ManagedService,
@@ -191,4 +193,22 @@ export async function renameCategory(id: number, input: CategoryInput, actorId: 
     returning entity_id
   `);
   assertFound(rows);
+}
+
+// The last 50 changes of one service or category, newest first. `actor_id` is the app_users id.
+export async function listCatalogChanges(entity: CatalogEntity, id: number): Promise<CatalogChange[]> {
+  const sql = getDb();
+  const rows = await sql`
+    select change.id, change.changed_at, change.action, change.actor_id, change.before, change.after,
+           person.first_name, person.last_name, person.email,
+           (select name from catalog_categories where id = (change.before ->> 'category_id')::integer) as before_category,
+           (select name from catalog_categories where id = (change.after ->> 'category_id')::integer) as after_category
+    from catalog_changes as change
+    left join app_users as person on person.id::text = change.actor_id
+    where change.entity = ${entity} and change.entity_id = ${id}
+    order by change.changed_at desc, change.id desc
+    limit 50
+  `;
+
+  return changeRowSchema.array().parse(rows);
 }

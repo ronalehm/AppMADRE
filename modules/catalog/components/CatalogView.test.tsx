@@ -3,10 +3,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CatalogService } from "../types/catalog.types";
 import { CatalogView } from "./CatalogView";
 
-const actions = vi.hoisted(() => ({ setActive: vi.fn() }));
+const actions = vi.hoisted(() => ({ setActive: vi.fn(), history: vi.fn() }));
 
 vi.mock("../actions/catalog.actions", () => ({
   setServiceActiveAction: actions.setActive,
+  getCatalogHistoryAction: actions.history,
   createServiceAction: vi.fn(),
   updateServiceAction: vi.fn(),
   createCategoryAction: vi.fn(),
@@ -195,7 +196,7 @@ describe("CatalogView for administration", () => {
   it("AC-02: offers no editing to someone who only reads", () => {
     render(<CatalogView services={services} />);
 
-    for (const name of [/Nuevo servicio/, /Nueva categoría/, /Renombrar/, /Editar/, /Desactivar/]) {
+    for (const name of [/Nuevo servicio/, /Nueva categoría/, /Renombrar/, /Editar/, /Desactivar/, /Historial/]) {
       expect(screen.queryByRole("button", { name })).toBeNull();
     }
   });
@@ -206,6 +207,20 @@ describe("CatalogView for administration", () => {
     fireEvent.click(rowOf("002-ConAdu").getByRole("button", { name: `Editar ${services[0].name}` }));
 
     expect(screen.getByRole("dialog", { name: "Editar servicio" })).toBeTruthy();
+  });
+
+  it.each([
+    [`Historial de ${services[0].name}`, "service", services[0].id, services[0].name],
+    ["Historial de la categoría Consulta psicológica", "category", 1, "Consulta psicológica"],
+  ])("AC-09: %j opens that history", async (button, entity, id, name) => {
+    actions.history.mockResolvedValue({ ok: true, changes: [] });
+    admin();
+
+    fireEvent.click(screen.getByRole("button", { name: button }));
+
+    expect(screen.getByRole("dialog", { name: `Historial de ${name}` })).toBeTruthy();
+    expect(actions.history).toHaveBeenCalledWith({ entity, id });
+    expect(await screen.findByText("Todavía no hay cambios registrados.")).toBeTruthy();
   });
 
   it("AC-02: marks a deactivated service and lets it be activated again", async () => {

@@ -9,12 +9,15 @@ import {
   CatalogError,
   createCategory,
   createService,
+  listCatalogChanges,
   renameCategory,
   setServiceActive,
   updateService,
 } from "../services/catalog.service";
+import type { CatalogChange } from "../types/catalog.types";
 
 export type CatalogActionResult = { ok: true } | { ok: false; error: string; field?: string };
+export type CatalogHistoryResult = { ok: true; changes: CatalogChange[] } | { ok: false; error: string };
 
 const GENERIC_ERROR = "No se pudo completar la acción. Inténtalo de nuevo.";
 
@@ -31,6 +34,7 @@ const id = z.number().int().positive();
 const updateServiceSchema = z.strictObject({ id, data: serviceUpdateSchema });
 const setActiveSchema = z.strictObject({ id, active: z.boolean() });
 const renameCategorySchema = z.strictObject({ id, data: categoryInputSchema });
+const historySchema = z.strictObject({ entity: z.enum(["service", "category"]), id });
 
 function invalid(error: z.ZodError): CatalogActionResult {
   const issue = error.issues[0];
@@ -44,6 +48,17 @@ function invalid(error: z.ZodError): CatalogActionResult {
   return message ? { ok: false, error: message, field } : { ok: false, error: GENERIC_ERROR };
 }
 
+// Session, active row and catalog:manage, asked on every call.
+async function manager() {
+  const actor = await getActor();
+  return actor && can(actor.role, "catalog:manage") ? actor : null;
+}
+
+// Only the code: a database message can carry the values written.
+function logFailure(action: string, error: unknown) {
+  console.error(`${action} failed`, { code: (error as { code?: unknown } | null | undefined)?.code });
+}
+
 // Public entry points: session, active row and catalog:manage on every call, then a strict schema.
 async function mutate<T>(
   action: string,
@@ -52,8 +67,8 @@ async function mutate<T>(
   run: (data: T, actorId: string) => Promise<void>,
 ): Promise<CatalogActionResult> {
   try {
-    const actor = await getActor();
-    if (!actor || !can(actor.role, "catalog:manage")) return { ok: false, error: GENERIC_ERROR };
+    const actor = await manager();
+    if (!actor) return { ok: false, error: GENERIC_ERROR };
 
     const parsed = schema.safeParse(input);
     if (!parsed.success) return invalid(parsed.error);
@@ -65,8 +80,7 @@ async function mutate<T>(
     if (error instanceof CatalogError) {
       return { ok: false, error: error.message, ...(error.field && { field: error.field }) };
     }
-    // Only the code: a database message can carry the values written.
-    console.error(`${action} failed`, { code: (error as { code?: unknown } | null | undefined)?.code });
+    logFailure(action, error);
     return { ok: false, error: GENERIC_ERROR };
   }
 }
@@ -95,4 +109,17 @@ export async function renameCategoryAction(input: unknown): Promise<CatalogActio
   return mutate("renameCategoryAction", renameCategorySchema, input, ({ id, data }, actorId) =>
     renameCategory(id, data, actorId),
   );
+}
+
+// A read: it neither writes nor refreshes the screen.
+export async function getCatalogHistoryAction(input: unknown): Promise<CatalogHistoryResult> {
+  try {
+    const parsed = (await manager()) ? historySchema.safeParse(input) : undefined;
+    if (!parsed?.success) return { ok: false, error: GENERIC_ERROR };
+
+    return { ok: true, changes: await listCatalogChanges(parsed.data.entity, parsed.data.id) };
+  } catch (error) {
+    logFailure("getCatalogHistoryAction", error);
+    return { ok: false, error: GENERIC_ERROR };
+  }
 }

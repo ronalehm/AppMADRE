@@ -12,6 +12,7 @@ import {
   CatalogError,
   createCategory,
   createService,
+  listCatalogChanges,
   listCatalogServices,
   listCategories,
   listManagedServices,
@@ -323,5 +324,34 @@ describe("simultaneous creations", () => {
 
     await expect(createService(input, "a")).rejects.toThrow("db");
     expect(sqlMock).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("listCatalogChanges", () => {
+  const changeRow = {
+    id: "2",
+    changed_at: new Date("2026-07-15T15:00:00Z"),
+    action: "update",
+    actor_id: "user-1",
+    before: { name: "Antes" },
+    after: { name: "Ahora" },
+    first_name: "Ana",
+    last_name: null,
+    email: "ana@example.com",
+    before_category: null,
+    after_category: null,
+  };
+
+  it("AC-09: reads the last 50 changes of one record, newest first, without writing", async () => {
+    sqlMock.mockResolvedValue([changeRow, { ...changeRow, id: "1" }]);
+
+    const changes = await listCatalogChanges("category", 3);
+
+    expect(changes.map(({ id }) => id)).toEqual([2, 1]);
+    expect(sqlMock).toHaveBeenCalledTimes(1);
+    expect(queryValues()).toEqual(["category", 3]);
+    expect(queryText()).toContain("order by change.changed_at desc, change.id desc");
+    expect(queryText()).toContain("limit 50");
+    expect(queryText()).not.toMatch(/\b(insert|update|delete)\b/);
   });
 });

@@ -14,6 +14,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { setServiceActiveAction } from "../actions/catalog.actions";
 import type { CatalogCategory, CatalogService, ManagedService } from "../types/catalog.types";
 import { filterServices, formatSoles, PACKAGE_SIZES, packageTotalCents } from "../utils/catalogRules";
+import { CatalogHistorySheet, type HistoryTarget } from "./CatalogHistorySheet";
 import { CategoryFormDialog } from "./CategoryFormDialog";
 import { ServiceFormDialog } from "./ServiceFormDialog";
 
@@ -22,6 +23,7 @@ type RowActions = {
   pending: boolean;
   edit: (service: CatalogService) => void;
   toggle: (service: CatalogService) => void;
+  history: (service: CatalogService) => void;
 };
 
 const isInactive = (service: CatalogService) => "active" in service && service.active === false;
@@ -46,6 +48,14 @@ function ActionsCell({ service, actions }: { service: CatalogService; actions: R
           onClick={() => actions.toggle(service)}
         >
           {isInactive(service) ? "Activar" : "Desactivar"}
+        </Button>
+        <Button
+          variant="ghost"
+          className="h-11"
+          aria-label={`Historial de ${service.name}`}
+          onClick={() => actions.history(service)}
+        >
+          Historial
         </Button>
       </div>
     </TableCell>
@@ -128,7 +138,8 @@ function CategoryCard({
   services,
   actions,
   onRename,
-}: TableProps & { code?: string; onRename?: () => void }) {
+  onHistory,
+}: TableProps & { code?: string; onRename?: () => void; onHistory?: () => void }) {
   // The columns depend on how a service is charged, never on the category name.
   const perSession = services.filter(({ billing }) => billing === "per_session");
   const fixedTotal = services.filter(({ billing }) => billing === "fixed_total");
@@ -140,11 +151,18 @@ function CategoryCard({
           <h2>{category}</h2>
           <span className="text-xs font-normal text-muted-foreground">{code}</span>
         </CardTitle>
-        {onRename && (
-          <Button variant="outline" className="h-11" aria-label={`Renombrar categoría ${category}`} onClick={onRename}>
-            Renombrar categoría
-          </Button>
-        )}
+        <div className="flex flex-wrap gap-2">
+          {onRename && (
+            <Button variant="outline" className="h-11" aria-label={`Renombrar categoría ${category}`} onClick={onRename}>
+              Renombrar categoría
+            </Button>
+          )}
+          {onHistory && (
+            <Button variant="ghost" className="h-11" aria-label={`Historial de la categoría ${category}`} onClick={onHistory}>
+              Historial
+            </Button>
+          )}
+        </div>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {services.length === 0 && <p>Esta categoría todavía no tiene servicios.</p>}
@@ -169,6 +187,7 @@ export function CatalogView(props: CatalogViewProps) {
   // The record stays while its dialog animates out, so the title does not flip to "new".
   const [serviceForm, setServiceForm] = useState<{ open: boolean; record?: ManagedService }>({ open: false });
   const [categoryForm, setCategoryForm] = useState<{ open: boolean; record?: CatalogCategory }>({ open: false });
+  const [history, setHistory] = useState<{ open: boolean; target?: HistoryTarget }>({ open: false });
   const [toggleError, setToggleError] = useState<string>();
   const [isPending, startTransition] = useTransition();
   const searching = query.trim() !== "";
@@ -199,6 +218,7 @@ export function CatalogView(props: CatalogViewProps) {
             if (!result.ok) setToggleError(`${service.name}: ${result.error}`);
           });
         },
+        history: ({ id, name }) => setHistory({ open: true, target: { entity: "service", id, name } }),
       }
     : undefined;
 
@@ -281,6 +301,10 @@ export function CatalogView(props: CatalogViewProps) {
                 services={inCategory}
                 actions={actions}
                 onRename={record && (() => setCategoryForm({ open: true, record }))}
+                onHistory={
+                  record &&
+                  (() => setHistory({ open: true, target: { entity: "category", id: record.id, name: record.name } }))
+                }
               />
             );
           })}
@@ -301,6 +325,13 @@ export function CatalogView(props: CatalogViewProps) {
           onOpenChange={(open) => setCategoryForm((current) => ({ ...current, open }))}
           category={categoryForm.record}
           onSaved={setChosen}
+        />
+      )}
+      {managed && (
+        <CatalogHistorySheet
+          open={history.open}
+          onOpenChange={(open) => setHistory((current) => ({ ...current, open }))}
+          target={history.target}
         />
       )}
     </div>

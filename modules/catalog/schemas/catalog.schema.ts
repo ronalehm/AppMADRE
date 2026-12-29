@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { formatSoles } from "../utils/catalogRules";
 
 // The visible code, "002-ConAdu". It is composed here and never stored.
 const formatCode = (number: number, abbreviation: string) => `${String(number).padStart(3, "0")}-${abbreviation}`;
@@ -92,3 +93,54 @@ export function suggestAbbreviation(name: string): string {
   const letters = name.normalize("NFD").replace(/[^a-z]/gi, "").slice(0, 3).toLowerCase();
   return letters.charAt(0).toUpperCase() + letters.slice(1);
 }
+
+// A service or category as `catalog_changes` keeps it.
+const snapshot = z.record(z.string(), z.unknown()).nullable();
+
+const BILLING_WORDS: Record<string, string> = { per_session: "Por sesión", fixed_total: "Precio total" };
+
+// What a person is shown of a snapshot: never the internal ids or the order.
+function shownData(data: Record<string, unknown> | null, category: string | null): [string, string | null][] {
+  const { name, number, abbreviation, code, price, scope, billing, active } = data ?? {};
+  const text = (value: unknown) => (typeof value === "string" && value !== "" ? value : null);
+  return [
+    ["Nombre", text(name)],
+    ["Categoría", category],
+    // Records from before the consecutive codes only have the old text `code`.
+    ["Código", typeof number === "number" ? formatCode(number, String(abbreviation)) : text(code)],
+    ["Precio", typeof price === "number" ? formatSoles(Math.round(price * 100)) : null],
+    ["Incluye", text(scope)],
+    ["Tipo de cobro", BILLING_WORDS[String(billing)] ?? null],
+    ["Estado", typeof active === "boolean" ? (active ? "Activo" : "Desactivado") : null],
+  ];
+}
+
+// A change joined with its author and the category names. Postgres bigint arrives as a string.
+export const changeRowSchema = z
+  .object({
+    id: z.coerce.number().int(),
+    changed_at: z.coerce.date(),
+    action: z.enum(["create", "update", "activate", "deactivate"]),
+    actor_id: z.string(),
+    before: snapshot,
+    after: snapshot,
+    first_name: z.string().nullable(),
+    last_name: z.string().nullable(),
+    email: z.string().nullable(),
+    before_category: z.string().nullable(),
+    after_category: z.string().nullable(),
+  })
+  .transform((row) => {
+    const before = shownData(row.before, row.before_category);
+    const fullName = [row.first_name, row.last_name].filter(Boolean).join(" ");
+    return {
+      id: row.id,
+      at: row.changed_at.toISOString(),
+      // The renumbering was written by a migration, not by a person. No email means no user row.
+      actor: row.actor_id === "migration-0010" ? "Sistema" : fullName || row.email || "Usuario eliminado",
+      action: row.action,
+      fields: shownData(row.after, row.after_category)
+        .map(([label, after], index) => ({ label, before: before[index][1], after }))
+        .filter((field) => field.before !== field.after),
+    };
+  });
