@@ -1,27 +1,59 @@
 "use client";
 
 import { Check } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useState, useTransition } from "react";
 
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
-import type { CatalogService } from "../types/catalog.types";
+import { setServiceActiveAction } from "../actions/catalog.actions";
+import type { CatalogCategory, CatalogService, ManagedService } from "../types/catalog.types";
 import { filterServices, formatSoles, PACKAGE_SIZES, packageTotalCents } from "../utils/catalogRules";
+import { CategoryFormDialog } from "./CategoryFormDialog";
+import { ServiceFormDialog } from "./ServiceFormDialog";
+
+// Row controls, present only for those who administer the catalog.
+type RowActions = {
+  pending: boolean;
+  edit: (service: CatalogService) => void;
+  toggle: (service: CatalogService) => void;
+};
+
+const isInactive = (service: CatalogService) => "active" in service && service.active === false;
+
+function ActionsCell({ service, actions }: { service: CatalogService; actions: RowActions }) {
+  return (
+    <TableCell>
+      <div className="flex justify-end gap-2">
+        <Button variant="outline" className="h-11" onClick={() => actions.edit(service)}>
+          Editar
+        </Button>
+        <Button variant="ghost" className="h-11" disabled={actions.pending} onClick={() => actions.toggle(service)}>
+          {isInactive(service) ? "Activar" : "Desactivar"}
+        </Button>
+      </div>
+    </TableCell>
+  );
+}
 
 function ServiceName({ service }: { service: CatalogService }) {
   return (
     <TableCell className="whitespace-normal">
       <span className="block font-medium">{service.name}</span>
       <span className="block text-xs text-muted-foreground">{service.code}</span>
+      {isInactive(service) && <Badge variant="outline">Desactivado</Badge>}
     </TableCell>
   );
 }
 
-function PerSessionTable({ category, services }: { category: string; services: CatalogService[] }) {
+type TableProps = { category: string; services: CatalogService[]; actions?: RowActions };
+
+function PerSessionTable({ category, services, actions }: TableProps) {
   return (
     <Table aria-label={category}>
       <TableHeader>
@@ -33,6 +65,7 @@ function PerSessionTable({ category, services }: { category: string; services: C
               {sessions} sesiones
             </TableHead>
           ))}
+          {actions && <TableHead className="text-right">Acciones</TableHead>}
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -45,6 +78,7 @@ function PerSessionTable({ category, services }: { category: string; services: C
                 {formatSoles(packageTotalCents(service.priceCents, sessions))}
               </TableCell>
             ))}
+            {actions && <ActionsCell service={service} actions={actions} />}
           </TableRow>
         ))}
       </TableBody>
@@ -52,7 +86,7 @@ function PerSessionTable({ category, services }: { category: string; services: C
   );
 }
 
-function FixedTotalTable({ category, services }: { category: string; services: CatalogService[] }) {
+function FixedTotalTable({ category, services, actions }: TableProps) {
   return (
     <Table aria-label={category}>
       <TableHeader>
@@ -60,6 +94,7 @@ function FixedTotalTable({ category, services }: { category: string; services: C
           <TableHead>Servicio</TableHead>
           <TableHead className="text-right">Precio total</TableHead>
           <TableHead>Incluye</TableHead>
+          {actions && <TableHead className="text-right">Acciones</TableHead>}
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -68,6 +103,7 @@ function FixedTotalTable({ category, services }: { category: string; services: C
             <ServiceName service={service} />
             <TableCell className="text-right tabular-nums">{formatSoles(service.priceCents)}</TableCell>
             <TableCell className="whitespace-normal">{service.scope}</TableCell>
+            {actions && <ActionsCell service={service} actions={actions} />}
           </TableRow>
         ))}
       </TableBody>
@@ -75,42 +111,103 @@ function FixedTotalTable({ category, services }: { category: string; services: C
   );
 }
 
-function CategoryCard({ category, services }: { category: string; services: CatalogService[] }) {
+function CategoryCard({
+  category,
+  services,
+  actions,
+  onRename,
+}: TableProps & { onRename?: () => void }) {
   // The columns depend on how a service is charged, never on the category name.
   const perSession = services.filter(({ billing }) => billing === "per_session");
   const fixedTotal = services.filter(({ billing }) => billing === "fixed_total");
 
   return (
     <Card>
-      <CardHeader>
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
         <CardTitle>
           <h2>{category}</h2>
         </CardTitle>
+        {onRename && (
+          <Button variant="outline" className="h-11" onClick={onRename}>
+            Renombrar categoría
+          </Button>
+        )}
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        {perSession.length > 0 && <PerSessionTable category={category} services={perSession} />}
-        {fixedTotal.length > 0 && <FixedTotalTable category={category} services={fixedTotal} />}
+        {services.length === 0 && <p>Esta categoría todavía no tiene servicios.</p>}
+        {perSession.length > 0 && <PerSessionTable category={category} services={perSession} actions={actions} />}
+        {fixedTotal.length > 0 && <FixedTotalTable category={category} services={fixedTotal} actions={actions} />}
       </CardContent>
     </Card>
   );
 }
 
-export function CatalogView({ services }: { services: CatalogService[] }) {
+// With `categories` the view administers: the services then include the deactivated ones.
+type CatalogViewProps =
+  | { services: CatalogService[]; categories?: undefined }
+  | { services: ManagedService[]; categories: CatalogCategory[] };
+
+export function CatalogView(props: CatalogViewProps) {
+  const { services } = props;
+  const managed = props.categories ? { services: props.services, categories: props.categories } : null;
   const searchId = useId();
   const [query, setQuery] = useState("");
   const [chosen, setChosen] = useState<string>();
+  // `null` closed; "new" or the record being edited.
+  const [serviceForm, setServiceForm] = useState<ManagedService | "new" | null>(null);
+  const [categoryForm, setCategoryForm] = useState<CatalogCategory | "new" | null>(null);
+  const [toggleError, setToggleError] = useState<string>();
+  const [isPending, startTransition] = useTransition();
   const searching = query.trim() !== "";
   const visible = filterServices(services, query);
-  const categories = [...new Set(services.map(({ category }) => category))];
-  const selected = chosen ?? categories[0];
+  const categories = managed
+    ? managed.categories.map(({ name }) => name)
+    : [...new Set(services.map(({ category }) => category))];
+  // The chosen name disappears when its category is renamed.
+  const selected = chosen && categories.includes(chosen) ? chosen : categories[0];
   // One category at a time; a search looks in all of them.
-  const shown = searching ? [...new Set(visible.map(({ category }) => category))] : [selected];
+  const shown = searching ? [...new Set(visible.map(({ category }) => category))] : selected ? [selected] : [];
+  const selectedId = managed?.categories.find(({ name }) => name === selected)?.id;
+
+  const byCode = (code: string) => managed?.services.find((service) => service.code === code);
+  const actions: RowActions | undefined = managed
+    ? {
+        pending: isPending,
+        edit: ({ code }) => setServiceForm(byCode(code) ?? null),
+        toggle: ({ code }) => {
+          const service = byCode(code);
+          if (!service) return;
+          setToggleError(undefined);
+          startTransition(async () => {
+            const result = await setServiceActiveAction({ id: service.id, active: !service.active });
+            if (!result.ok) setToggleError(result.error);
+          });
+        },
+      }
+    : undefined;
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <h1 className="text-page-title">Servicios</h1>
-      <p className="text-muted-foreground">Precios del centro. Solo consulta.</p>
-      {services.length === 0 ? (
+      <p className="text-muted-foreground">
+        {managed ? "Precios del centro." : "Precios del centro. Solo consulta."}
+      </p>
+      {managed && (
+        <div className="flex flex-wrap gap-2">
+          <Button className="h-11" disabled={selectedId === undefined} onClick={() => setServiceForm("new")}>
+            Nuevo servicio
+          </Button>
+          <Button variant="outline" className="h-11" onClick={() => setCategoryForm("new")}>
+            Nueva categoría
+          </Button>
+        </div>
+      )}
+      {toggleError && (
+        <p role="alert" className="text-destructive">
+          {toggleError}
+        </p>
+      )}
+      {categories.length === 0 ? (
         <p>Todavía no hay servicios cargados.</p>
       ) : (
         <>
@@ -151,14 +248,37 @@ export function CatalogView({ services }: { services: CatalogService[] }) {
             Precios de paquete regular. Incluyen IGV. Las ofertas no están incluidas.
           </p>
           {shown.length === 0 && <p role="status">No hay servicios con ese nombre.</p>}
-          {shown.map((category) => (
-            <CategoryCard
-              key={category}
-              category={category}
-              services={visible.filter((service) => service.category === category)}
-            />
-          ))}
+          {shown.map((category) => {
+            const record = managed?.categories.find(({ name }) => name === category);
+            return (
+              <CategoryCard
+                key={category}
+                category={category}
+                services={visible.filter((service) => service.category === category)}
+                actions={actions}
+                onRename={record && (() => setCategoryForm(record))}
+              />
+            );
+          })}
         </>
+      )}
+      {managed && selectedId !== undefined && (
+        <ServiceFormDialog
+          open={serviceForm !== null}
+          onOpenChange={(open) => !open && setServiceForm(null)}
+          categories={managed.categories}
+          takenCodes={managed.services.map(({ code }) => code)}
+          defaultCategoryId={selectedId}
+          service={serviceForm === "new" ? undefined : (serviceForm ?? undefined)}
+        />
+      )}
+      {managed && (
+        <CategoryFormDialog
+          open={categoryForm !== null}
+          onOpenChange={(open) => !open && setCategoryForm(null)}
+          category={categoryForm === "new" ? undefined : (categoryForm ?? undefined)}
+          onSaved={setChosen}
+        />
       )}
     </div>
   );

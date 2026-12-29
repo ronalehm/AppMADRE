@@ -1,7 +1,17 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CatalogService } from "../types/catalog.types";
 import { CatalogView } from "./CatalogView";
+
+const actions = vi.hoisted(() => ({ setActive: vi.fn() }));
+
+vi.mock("../actions/catalog.actions", () => ({
+  setServiceActiveAction: actions.setActive,
+  createServiceAction: vi.fn(),
+  updateServiceAction: vi.fn(),
+  createCategoryAction: vi.fn(),
+  renameCategoryAction: vi.fn(),
+}));
 
 const perSession = (code: string, category: string, name: string, priceCents: number): CatalogService => ({
   code,
@@ -138,5 +148,62 @@ describe("CatalogView", () => {
 
     expect(screen.getByText("Todavía no hay servicios cargados.")).toBeTruthy();
     expect(screen.queryByLabelText("Buscar servicio")).toBeNull();
+  });
+});
+
+describe("CatalogView for administration", () => {
+  const categoryList = [
+    { id: 1, name: "Consulta psicológica" },
+    { id: 2, name: "Sin servicios" },
+  ];
+  const managed = [
+    { ...services[0], id: 10, categoryId: 1, active: true },
+    { ...perSession("viejo", "Consulta psicológica", "Antiguo", 3000), id: 11, categoryId: 1, active: false },
+  ];
+  const admin = () => render(<CatalogView services={managed} categories={categoryList} />);
+  const rowOf = (code: string) => within(screen.getByText(code).closest("tr")!);
+
+  it("AC-02: offers no editing to someone who only reads", () => {
+    render(<CatalogView services={services} />);
+
+    for (const name of ["Nuevo servicio", "Nueva categoría", "Renombrar categoría", "Editar", "Desactivar"]) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    }
+  });
+
+  it("offers creating, renaming and editing to administration", () => {
+    admin();
+
+    fireEvent.click(rowOf("consultaadulto").getByRole("button", { name: "Editar" }));
+
+    expect(screen.getByRole("dialog", { name: "Editar servicio" })).toBeTruthy();
+  });
+
+  it("AC-02: marks a deactivated service and lets it be activated again", async () => {
+    actions.setActive.mockResolvedValue({ ok: true });
+    admin();
+
+    expect(rowOf("viejo").getByText("Desactivado")).toBeTruthy();
+    fireEvent.click(rowOf("viejo").getByRole("button", { name: "Activar" }));
+
+    await waitFor(() => expect(actions.setActive).toHaveBeenCalledWith({ id: 11, active: true }));
+  });
+
+  it("says why a change of state failed", async () => {
+    actions.setActive.mockResolvedValue({ ok: false, error: "No se pudo." });
+    admin();
+
+    fireEvent.click(rowOf("consultaadulto").getByRole("button", { name: "Desactivar" }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe("No se pudo.");
+  });
+
+  it("shows a category that has no services yet, so it can be filled or renamed", () => {
+    admin();
+
+    choose("Sin servicios");
+
+    expect(screen.getByText("Esta categoría todavía no tiene servicios.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Renombrar categoría" })).toBeTruthy();
   });
 });

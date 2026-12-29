@@ -1,0 +1,244 @@
+"use client";
+
+import { useId, useState, useTransition } from "react";
+
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+
+import { createServiceAction, updateServiceAction } from "../actions/catalog.actions";
+import { suggestServiceCode } from "../schemas/catalog.schema";
+import type { CatalogCategory, CatalogService, ManagedService } from "../types/catalog.types";
+import { formatSoles } from "../utils/catalogRules";
+
+const BILLING_ITEMS = { per_session: "Por sesión", fixed_total: "Precio total" };
+const BAD_PRICE = "Escribe un precio válido, por ejemplo 45.50.";
+
+// "45", "45.5" or "45,50" to cents; anything else is not a price.
+function toCents(value: string): number | null {
+  const text = value.trim().replace(",", ".");
+  if (!/^\d+(\.\d{1,2})?$/.test(text)) return null;
+  const cents = Math.round(Number(text) * 100);
+  return cents > 0 ? cents : null;
+}
+
+type FormProps = {
+  categories: CatalogCategory[];
+  takenCodes: string[];
+  defaultCategoryId: number;
+  service?: ManagedService;
+  onClose: () => void;
+};
+
+// Mounted on each open, so the inputs start from the current values.
+function ServiceForm({ categories, takenCodes, defaultCategoryId, service, onClose }: FormProps) {
+  const [name, setName] = useState(service?.name ?? "");
+  const [categoryId, setCategoryId] = useState(service?.categoryId ?? defaultCategoryId);
+  // null until written by hand: meanwhile the code follows the name.
+  const [typedCode, setTypedCode] = useState<string | null>(service?.code ?? null);
+  const [billing, setBilling] = useState<CatalogService["billing"]>(service?.billing ?? "per_session");
+  const [price, setPrice] = useState(service ? (service.priceCents / 100).toFixed(2) : "");
+  const [scope, setScope] = useState(service?.scope ?? "");
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [confirming, setConfirming] = useState(false);
+  const [isPending, startTransition] = useTransition();
+  const nameId = useId();
+  const categoryFieldId = useId();
+  const codeId = useId();
+  const billingId = useId();
+  const priceId = useId();
+  const scopeId = useId();
+  const errorId = useId();
+
+  const categoryName = categories.find(({ id }) => id === categoryId)?.name ?? "";
+  const code = typedCode ?? (name.trim() ? suggestServiceCode(name, categoryName, takenCodes) : "");
+  const categoryItems = Object.fromEntries(categories.map((item) => [String(item.id), item.name]));
+
+  const invalid = (field: string) =>
+    errors[field] ? { "aria-invalid": true as const, "aria-describedby": `${errorId}-${field}` } : {};
+  const errorText = (field: string) =>
+    errors[field] ? (
+      <p id={`${errorId}-${field}`} className="text-sm text-destructive">
+        {errors[field]}
+      </p>
+    ) : null;
+
+  function submit() {
+    const priceCents = toCents(price);
+    if (priceCents === null) {
+      setErrors({ priceCents: BAD_PRICE });
+      return;
+    }
+    // A new price is money: show both amounts before writing it.
+    if (service && priceCents !== service.priceCents && !confirming) {
+      setErrors({});
+      setConfirming(true);
+      return;
+    }
+
+    const data = { name, categoryId, code, priceCents, scope: scope || null };
+    setErrors({});
+    startTransition(async () => {
+      const result = service
+        ? await updateServiceAction({ id: service.id, data })
+        : await createServiceAction({ ...data, billing });
+      if (result.ok) {
+        onClose();
+        return;
+      }
+      setConfirming(false);
+      setErrors({ [result.field ?? "form"]: result.error });
+    });
+  }
+
+  return (
+    <form
+      noValidate
+      className="grid gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        submit();
+      }}
+    >
+      <DialogHeader>
+        <DialogTitle>{service ? "Editar servicio" : "Nuevo servicio"}</DialogTitle>
+      </DialogHeader>
+
+      {confirming && service ? (
+        <div className="grid gap-1 text-base">
+          <p>Vas a cambiar el precio de «{service.name}».</p>
+          <p>Antes: {formatSoles(service.priceCents)}</p>
+          <p className="font-semibold">Ahora: {formatSoles(toCents(price) ?? 0)}</p>
+        </div>
+      ) : (
+        <>
+          <div className="grid gap-1.5">
+            <Label htmlFor={nameId}>Nombre</Label>
+            <Input
+              id={nameId}
+              className="h-11"
+              value={name}
+              maxLength={120}
+              onChange={(event) => setName(event.target.value)}
+              {...invalid("name")}
+            />
+            {errorText("name")}
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor={categoryFieldId}>Categoría</Label>
+            <Select
+              id={categoryFieldId}
+              items={categoryItems}
+              value={String(categoryId)}
+              onValueChange={(value) => value && setCategoryId(Number(value))}
+            >
+              <SelectTrigger className="w-full data-[size=default]:h-11" {...invalid("categoryId")}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {categories.map((item) => (
+                  <SelectItem key={item.id} value={String(item.id)}>
+                    {item.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {errorText("categoryId")}
+          </div>
+          {service ? null : (
+            <div className="grid gap-1.5">
+              <Label htmlFor={billingId}>Cómo se cobra</Label>
+              <Select
+                id={billingId}
+                items={BILLING_ITEMS}
+                value={billing}
+                onValueChange={(value) => value && setBilling(value as CatalogService["billing"])}
+              >
+                <SelectTrigger className="w-full data-[size=default]:h-11">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="per_session">{BILLING_ITEMS.per_session}</SelectItem>
+                  <SelectItem value="fixed_total">{BILLING_ITEMS.fixed_total}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+          <div className="grid gap-1.5">
+            <Label htmlFor={priceId}>Precio (S/)</Label>
+            <Input
+              id={priceId}
+              className="h-11"
+              inputMode="decimal"
+              value={price}
+              onChange={(event) => setPrice(event.target.value)}
+              {...invalid("priceCents")}
+            />
+            {errorText("priceCents")}
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor={scopeId}>Incluye (opcional)</Label>
+            <Input
+              id={scopeId}
+              className="h-11"
+              value={scope}
+              maxLength={200}
+              onChange={(event) => setScope(event.target.value)}
+              {...invalid("scope")}
+            />
+            {errorText("scope")}
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor={codeId}>Código</Label>
+            <Input
+              id={codeId}
+              className="h-11"
+              value={code}
+              maxLength={120}
+              onChange={(event) => setTypedCode(event.target.value)}
+              {...invalid("code")}
+            />
+            {errorText("code")}
+          </div>
+        </>
+      )}
+
+      {errors.form ? (
+        <p role="alert" className="text-sm text-destructive">
+          {errors.form}
+        </p>
+      ) : null}
+
+      <DialogFooter>
+        <Button
+          type="button"
+          variant="outline"
+          className="h-11"
+          disabled={isPending}
+          onClick={confirming ? () => setConfirming(false) : onClose}
+        >
+          {confirming ? "Volver" : "Cancelar"}
+        </Button>
+        <Button type="submit" className="h-11" disabled={isPending}>
+          {confirming ? "Confirmar cambio" : "Guardar"}
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}
+
+export function ServiceFormDialog({
+  open,
+  onOpenChange,
+  ...formProps
+}: Omit<FormProps, "onClose"> & { open: boolean; onOpenChange: (open: boolean) => void }) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent showCloseButton={false} className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
+        <ServiceForm {...formProps} onClose={() => onOpenChange(false)} />
+      </DialogContent>
+    </Dialog>
+  );
+}
