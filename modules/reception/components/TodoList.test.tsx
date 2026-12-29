@@ -1,10 +1,15 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { SAMPLE_CLIENTS, SAMPLE_PATIENTS } from "../data/sample";
 import type { Appointment, Balance } from "../types/reception.types";
 import { TodoList } from "./TodoList";
 
+vi.mock("server-only", () => ({}));
+
 afterEach(cleanup);
+
+const PEOPLE = { patients: SAMPLE_PATIENTS, clients: SAMPLE_CLIENTS };
 
 function appointment(overrides: Partial<Appointment> & { id: string }): Appointment {
   return {
@@ -30,7 +35,7 @@ const times = (container: HTMLElement) =>
 
 describe("TodoList", () => {
   it("shows the phone as the client's data, never as the patient's", () => {
-    render(<TodoList appointments={[appointment({ id: "a" })]} balances={[]} />);
+    render(<TodoList {...PEOPLE} appointments={[appointment({ id: "a" })]} balances={[]} />);
 
     const item = within(section("Por llamar")).getByRole("listitem");
     expect(within(item).getByText("Paciente: Álvaro Ejemplo")).toBeTruthy();
@@ -39,7 +44,7 @@ describe("TodoList", () => {
 
   it("lists only unconfirmed appointments with all their data and a tel link to the client", () => {
     render(
-      <TodoList
+      <TodoList {...PEOPLE}
         appointments={[
           appointment({ id: "a" }),
           appointment({ id: "b", time: "10:00", patientId: "patient-5", confirmed: true }),
@@ -60,7 +65,7 @@ describe("TodoList", () => {
 
   it("groups by day, today first, ordered by time", () => {
     render(
-      <TodoList
+      <TodoList {...PEOPLE}
         appointments={[
           appointment({ id: "a", day: "tomorrow", time: "08:30" }),
           appointment({ id: "b", time: "15:00" }),
@@ -79,7 +84,7 @@ describe("TodoList", () => {
   });
 
   it("shows client, patient, service and amount for balances, without actions", () => {
-    render(<TodoList appointments={[]} balances={[balance({ id: "a", amount: 70.5 })]} />);
+    render(<TodoList {...PEOPLE} appointments={[]} balances={[balance({ id: "a", amount: 70.5 })]} />);
 
     const item = within(section("Por cobrar")).getByRole("listitem");
     expect(within(item).getByText("Cliente: Rosa Ejemplo")).toBeTruthy();
@@ -93,7 +98,7 @@ describe("TodoList", () => {
 
   it("keeps 3 elements visible per list and the rest under a closed 'Ver N más'", () => {
     render(
-      <TodoList
+      <TodoList {...PEOPLE}
         appointments={["09:00", "10:00", "11:00", "12:00", "13:00"].map((time) =>
           appointment({ id: time, time }),
         )}
@@ -124,7 +129,7 @@ describe("TodoList", () => {
     );
 
   it("limits calls to 3 per day, each day with its own 'Ver N más'", () => {
-    render(<TodoList appointments={[...ofDay("today", 4), ...ofDay("tomorrow", 4)]} balances={[]} />);
+    render(<TodoList {...PEOPLE} appointments={[...ofDay("today", 4), ...ofDay("tomorrow", 4)]} balances={[]} />);
 
     for (const label of ["Hoy", "Mañana"]) {
       const group = dayGroup(label);
@@ -136,7 +141,7 @@ describe("TodoList", () => {
   });
 
   it("does not offer 'Ver N más' on a day with 3 calls or fewer", () => {
-    render(<TodoList appointments={[...ofDay("today", 3), ...ofDay("tomorrow", 4)]} balances={[]} />);
+    render(<TodoList {...PEOPLE} appointments={[...ofDay("today", 3), ...ofDay("tomorrow", 4)]} balances={[]} />);
 
     expect(within(dayGroup("Hoy")).queryByText(/^Ver \d+ más$/)).toBeNull();
     expect(within(dayGroup("Hoy")).getAllByRole("listitem")).toHaveLength(3);
@@ -145,7 +150,7 @@ describe("TodoList", () => {
 
   it("omits the label of a day without unconfirmed appointments", () => {
     render(
-      <TodoList
+      <TodoList {...PEOPLE}
         appointments={[
           appointment({ id: "a", confirmed: true }),
           appointment({ id: "b", day: "tomorrow" }),
@@ -159,25 +164,17 @@ describe("TodoList", () => {
   });
 
   it("does not render 'Ver N más' with 3 elements", () => {
-    render(<TodoList appointments={[]} balances={["a", "b", "c"].map((id) => balance({ id }))} />);
+    render(<TodoList {...PEOPLE} appointments={[]} balances={["a", "b", "c"].map((id) => balance({ id }))} />);
 
     expect(screen.queryByText(/^Ver \d+ más$/)).toBeNull();
   });
 
   it("says 'Todo al día' when nothing is pending", () => {
-    render(<TodoList appointments={[appointment({ id: "a", confirmed: true })]} balances={[]} />);
+    render(<TodoList {...PEOPLE} appointments={[appointment({ id: "a", confirmed: true })]} balances={[]} />);
 
     expect(screen.getByRole("heading", { level: 2, name: "Por hacer" })).toBeTruthy();
     expect(screen.getByText("Todo al día")).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Por llamar" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Por cobrar" })).toBeNull();
-  });
-
-  it("uses the sample data by default", () => {
-    render(<TodoList />);
-
-    expect(section("Por llamar")).toBeTruthy();
-    expect(section("Por cobrar")).toBeTruthy();
-    expect(screen.queryByText("Todo al día")).toBeNull();
   });
 });

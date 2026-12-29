@@ -32,7 +32,7 @@ describe("NAV_ITEMS", () => {
       { title: "Inicio", href: "/dashboard", permission: undefined },
       { title: "Nueva atención", href: "/dashboard/attention/new", permission: "patients:manage" },
       { title: "Usuarios", href: "/dashboard/users", permission: "users:manage" },
-      { title: "Agenda", href: "/dashboard/agenda", permission: undefined },
+      { title: "Agenda", href: "/dashboard/agenda", permission: "agenda:read-all" },
     ]);
   });
 
@@ -44,8 +44,14 @@ describe("NAV_ITEMS", () => {
     expect(visibleNavItems(role).map((item) => item.title)).not.toContain("Nueva atención");
   });
 
-  it("hides Nueva atención and Usuarios from user", () => {
-    expect(visibleNavItems("user").map((item) => item.href)).toEqual(["/dashboard", "/dashboard/agenda"]);
+  it.each([
+    ["user", ["Inicio"]],
+    ["psychologist", ["Inicio"]],
+    ["reception", ["Inicio", "Nueva atención", "Agenda"]],
+    ["admin", ["Inicio", "Nueva atención", "Usuarios", "Agenda"]],
+    ["superadmin", ["Inicio", "Nueva atención", "Usuarios", "Agenda"]],
+  ] as const)("shows %s only its items, in order", (role, titles) => {
+    expect(visibleNavItems(role).map((item) => item.title)).toEqual(titles);
   });
 });
 

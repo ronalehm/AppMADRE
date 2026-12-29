@@ -1,0 +1,4 @@
+#!/bin/sh
+# Rejects the commit when gitleaks finds a secret in the staged changes.
+# Enable once per clone: git config core.hooksPath scripts/hooks
+exec bash "$(dirname "$0")/../gitleaks/run.sh" git --pre-commit --staged -v .

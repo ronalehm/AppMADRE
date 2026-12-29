@@ -1,1 +1,3 @@
 docs/patches/*.patch -whitespace
+scripts/gitleaks/* text eol=lf
+scripts/hooks/* text eol=lf
