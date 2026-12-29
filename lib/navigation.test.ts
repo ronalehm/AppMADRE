@@ -27,20 +27,21 @@ describe("visibleNavItems", () => {
 });
 
 describe("NAV_ITEMS (CA-52)", () => {
-  it("has Usuarios with users:manage right after Inicio and Agenda at the end", () => {
+  it("has Usuarios with users:manage right after Inicio and Agenda before Servicios", () => {
     expect(NAV_ITEMS.map(({ title, href, permission }) => ({ title, href, permission }))).toEqual([
       { title: "Inicio", href: "/dashboard", permission: undefined },
       { title: "Usuarios", href: "/dashboard/users", permission: "users:manage" },
       { title: "Agenda", href: "/dashboard/agenda", permission: "agenda:read-all" },
+      { title: "Servicios", href: "/dashboard/services", permission: "catalog:read" },
     ]);
   });
 
   it.each([
     ["user", ["Inicio"]],
     ["psychologist", ["Inicio"]],
-    ["reception", ["Inicio", "Agenda"]],
-    ["admin", ["Inicio", "Usuarios", "Agenda"]],
-    ["superadmin", ["Inicio", "Usuarios", "Agenda"]],
+    ["reception", ["Inicio", "Agenda", "Servicios"]],
+    ["admin", ["Inicio", "Usuarios", "Agenda", "Servicios"]],
+    ["superadmin", ["Inicio", "Usuarios", "Agenda", "Servicios"]],
   ] as const)("shows %s only its items, in order", (role, titles) => {
     expect(visibleNavItems(role).map((item) => item.title)).toEqual(titles);
   });
@@ -52,7 +53,6 @@ describe("UPCOMING_MODULES (RN-08)", () => {
       "Pacientes",
       "Psicólogos",
       "Pagos",
-      "Servicios",
       "Campañas",
     ]);
     for (const item of UPCOMING_MODULES) {
