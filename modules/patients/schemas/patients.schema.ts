@@ -1,0 +1,53 @@
+import { z } from "zod";
+import { todayInLima } from "../utils/patientRules";
+
+export const DOC_TYPES = ["DNI", "CE"] as const;
+
+// RN-04 (assumptions S1 and S2).
+const DOC_NUMBER_RULES: Record<(typeof DOC_TYPES)[number], { pattern: RegExp; error: string }> = {
+  DNI: { pattern: /^[0-9]{8}$/, error: "El DNI tiene 8 dígitos." },
+  CE: { pattern: /^[A-Z0-9]{8,12}$/, error: "El CE tiene de 8 a 12 letras o números." },
+};
+
+const MIN_BIRTH_DATE = "1900-01-01";
+
+const documentFields = {
+  docType: z.enum(DOC_TYPES, "Elige un tipo de documento."),
+  // RN-03: text without spaces, in upper case; leading zeros are kept.
+  docNumber: z
+    .string("Escribe el número de documento.")
+    .transform((value) => value.replace(/\s+/g, "").toUpperCase()),
+};
+
+function checkDocNumber(
+  { docType, docNumber }: { docType: (typeof DOC_TYPES)[number]; docNumber: string },
+  ctx: z.RefinementCtx,
+) {
+  const rule = DOC_NUMBER_RULES[docType];
+  if (!rule.pattern.test(docNumber)) ctx.addIssue({ code: "custom", path: ["docNumber"], message: rule.error });
+}
+
+// RN-05 (assumption S3).
+const nameField = z
+  .string("Este campo es obligatorio.")
+  .refine((value) => !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(value), "Quita los caracteres no válidos.")
+  .transform((value) => value.normalize("NFC").replace(/\s+/g, " ").trim())
+  .pipe(z.string().min(1, "Este campo es obligatorio.").max(100, "Máximo 100 caracteres."));
+
+// abort: one error per field.
+const birthDateField = z.iso
+  .date({ error: "Escribe una fecha válida.", abort: true })
+  .refine((value) => value >= MIN_BIRTH_DATE, "La fecha no puede ser anterior a 1900.")
+  .refine((value) => value <= todayInLima(), "La fecha no puede ser futura.");
+
+// RN-07: strict inputs; phone, email or any other extra key is rejected.
+export const findPatientSchema = z.strictObject(documentFields).superRefine(checkDocNumber);
+
+export const registerPatientSchema = z
+  .strictObject({
+    ...documentFields,
+    firstNames: nameField,
+    lastNames: nameField,
+    birthDate: birthDateField,
+  })
+  .superRefine(checkDocNumber);

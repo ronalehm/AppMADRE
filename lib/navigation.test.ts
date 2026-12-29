@@ -26,16 +26,25 @@ describe("visibleNavItems", () => {
   });
 });
 
-describe("NAV_ITEMS (CA-52)", () => {
-  it("has Usuarios with users:manage right after Inicio and Agenda at the end", () => {
+describe("NAV_ITEMS", () => {
+  it("has Inicio, Nueva atención, Usuarios and Agenda, in that order", () => {
     expect(NAV_ITEMS.map(({ title, href, permission }) => ({ title, href, permission }))).toEqual([
       { title: "Inicio", href: "/dashboard", permission: undefined },
+      { title: "Nueva atención", href: "/dashboard/attention/new", permission: "patients:manage" },
       { title: "Usuarios", href: "/dashboard/users", permission: "users:manage" },
       { title: "Agenda", href: "/dashboard/agenda", permission: undefined },
     ]);
   });
 
-  it("hides Usuarios from user", () => {
+  it.each(["reception", "admin", "superadmin"] as const)("AC-13: shows Nueva atención to %s", (role) => {
+    expect(visibleNavItems(role).map((item) => item.title)).toContain("Nueva atención");
+  });
+
+  it.each(["psychologist", "user"] as const)("AC-13: hides Nueva atención from %s", (role) => {
+    expect(visibleNavItems(role).map((item) => item.title)).not.toContain("Nueva atención");
+  });
+
+  it("hides Nueva atención and Usuarios from user", () => {
     expect(visibleNavItems("user").map((item) => item.href)).toEqual(["/dashboard", "/dashboard/agenda"]);
   });
 });
