@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { findPatientSchema, registerPatientSchema } from "./patients.schema";
+import { findPatientSchema, listPatientsSchema, registerPatientSchema } from "./patients.schema";
 
 afterEach(() => vi.useRealTimers());
 
@@ -112,5 +112,36 @@ describe("strict inputs without contact data (RN-07)", () => {
     expect(sql).toContain("create table persons");
     expect(sql).toContain("create table patients");
     expect(sql).not.toMatch(/phone|mail|celular|tel[eé]fono|correo|mobile|contact/i);
+  });
+});
+
+describe("list input (RN-12)", () => {
+  const list = (changes: Record<string, unknown> = {}) => listPatientsSchema.safeParse({ q: "", page: 1, ...changes });
+
+  it.each(["Jos\u00e9", "Mu\u00f1oz"])("turns the decomposed term %s into NFC (AC-23)", (term) => {
+    expect(list({ q: term.normalize("NFD") }).data).toEqual({ q: term, page: 1 });
+  });
+
+  it("counts the 100 character limit after NFC", () => {
+    expect(list({ q: "e\u0301".repeat(100) }).data).toEqual({ q: "\u00e9".repeat(100), page: 1 });
+    expect(list({ q: "a".repeat(101) }).success).toBe(false);
+  });
+
+  it("collapses and trims spaces before counting", () => {
+    expect(list({ q: "  Prueba \t  Dos  " }).data).toMatchObject({ q: "Prueba Dos" });
+    expect(list({ q: ` ${"a".repeat(100)} ` }).success).toBe(true);
+  });
+
+  it.each(["", "   "])("accepts the empty term %j", (q) => {
+    expect(list({ q }).data).toEqual({ q: "", page: 1 });
+  });
+
+  it.each([0, -1, 1.5, "1", undefined])("rejects the page %j", (page) => {
+    expect(list({ page }).success).toBe(false);
+  });
+
+  it("rejects a term that is not text and an extra field", () => {
+    expect(list({ q: 1 }).success).toBe(false);
+    expect(list({ phone: "x" }).success).toBe(false);
   });
 });

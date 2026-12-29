@@ -1,9 +1,10 @@
 import type { z } from "zod";
-import type { DOC_TYPES, findPatientSchema, registerPatientSchema } from "../schemas/patients.schema";
+import type { DOC_TYPES, findPatientSchema, listPatientsSchema, registerPatientSchema } from "../schemas/patients.schema";
 
 export type DocumentType = (typeof DOC_TYPES)[number];
 export type FindPatientInput = z.output<typeof findPatientSchema>;
 export type RegisterPatientInput = z.output<typeof registerPatientSchema>;
+export type ListPatientsInput = z.output<typeof listPatientsSchema>;
 
 // RN-07: no contact data.
 export type Patient = {
@@ -22,3 +23,5 @@ export type Failure = {
   error: string;
   fieldErrors?: Partial<Record<keyof RegisterPatientInput, string>>;
 };
+
+export type PatientsPage = { rows: Patient[]; total: number; page: number; pageCount: number };

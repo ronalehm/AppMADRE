@@ -163,3 +163,136 @@ Nota: este resumen no autoriza cambios.
 
 - Sí: Producto (Ronald) acepta la Fase 1 en el commit `9f2f5f749e63cab3d8430dbcbebfa1708206cab4`.
 - Esta aceptación no aprueba specs ni autoriza cambios ni la liberación a DEV Beta.
+
+---
+
+# Fase 2: listado y ficha
+
+## Portada (Fase 2)
+
+- Iniciativa: INC-02 · Pacientes, Fase 2 (listado y ficha; spec patients-identification)
+- Estado de la ronda: CERRADA
+- PR: #16 (en borrador al iniciar la ronda)
+- Rama: `feat/madre-pacientes-fase2`
+- Commit probado: `d599700fbf9e93a2967e00e0ac18cd85f3c0558e`
+- URL probada: http://localhost:3000/dashboard/patients
+- Fecha: 29/12/2026
+- Validador de Producto: Ronald
+- Modalidad: ASISTIDA
+
+## Gate de inicio de ronda (Fase 2)
+
+- gate: obligatorio
+- Justificación: sin dato
+- alcance: PR
+- PR: #16 · Rama: `feat/madre-pacientes-fase2` · Commit exacto: `d599700fbf9e93a2967e00e0ac18cd85f3c0558e`
+- Datos para empezar: URL http://localhost:3000/dashboard/patients · Commit exacto `d599700fbf9e93a2967e00e0ac18cd85f3c0558e` · Casos UAT-07, UAT-08 y UAT-10 · Validador Ronald
+- Anotación del entorno: `docs/evidence/environment.md`
+
+| # | Condición | Estado |
+|---|---|---|
+| 1 | PR identificable, con rama y commit exacto | PR #16 (borrador), rama y commit identificados |
+| 2 | Verificaciones técnicas previas a UAT aprobadas por el reviewer | APROBADO del 29/12/2026 para `d599700`, según lo informado |
+| 3 | Copia local o entorno de pruebas del commit del PR | Entorno local. Commit servido en localhost según el brief, no verificado por `product` |
+| 4 | Cuentas y bases de datos de prueba aisladas de producción | Anotación vigente en `docs/evidence/environment.md` |
+| 5 | Alcance funcional y casos UAT disponibles para el Orchestrator | Casos UAT-07, UAT-08 y UAT-10 definidos en la spec (Fase 2) |
+| 6 | Instrucciones sencillas para el usuario funcional | sin dato |
+
+### Revisión técnica (Fase 2)
+
+APROBADO del reviewer el 29/12/2026 para el commit `d599700`, según lo informado:
+
+- Alcance: T6 a T10; AC-15 a AC-20, AC-23 y AC-24
+- vitest: 1440 pruebas PASS, 7 omitidas
+- lint: PASS
+- build: PASS
+- No ejecutado: SQL contra base real en la revisión; revisión visual a 390 px
+
+El APROBADO del reviewer no es aceptación funcional.
+
+## Registro UAT compacto (Fase 2)
+
+Entorno verificado: local, http://localhost:3000. alcance: PR.
+
+Verificación de código (una vez por ronda y funcionalidad): sin dato.
+
+### Pruebas
+
+#### Automatizadas
+
+| Prueba | Tipo | Estado de resultado | Commit exacto | Qué validó | Conclusión de impacto ante commit nuevo |
+|---|---|---|---|---|---|
+| Suite vitest, lint y build (reviewer) | automatizada | PASS (7 pruebas omitidas) | `d599700` | AC-15 a AC-20, AC-23 y AC-24 | ajena → PASS vigente (ver «Impacto por commit») |
+
+Estado de ciclo de vida: 1. resultado automatizado.
+
+#### Manuales
+
+Resultados informados en el resumen de Producto.
+
+| Prueba | Tipo | Estado de resultado | Commit exacto | Qué validó el usuario | Conclusión de impacto ante commit nuevo |
+|---|---|---|---|---|---|
+| UAT-07 | manual | PASS | `d599700` | Admin busca pacientes y abre la ficha | ajena → PASS vigente (ver «Impacto por commit») |
+| UAT-08 | manual | PASS | `d599700` | Psicólogo sin acceso a Pacientes | ajena → PASS vigente (ver «Impacto por commit») |
+| UAT-10 | manual | PASS CON OBSERVACIÓN | `d599700` | CE buscado en minúsculas | ajena → PASS vigente (ver «Impacto por commit») |
+
+Estado de ciclo de vida de UAT-07, UAT-08 y UAT-10: 2. resultado manual confirmado.
+
+**Resultado general: PASS CON OBSERVACIÓN.**
+
+### Impacto por commit
+
+Comprobado con `git diff d599700 HEAD --stat`, con `HEAD` en `5cfa307`: un único archivo, `docs/evidence/patients-identification-uat.md` (165 inserciones).
+
+| Commit posterior a `d599700` | Contenido | Conclusión |
+|---|---|---|
+| `625b874` `docs(uat): record INC-02 phase 1 acceptance (#18)` | Registro UAT de la Fase 1 | ajena → PASS vigente: solo documentación |
+| `5cfa307` merge de `origin/main` en la rama | Integra `625b874` | ajena → PASS vigente: la diferencia frente a `d599700` es solo ese documento; no cambian código, pruebas ni configuración |
+
+El mensaje del merge puede enmendarse, lo que cambiaría su hash; la conclusión se mantiene si el contenido no cambia.
+
+### Observaciones (12 campos, Fase 2)
+
+| ID | Prueba relacionada | Descripción | Clasificación | Prioridad | Decisión | Autorización | Implementación (PR y/o ticket) | Regresión | Aceptación | Responsable / asignado | Estado de ciclo de vida |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| INC-02-ADJ-02 | UAT-10 | El tipo de documento elegido (DNI/CE) se puede seleccionar, pero no cambia de color | VISUAL (preliminar) | PENDIENTE · Producto | Posponer al backlog | Sin autorización | PR #16 (comentario en el hilo: PUBLICACIÓN PENDIENTE); ticket de Linear: PUBLICACIÓN PENDIENTE | PENDIENTE · orchestrator | sin dato | PENDIENTE · orchestrator | 4. mejora solicitada |
+
+Detalle de INC-02-ADJ-02:
+
+- Esperado: el tipo de documento elegido (DNI/CE) se distingue.
+- Ocurrió: se puede seleccionar, pero no cambia de color.
+- Pantalla afectada: «Nueva atención» (`/dashboard/attention/new`), selector «Tipo de documento» de `modules/patients/components/PatientIdentification.tsx`, de la Fase 1. Ubicación confirmada leyendo el código; no está en el listado ni en la ficha de la Fase 2.
+- Nota de lectura de código (no es diagnóstico ni verificación visual): `components/ui/toggle.tsx` define `aria-pressed:bg-muted` para el elemento pulsado. PENDIENTE · Developer: comprobar en pantalla si ese tono se distingue.
+- Destino sugerido: comentario en el hilo del PR #16, como pospuesta al backlog.
+
+## Resumen de cierre (Fase 2)
+
+```md
+Funcionalidad o iniciativa: INC-02 · Pacientes, Fase 2 (listado y ficha)
+URL: http://localhost:3000/dashboard/patients
+Commit: d599700fbf9e93a2967e00e0ac18cd85f3c0558e
+Validador: Ronald
+
+Resultados (una línea por funcionalidad):
+- UAT-07 · Admin busca pacientes y abre la ficha · PASS
+- UAT-08 · Psicólogo sin acceso a Pacientes · PASS
+- UAT-10 · CE buscado en minúsculas · PASS CON OBSERVACIÓN
+Resultado general: PASS CON OBSERVACIÓN
+
+Observaciones:
+- INC-02-ADJ-02 · esperado: el tipo de documento elegido (DNI/CE) se distingue · ocurrió: se puede seleccionar, pero no cambia de color · prioridad: PENDIENTE · Producto · decisión de Producto: posponer
+
+Pendientes o bloqueados:
+- Publicación de INC-02-ADJ-02 y ticket de Linear: PUBLICACIÓN PENDIENTE · quien administra el backlog
+- Prioridad de INC-02-ADJ-02: PENDIENTE · Producto
+- Commit servido en localhost: según el brief, no verificado por product
+- Developer original y publicador: PENDIENTE · orchestrator
+- Gate de liberación a DEV Beta: PENDIENTE · DevOps / Integrador
+Aceptación: sí
+Nota: este resumen no autoriza cambios, merge ni liberación.
+```
+
+## Aceptación funcional (Fase 2)
+
+- Sí: Producto (Ronald) acepta la Fase 2 en el commit `d599700fbf9e93a2967e00e0ac18cd85f3c0558e`.
+- Esta aceptación no aprueba specs ni autoriza cambios, merge ni liberación a DEV Beta.
