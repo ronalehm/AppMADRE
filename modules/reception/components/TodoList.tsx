@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
 
-import { Badge } from "@/components/ui/badge";
-import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 
-import { SAMPLE_APPOINTMENTS, SAMPLE_BALANCES, SAMPLE_CLIENTS, SAMPLE_PATIENTS } from "../data/sample";
+import { SAMPLE_APPOINTMENTS, SAMPLE_BALANCES } from "../data/sample";
 import type { Appointment, Balance } from "../types/reception.types";
+import { findPeople } from "../utils/findPeople";
+import { AppointmentCard } from "./AppointmentCard";
 
 const MAX_VISIBLE = 3;
 const DAYS = [
@@ -13,47 +13,9 @@ const DAYS = [
   { day: "tomorrow", label: "Mañana" },
 ] as const;
 
-function findPeople(patientId: string) {
-  const patient = SAMPLE_PATIENTS.find(({ id }) => id === patientId);
-  const client = SAMPLE_CLIENTS.find(({ id }) => id === patient?.clientId);
-  return patient && client ? { patient, client } : null;
-}
-
 function byDayAndTime(a: Appointment, b: Appointment) {
   if (a.day !== b.day) return a.day === "today" ? -1 : 1;
   return a.time.localeCompare(b.time);
-}
-
-function CallItem({ appointment }: { appointment: Appointment }) {
-  const people = findPeople(appointment.patientId);
-  if (!people) return null;
-  const { patient, client } = people;
-
-  return (
-    <li>
-      <Card size="sm">
-        <CardContent className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0 break-words">
-            <Badge variant="secondary">{appointment.time}</Badge>
-            <p className="font-medium">Paciente: {patient.fullName}</p>
-            <p className="text-muted-foreground">
-              {appointment.service} · {appointment.psychologist}
-            </p>
-            <p>
-              Cliente: {client.fullName} · {client.phone}
-            </p>
-          </div>
-          <a
-            href={`tel:${client.phone.replace(/\s/g, "")}`}
-            aria-label={`Llamar a ${client.fullName}`}
-            className={buttonVariants({ variant: "outline", className: "h-11 min-w-11 px-4" })}
-          >
-            Llamar
-          </a>
-        </CardContent>
-      </Card>
-    </li>
-  );
 }
 
 type LimitedListProps<T> = {
@@ -92,7 +54,7 @@ function CallList({ appointments }: { appointments: Appointment[] }) {
           renderList={(items) => (
             <ul className="space-y-2">
               {items.map((appointment) => (
-                <CallItem key={appointment.id} appointment={appointment} />
+                <AppointmentCard key={appointment.id} appointment={appointment} />
               ))}
             </ul>
           )}

@@ -27,22 +27,22 @@ describe("visibleNavItems", () => {
 });
 
 describe("NAV_ITEMS (CA-52)", () => {
-  it("has Usuarios at /dashboard/users with users:manage, right after Inicio", () => {
+  it("has Usuarios with users:manage right after Inicio and Agenda at the end", () => {
     expect(NAV_ITEMS.map(({ title, href, permission }) => ({ title, href, permission }))).toEqual([
       { title: "Inicio", href: "/dashboard", permission: undefined },
       { title: "Usuarios", href: "/dashboard/users", permission: "users:manage" },
+      { title: "Agenda", href: "/dashboard/agenda", permission: undefined },
     ]);
   });
 
   it("hides Usuarios from user", () => {
-    expect(visibleNavItems("user").map((item) => item.href)).toEqual(["/dashboard"]);
+    expect(visibleNavItems("user").map((item) => item.href)).toEqual(["/dashboard", "/dashboard/agenda"]);
   });
 });
 
 describe("UPCOMING_MODULES (RN-08)", () => {
   it("lists the upcoming modules in order, without links", () => {
     expect(UPCOMING_MODULES.map((item) => item.title)).toEqual([
-      "Agenda",
       "Pacientes",
       "Psicólogos",
       "Pagos",
