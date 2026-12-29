@@ -1,0 +1,136 @@
+// @vitest-environment node
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  getActor: vi.fn(),
+  revalidatePath: vi.fn(),
+  createService: vi.fn(),
+  updateService: vi.fn(),
+  setServiceActive: vi.fn(),
+  createCategory: vi.fn(),
+  renameCategory: vi.fn(),
+}));
+
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/auth", () => ({ getActor: mocks.getActor }));
+vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
+// Real CatalogError (instanceof must hold), mocked writes; real `can` and schemas.
+vi.mock("../services/catalog.service", async (importOriginal) => ({
+  CatalogError: (await importOriginal<typeof import("../services/catalog.service")>()).CatalogError,
+  createService: mocks.createService,
+  updateService: mocks.updateService,
+  setServiceActive: mocks.setServiceActive,
+  createCategory: mocks.createCategory,
+  renameCategory: mocks.renameCategory,
+}));
+
+import { CatalogError } from "../services/catalog.service";
+import {
+  createCategoryAction,
+  createServiceAction,
+  renameCategoryAction,
+  setServiceActiveAction,
+  updateServiceAction,
+} from "./catalog.actions";
+
+const GENERIC = "No se pudo completar la acción. Inténtalo de nuevo.";
+const service = { name: "Nuevo", categoryId: 1, code: "nuevo", billing: "per_session", priceCents: 5000, scope: null };
+const update = { name: "Nuevo", categoryId: 1, code: "nuevo", priceCents: 5000, scope: null };
+
+const writes = [mocks.createService, mocks.updateService, mocks.setServiceActive, mocks.createCategory, mocks.renameCategory];
+
+const actions = [
+  ["createServiceAction", () => createServiceAction(service), mocks.createService, [service, "actor-1"]],
+  ["updateServiceAction", () => updateServiceAction({ id: 7, data: update }), mocks.updateService, [7, update, "actor-1"]],
+  ["setServiceActiveAction", () => setServiceActiveAction({ id: 7, active: false }), mocks.setServiceActive, [7, false, "actor-1"]],
+  ["createCategoryAction", () => createCategoryAction({ name: "Nueva" }), mocks.createCategory, [{ name: "Nueva" }, "actor-1"]],
+  ["renameCategoryAction", () => renameCategoryAction({ id: 2, data: { name: "Otra" } }), mocks.renameCategory, [2, { name: "Otra" }, "actor-1"]],
+] as const;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  for (const write of writes) write.mockReset();
+  mocks.getActor.mockResolvedValue({ id: "actor-1", role: "admin", isPsychologist: false });
+});
+
+describe.each(actions)("%s", (_name, run, write, args) => {
+  it.each(["admin", "superadmin"] as const)("writes and refreshes the screen for %s", async (role) => {
+    mocks.getActor.mockResolvedValue({ id: "actor-1", role, isPsychologist: false });
+
+    await expect(run()).resolves.toEqual({ ok: true });
+    expect(write).toHaveBeenCalledWith(...args);
+    expect(mocks.revalidatePath).toHaveBeenCalledWith("/dashboard/services");
+  });
+
+  it.each(["reception", "psychologist", "user"] as const)("AC-01: rejects %s without writing", async (role) => {
+    mocks.getActor.mockResolvedValue({ id: "actor-1", role, isPsychologist: true });
+
+    await expect(run()).resolves.toEqual({ ok: false, error: GENERIC });
+    for (const other of writes) expect(other).not.toHaveBeenCalled();
+  });
+
+  it("AC-01: rejects a caller without a session", async () => {
+    mocks.getActor.mockResolvedValue(null);
+
+    await expect(run()).resolves.toEqual({ ok: false, error: GENERIC });
+    for (const other of writes) expect(other).not.toHaveBeenCalled();
+  });
+});
+
+describe("errors", () => {
+  it.each([
+    [{ name: " " }, "name", "Escribe el nombre."],
+    [{ code: "Con Espacios" }, "code", "Usa solo letras minúsculas, sin espacios ni tildes."],
+    [{ priceCents: 0 }, "priceCents", "El precio debe ser mayor que cero."],
+    [{ categoryId: 0 }, "categoryId", "Elige una categoría."],
+  ])("AC-03: points at the invalid field for %j", async (invalid, field, error) => {
+    await expect(createServiceAction({ ...service, ...invalid })).resolves.toEqual({ ok: false, field, error });
+    expect(mocks.createService).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ priceCents: 10_000_000_000 }, "priceCents", "El precio es demasiado alto."],
+    [{ name: "a".repeat(121) }, "name", "El texto es demasiado largo."],
+    [{ code: "a".repeat(121) }, "code", "El texto es demasiado largo."],
+  ])("says why an oversized value is rejected", async (oversized, field, error) => {
+    await expect(createServiceAction({ ...service, ...oversized })).resolves.toEqual({ ok: false, field, error });
+  });
+
+  it("rejects an extra key around an edit without writing", async () => {
+    await expect(setServiceActiveAction({ id: 7, active: true, extra: 1 })).resolves.toEqual({
+      ok: false,
+      error: GENERIC,
+    });
+    expect(mocks.setServiceActive).not.toHaveBeenCalled();
+  });
+
+  it("points at the field of a nested edit", async () => {
+    await expect(updateServiceAction({ id: 7, data: { ...update, priceCents: -1 } })).resolves.toMatchObject({
+      field: "priceCents",
+    });
+  });
+
+  it("gives the generic message for input the form cannot produce", async () => {
+    await expect(updateServiceAction({ id: 7, data: service })).resolves.toEqual({ ok: false, error: GENERIC });
+  });
+
+  it("passes on an error the user can fix", async () => {
+    mocks.createService.mockRejectedValue(new CatalogError("Ya existe un servicio con ese código.", "code"));
+
+    await expect(createServiceAction(service)).resolves.toEqual({
+      ok: false,
+      field: "code",
+      error: "Ya existe un servicio con ese código.",
+    });
+  });
+
+  it("hides the detail of any other failure and logs only its code", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.createService.mockRejectedValue(Object.assign(new Error("secret detail"), { code: "XX000" }));
+
+    await expect(createServiceAction(service)).resolves.toEqual({ ok: false, error: GENERIC });
+    expect(log).toHaveBeenCalledWith("createServiceAction failed", { code: "XX000" });
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+    log.mockRestore();
+  });
+});
