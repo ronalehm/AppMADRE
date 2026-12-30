@@ -3,8 +3,8 @@
 - Módulo: availability
 - Estado: borrador
 - ID: SPEC-availability-weekly-submission
-- Riesgo: alto (migración de esquema, control de acceso por registro propio, plazo aplicado en servidor y escritura atómica de varias semanas). Las fases 2 y 3 son solo de pantalla: no cambian esquema, servidor, permisos ni historial
-- Ruta: SDD-ADVANCED (disparador: esquema de base de datos y migración; autorización y permisos). La fase 3, por sí sola, no toca ningún disparador y usa la profundidad de SDD-LITE
+- Riesgo: alto (fase 3: cambia quién puede ver y editar, agrega la regla de negocio que decide qué horario es reservable y una migración)
+- Ruta: SDD-ADVANCED (disparadores: autorización y permisos; reglas de negocio; esquema de base de datos y migración `0015`)
 - Fase actual: 3
 
 ## Objetivo
@@ -22,14 +22,35 @@ Esa spec no se edita. Esta la sustituye solo en lo siguiente:
 | RN-06, AC-10 y AC-11 (bloques fijos, fase 2 firmada) | Sustituidos por RN-13, AC-25 y AC-26 |
 | Borrador de fase 2 «Carga rápida»: RN-11 a RN-13 y AC-18 a AC-28 | Sustituido por las fases 2 (copiar) y 5 (generar bloques) de esta spec |
 
-Siguen vigentes en la spec anterior, y no se incluyen aquí: RN-01 (quién es profesional), RN-02 (propio o ajeno), AC-03 a AC-05 y AC-09, los servicios habilitados (RN-07, RN-08, AC-12 a AC-15) y el historial en pantalla (RN-10, AC-16, AC-17).
+Siguen vigentes en la spec anterior, y no se incluyen aquí: RN-01 (quién es profesional), AC-03 a AC-05 y AC-09, los servicios habilitados (RN-07, RN-08, AC-12 a AC-15) y el historial en pantalla (RN-10, AC-16, AC-17). RN-02 (propio o ajeno) la sustituye RN-18 en lo que toca a disponibilidad.
+
+### Sustituciones dentro de esta spec
+
+Las fases 1 y 2 están implementadas; sus reglas, AC y casillas no se editan. Desde la fase indicada, donde difieran vale la columna derecha.
+
+| Fases 1 y 2 | Desde | Vale |
+|---|---|---|
+| RN-04, RN-05, matriz de acceso: recepción edita y carga fuera de plazo | 3 | RN-18: recepción solo consulta |
+| AC-07: «Pide a recepción que lo cargue.» | 3 | «Pide a administración que lo cargue.» |
+| AC-08 y AC-10 (quién carga por otro) | 3 | Solo administración o superadmin (AC-55, AC-57) |
+| RN-06, AC-01, AC-06: estado «Enviada» y botón «Enviar horario» | 3 | «Publicada» o «Confirmada» (RN-19); el botón pasa a «Publicar horario» |
+| RN-10, AC-04, AC-05: habitual deducido de las últimas semanas | 4 | Plantilla guardada (RN-23) |
+| RN-03, AC-02: 4 semanas abiertas y «Aplicar a» | 4 | Horizonte de 26 semanas y diálogo de publicación (RN-24) |
+| RN-12, RN-14, AC-28 a AC-30, AC-35: pasos de 30 minutos y bloques de 60 | 5 | Pasos de 20 y turnos de 40 minutos (RN-25) |
+| AC-36: atajo «Lunes a viernes» | 5 | «Lunes a sábado» |
+| AC-34, AC-36, AC-39 (dónde están «Copiar a…», «Ver las 24 horas» y la ayuda) | 5 | Menú «⋯» (RN-26) |
+| AC-43 (pendiente) | 3 a 5 | Se comprueba sobre los controles vigentes en cada fase |
+
+AC-09, AC-11, AC-13, AC-27 y AC-41 a AC-43 siguen sin marcar. AC-19 a AC-24 (retirados antes) y AC-44 a AC-54 con T21 a T23 (borrador anterior de la fase 3, nunca aprobado ni implementado) quedan retirados; ningún número se reutiliza.
 
 ## Alcance y reglas
 
-- Incluye: programación por semana calendario (lunes a domingo); borrador y envío; envío de una misma semana armada a varias semanas; sugerencia del horario habitual, con las opciones de usar la semana anterior o armar manualmente; plazo del viernes 18:00 (America/Lima); trazabilidad de cada guardado y envío; vista de calendario semanal con arrastre, edición por clic y teclado, y copia de un bloque o un día a otros días (fase 2); jerarquía de la pantalla, confirmación de envío y ayuda plegable (fase 3); aviso en la app a quien no envió y lista de quién falta (fase 4); generar bloques (fase 5).
-- Cambio de fases: la «Vista calendario» es la fase 2 y la «Jerarquía de la pantalla» es la nueva fase 3; el aviso pasa de la fase 3 a la 4 y generar bloques de la 4 a la 5. Sus reglas, AC y tareas conservan sus números. La vista compacta de siete filas que se había propuesto se descarta.
+- Incluye: programación por semana calendario (lunes a domingo); borrador y publicación; plazo del viernes 18:00 (America/Lima); trazabilidad; vista de calendario semanal (fases 1 y 2); recepción solo consulta y ratificación semanal por el psicólogo (fase 3); plantilla habitual guardada y publicación a varias semanas (fase 4); pantalla en 2 o 3 pasos y turnos de 40 minutos (fase 5).
+- Fases posteriores, fuera de esta entrega: seguimiento de recepción y recordatorios (fase 6); generar bloques (fase 7).
+- Cambio de fases: la fase 3 se reescribe; lo pedido para la fase 4 se divide en 4 y 5 para respetar el tamaño por fase; el aviso pasa de la 4 a la 6 y generar bloques de la 5 a la 7. Los AC y tareas ya numerados conservan sus números.
 - No incluye de la vista de calendario: vista mensual o por fechas sueltas, arrastrar bloques entre semanas, selección múltiple, copiar arrastrando con teclas modificadoras, desplazamiento automático al arrastrar hasta el borde de la pantalla, cambiar de día deslizando, zoom, rango de horas configurable o guardado por usuario, bloques que cruzan la medianoche, y cambios en esquema, servidor, permisos o historial (el modelo sigue siendo intervalos por día).
-- No incluye: correo, SMS, push ni ningún aviso fuera de la app (versión siguiente); tareas programadas; citas, agenda, libre/ocupado o cronograma (INC-04B); servicios habilitados; historial en pantalla; feriados o excepciones por fecha como entidad propia; guardado automático; plantillas guardadas; copiar entre profesionales; exportar; cambios en admisión, `modules/patients`, `modules/users`, `lib/roles.ts`, `lib/navigation.ts` o `AppSidebar`; dependencias nuevas.
+- No incluye: correo, SMS, push ni ningún aviso fuera de la app; tareas programadas; citas, reservas, agenda, libre/ocupado o cronograma (INC-04B; saldrán de `package_sessions` de patients-history); «No puedo atender»; servicios por psicólogo; disponibilidad libre; DEC-32; historial en pantalla; feriados o excepciones por fecha como entidad propia; guardado automático; varias plantillas por profesional; copiar entre profesionales; exportar; cambios en admisión, `modules/patients`, `modules/users` o `AppSidebar`; dependencias nuevas. `lib/roles.ts` y `lib/navigation.ts` solo cambian lo que indica la fase 3.
+- Reglas futuras que se dejan asentadas y no se implementan aquí: un paciente por psicólogo y horario, salvo sesión grupal, de pareja o familia; las citas son fijas. Reservar solo será posible sobre semanas confirmadas (RN-21).
 
 Reglas:
 
@@ -43,25 +64,37 @@ Reglas:
 - RN-08: cada semana lleva una revisión. Si alguna de las elegidas cambió desde que se cargó la pantalla, no se escribe ninguna.
 - RN-09: cada cambio registra, en la misma sentencia, profesional, semana, acción (borrador o envío), quién, cuándo, valor anterior y nuevo (estado e intervalos). Repetir lo ya guardado o enviado no registra nada. La aplicación no actualiza ni borra el historial.
 - RN-10: de una semana se ofrecen tres puntos de partida: «Mi horario habitual», «Semana anterior» (la última semana enviada anterior a ella) y «Armar manualmente» (vacío). El horario habitual es, entre las últimas 4 semanas enviadas anteriores a ella (o las que haya), el conjunto de intervalos idéntico (mismos días, inicios y fines) que más se repite; en empate, el que aparece en la semana más reciente. Sin ninguna enviada es el horario recurrente de `0011`; sin este no hay habitual. Una semana sin registro se muestra con el habitual ya cargado y preseleccionado, o vacía con «Armar manualmente» si no lo hay. La regla es determinista, sin IA ni datos nuevos. Lo sugerido no se guarda por sí solo y la pantalla indica su origen.
-- RN-11 (fase 4): falta quien es profesional y no tiene la semana en estado «Enviada».
+- RN-11 (fase 6): falta quien es profesional y no tiene la semana confirmada (RN-19).
 - RN-12 (fase 2): copiar un día reemplaza por completo los días destino; no se copia un día vacío. Copiar un bloque lo añade a los días destino; si en alguno se superpone, no se copia en ninguno. «Agregar» crea un intervalo completo: 09:00-10:00 en un día vacío; si no, empieza en el fin más tardío con la duración del intervalo que termina allí, recortado a 23:59.
-- RN-13 (fase 5): el generador crea solo bloques completos en los días elegidos; ante cualquier superposición no agrega ninguno.
+- RN-13 (fase 7): el generador crea solo bloques completos en los días elegidos; ante cualquier superposición no agrega ninguno.
 - RN-14 (fase 2): el arrastre ajusta a pasos de 30 minutos contados desde las 00:00. Solo se ajusta lo que se mueve: un bloque guardado con otros minutos (09:10) no cambia si no se toca ese borde; mover conserva la duración. El último límite del día es 23:59. Por arrastre no se crean ni se reducen bloques a menos de 30 minutos. Las horas exactas se escriben en el editor del bloque.
 - RN-15 (fase 2): la pantalla nunca queda con intervalos superpuestos, incompletos ni invertidos. Crear y redimensionar se detienen en el bloque vecino (contiguos permitidos, sin fusionarlos); mover o escribir sobre un horario ocupado se rechaza y el bloque queda como estaba.
 - RN-16 (fase 2): la grilla muestra de 07:00 a 21:00 y se amplía a horas enteras para que se vea completo todo bloque de la semana; «Ver las 24 horas» muestra el día entero. Ningún bloque queda oculto ni recortado.
 - RN-17 (fase 2): el último cambio hecho en el calendario (crear, mover, redimensionar, editar, quitar o copiar) se puede deshacer hasta el siguiente cambio, envío o cambio de semana.
+- RN-18 (fase 3): `availability:read-any` (recepción, admin, superadmin) solo permite consultar. `availability:submit-any` queda en admin y superadmin: editan, publican y cargan fuera de plazo por cualquiera. `availability:submit-own` no cambia. Quien solo consulta recibe del servidor lo publicado o confirmado: nada de borradores ni sugerencias. Recepción marcada como psicólogo edita lo propio como cualquier psicólogo (semanas abiertas) y consulta lo ajeno.
+- RN-19 (fase 3): estados de una semana: «Sin horario» (sin registro), «Borrador», «Publicada» (antes «Enviada»; falta confirmar) y «Confirmada». «Confirmada» significa que existe una ratificación del contenido vigente (misma revisión).
+- RN-20 (fase 3): publicar y ratificar son actos distintos. Ratificar es un evento propio, solo del propio profesional (nadie ratifica por otro, tampoco admin o superadmin), con quién, cuándo, semana, revisión e intervalos. Se registra aunque no cambie nada. Publicar nunca ratifica. Repetir la ratificación de la misma revisión no agrega eventos. La aplicación no actualiza ni borra ratificaciones.
+- RN-21 (fase 3): solo una semana confirmada es reservable. La plantilla, lo sugerido, un borrador y lo publicado o cargado por administración sin ratificar no habilitan reserva. Si el contenido cambia después de ratificar, la semana vuelve a «Publicada»; publicar lo mismo la deja confirmada. Esta entrega no crea reservas: la regla queda como contrato para INC-04B y se muestra en el estado.
+- RN-22 (fase 3): se ratifican la semana en curso y la siguiente. La siguiente debe ratificarse antes del viernes 18:00. Mientras el plazo está abierto el profesional puede «Se mantiene» (ratifica lo mostrado; si no estaba publicado, publica y ratifica a la vez) o «Hacer cambios» (edita y confirma). Vencido el plazo solo puede ratificar sin cambios lo ya publicado, por él o por administración; queda con su fecha y hora, de la que se deduce que fue fuera de plazo.
+- RN-23 (fase 4): la plantilla habitual es un horario de lunes a domingo, uno por profesional, que se guarda de forma explícita; no se deduce. Se reutiliza `availability_schedules` y cada cambio queda en `availability_changes` (quién, cuándo, anterior y nuevo). La editan el propio profesional y `submit-any`. Usarla solo rellena la pantalla. Guardarla no publica ni ratifica nada.
+- RN-24 (fase 4): se publica a «Solo esta semana», 4, 12 o 24 semanas consecutivas desde la que está en pantalla, o hasta una fecha (incluye la semana de esa fecha). Tope: 26 semanas desde la primera abierta. Solo entran semanas que el actor puede escribir; la operación es atómica (RN-07, RN-08).
+- RN-25 (fase 5): turnos de 40 minutos. El clic en la grilla y «Agregar» crean 40; el arrastre ajusta a pasos de 20 minutos, con mínimo de 20; el editor sigue aceptando minutos exactos. En un día vacío «Agregar» crea 10:00-10:40; los turnos de tarde empiezan a las 15:00 (ver pregunta 23). El sábado es un día como los demás.
+- RN-26 (fase 5): hay una sola acción destacada, arriba. Reutilizar (plantilla, semana anterior) está visible y es de un clic. «Guardar borrador», «Guardar como plantilla», «Copiar un día», «Ver las 24 horas» y «Ayuda» van en el menú «⋯». Ningún estado se expresa solo con color.
 
 ## Actores y matriz de acceso
 
 «Marcado» es recepción, admin o superadmin con la marca de psicólogo.
 
-| Actor | Ver | Borrador y envío propio | Envío ajeno | Fuera de plazo | Lista de quién falta | Aviso propio |
+Matriz vigente desde la fase 3.
+
+| Actor | Ver | Editar y publicar propio | Editar ajeno | Cambiar fuera de plazo | Ratificar | Seguimiento (fase 6) |
 |---|---|---|---|---|---|---|
-| Psicólogo | Lo propio | Sí, semanas abiertas | No | No | No | Sí |
-| Recepción, admin, superadmin | Cualquiera | Solo si está marcado | Sí | Sí | Sí | Solo si está marcado |
+| Psicólogo | Lo propio | Sí, semanas abiertas | No | No | Lo propio (RN-22) | No |
+| Recepción | Cualquiera, solo publicado o confirmado | Solo si está marcada, semanas abiertas | No | No | Solo lo propio si está marcada | Sí |
+| Admin, superadmin | Cualquiera | Solo si está marcado | Sí | Sí | Solo lo propio si está marcado | Sí |
 | `user`, sin sesión o cuenta no activa | No | No | No | No | No | No |
 
-No se crean permisos: `availability:submit-own` y `availability:submit-any`. Sesión, permiso, registro propio, ventana de semanas y plazo se comprueban en el servidor en cada llamada.
+Permisos: se agrega `availability:read-any` y `availability:submit-any` se restringe a admin y superadmin. Sesión, permiso, registro propio, ventana de semanas y plazo se comprueban en el servidor en cada llamada.
 
 ## Diseño y dependencias
 
@@ -112,76 +145,55 @@ Un movimiento menor de 4 px es un clic. Un arrastre que termina donde empezó no
 
 **Generar bloques no entra en esta fase:** con arrastre y copia la carga ya es rápida, y sumarlo excede el tamaño de una fase.
 
-### Fase 3: jerarquía de la pantalla
+### Fase 3: recepción solo consulta y ratificación semanal
+
+Cambios mínimos sobre la pantalla actual; su rediseño es la fase 5.
+
+- **Permisos** (RN-18): en `lib/roles.ts` una entrada nueva (`availability:read-any`) y una línea cambiada (`availability:submit-any` pasa a `ADMINS`). En `lib/navigation.ts`, «Disponibilidad» pide `availability:read-any`. Otro trabajo en curso puede tocar `lib/roles.ts`: el diff se limita a esas líneas.
+- **Acceso por registro:** la página y la acción calculan sobre el profesional elegido `any` (`submit-any`), `own` (`submit-own` y es el propio) o `read` (`read-any`). Con `read` todo es de solo lectura, sin «Partir de», envío, borrador ni texto de plazo.
+- **Estados** (RN-19): `Badge` con texto «Sin horario», «Borrador», «Publicada» o «Confirmada». Con `read`, una semana no confirmada añade «No reservable»; un borrador se muestra como «Sin horario».
+- **Ratificar** (RN-20, RN-22), solo en la semana en curso y la siguiente, propias y sin confirmar. La pantalla abre en la siguiente si falta confirmarla.
+  - Con horario a la vista (publicado, borrador o sugerido) el calendario abre sin edición, con «Se mantiene» (principal) y «Hacer cambios».
+  - «Hacer cambios» habilita el calendario y «Partir de»; los botones pasan a «Confirmar con cambios» y «Cancelar» (vuelve a lo anterior).
+  - Sin nada que mostrar, abre editable con «Confirmar semana».
+  - Vencido el plazo solo queda «Se mantiene», y únicamente si está publicada.
+  - Mensajes: «Semana confirmada.»; en una confirmada, «Confirmada el <fecha> a las <hora>.». Editar una confirmada avisa «Al cambiarla tendrás que confirmarla otra vez.».
+
+### Fase 4: plantilla habitual y publicar varias semanas
+
+- **Plantilla** (RN-23): «Guardar como plantilla» guarda lo que está en pantalla; «Mi plantilla» reemplaza a «Mi horario habitual» en «Partir de» y queda deshabilitada sin plantilla. Las filas existentes de `availability_schedules` ya valen como plantilla. Mensaje: «Plantilla guardada.».
+- **Publicar** (RN-24): «Publicar horario» abre `PublishDialog` con «Solo esta semana», «4 semanas», «12 semanas», «24 semanas» y «Hasta una fecha» (`Input type="date"` y «Publicar»). Cada opción dice el rango que cubre. Reemplaza a «Aplicar a».
+- Antes de publicar, el diálogo dice cuántas semanas tienen otro horario y cuántas de ellas están confirmadas: «Se reemplazarán 3 semanas; 1 dejará de estar confirmada.».
+- La lista «Semana» llega hasta el horizonte de 26 semanas.
+
+### Fase 5: pantalla en 2 o 3 pasos y turnos de 40 minutos
 
 Pedido del usuario (textual): «y así la demás información queda denso, veo demasiado en la pantalla. y la acción principal queda relegada, además debe facilitarse reutilizar una planificación y en 2 o 3 pasos simples debe lograr completar su planificación semanal o para 4 semanas».
 
-Poco a la vista, la acción principal arriba y reutilizar con un clic. Sustituye la disposición de «Flujo» y los controles «Semana», «Aplicar a» y los botones del final. Reglas RN-01 a RN-17, contrato de `saveWeeksAction`, mensajes de resultado y error, confirmación al cambiar de semana, editor del bloque y copia se conservan.
-
-**Pasos hasta dejar enviado** (un paso es un clic, toque o activación por teclado), sobre la semana con la que abre la pantalla:
-
 | Caso | Paso 1 | Paso 2 | Paso 3 |
 |---|---|---|---|
-| Habitual (abre ya prellenada) o borrador | «Enviar horario» | «Solo esta semana» o «4 semanas» | no hay |
-| Reutilizar la semana anterior (o volver al habitual) | «Semana anterior» o «Mi horario habitual» | «Enviar horario» | «Solo esta semana» o «4 semanas» |
+| La semana siguiente se mantiene | «Se mantiene» | no hay | no hay |
+| Confirmar con la semana anterior o la plantilla | «Hacer cambios» | «Semana anterior» o «Mi plantilla» | «Confirmar con cambios» |
+| Publicar varias semanas | «Publicar horario» | la cantidad | no hay |
+| Reutilizar y publicar varias semanas | «Semana anterior» o «Mi plantilla» | «Publicar horario» | la cantidad |
 
-Cada botón de la confirmación envía: no hay un «Enviar» posterior. Elegir otra semana o armar un horario a mano añade pasos y queda fuera de este máximo.
+Editar bloques a mano o elegir otra semana suma pasos y queda fuera del máximo.
 
-**Primera vista** (semana editable, de arriba abajo, bajo el título y el selector de profesional):
+- **Arriba, en este orden:** `Select` «Semana», `Badge` de estado, línea de plazo y la única acción con relleno principal: «Se mantiene», «Confirmar con cambios» o «Confirmar semana» si toca ratificar; si no, «Publicar horario». A su lado, discretos, «Hacer cambios» o «Publicar horario» cuando no son la principal, y el menú «⋯».
+- **Segunda línea:** «Partir de» visible y de un clic; «Deshacer» solo cuando aplica; origen corto si lo cargado es una sugerencia.
+- **Menú «⋯»** (`WeekActionsMenu`, sobre `DropdownMenu` ya instalado): «Guardar borrador», «Guardar como plantilla», «Copiar un día» (submenú con los días que tienen bloques), «Ver las 24 horas» (marcable) y «Ayuda» (abre un `Dialog` con el texto de gestos). Los dos botones «Copiar a…» de la cabecera de día desaparecen; el del editor de bloque se conserva. Sustituye la ayuda (i) con `<details>` del borrador anterior.
+- Bajo la grilla no quedan controles ni textos explicativos; se conserva la región `aria-live`.
+- En 1366x650 (portátil 1366x768, zoom 100 %) se ven sin desplazar la acción principal, «Partir de», la cabecera de días y al menos dos horas de grilla. A 360 px no hay desplazamiento horizontal.
+- **Turnos** (RN-25): paso de 20 minutos en arrastre y teclado, líneas tenues cada 20 minutos, clic y «Agregar» de 40. Los bloques ya guardados con otros minutos no cambian.
 
-1. **Semana y acción**, en una línea desde 640 px: `Select` «Semana» (su valor es el rango, «11 al 17 ene»; no se repite como título), `Badge` de estado (y «Plazo vencido» si corresponde), la línea de plazo y, a la derecha, «Guardar borrador» y «Enviar horario». El resultado o el error del envío aparece justo debajo.
-2. **Reutilizar y vista**, en una línea desde 1024 px: «Partir de» sigue siendo un `ToggleGroup` visible (no un desplegable) con «Mi horario habitual», «Semana anterior» y «Armar manualmente» (deshabilitadas sin origen; sin «Mi» para otro profesional); «Deshacer» y «Cambio deshecho.» solo cuando aplican; al final, discretos, «Ver las 24 horas» y la ayuda (i). Va en la barra del calendario (prop `actions` de `WeekCalendar`), sin otra fila de controles.
-3. **Origen**, una línea corta, solo si lo cargado es una sugerencia: «Habitual: semana del <rango>.», «Habitual registrado.» (de `0011`) o «Copiado de la semana del <rango>.». No repite «Aún no enviado.»: ya lo dice el estado.
-4. **Calendario.**
+### Fase 6: seguimiento y recordatorios (posterior; se detalla antes de aprobarla)
 
-En pantallas más angostas las líneas 1 y 2 pueden partirse, sin desplazamiento horizontal. En un portátil de 1366x768 (área visible del navegador de 1366x650, zoom 100 %) el calendario empieza sin desplazar: se ven la cabecera de días y al menos de 07:00 a 09:00, también con el selector de profesional.
-
-**Acción principal.** «Enviar horario» es el único botón con relleno principal de la pantalla. «Guardar borrador» es discreto (`variant="ghost"`), solo si la semana no está enviada. Los demás controles usan estilos secundarios.
-
-**En segundo plano:**
-
-| Qué | Dónde queda |
-|---|---|
-| Texto de ayuda de gestos, hoy bajo la grilla | Tras la ayuda (i), cerrada por defecto |
-| Horas fuera del rango de RN-16 | «Ver las 24 horas», apagado por defecto |
-| Las demás semanas y sus estados | Dentro del `Select` «Semana»; cada opción dice rango, estado y «Plazo vencido» si corresponde |
-| Semanas a las que se envía y aviso de reemplazo | En la confirmación; no hay «Aplicar a» en la pantalla |
-| «Deshacer», «Cambio deshecho.», resultado, errores | Solo cuando aplican |
-| «Enviarás la semana sin horarios.» | Solo en la confirmación y con la semana vacía |
-
-Bajo la grilla no quedan controles, botones de envío ni textos explicativos; se conserva la región `aria-live` de cambios y errores.
-
-**Confirmación de envío** (`SubmitWeeksDialog`, sobre `Dialog`). «Enviar horario» no envía: abre el diálogo «Enviar horario» con:
-
-- «Solo esta semana» (principal del diálogo y con el foco inicial): envía la semana en edición.
-- «4 semanas»: envía la semana en edición y las editables posteriores, hasta 4 en total. Si quedan menos, el botón dice cuántas son («3 semanas», «2 semanas»); sin posteriores no se ofrece. Debajo, en texto pequeño, el rango que cubre.
-- Avisos solo cuando aplican: junto al botón afectado, «Se reemplazará el horario de: <rangos>.»; con la semana vacía, «Enviarás la semana sin horarios.».
-- «Cancelar». Cancelar o `Escape` no envía, conserva los cambios y devuelve el foco a «Enviar horario».
-
-El mensaje «Elige de 1 a 4 semanas.» desaparece. Ya no se eligen semanas sueltas. «Guardar borrador» sigue siendo directo y solo de la semana en edición. En solo lectura quedan «Semana», estado, motivo y el calendario.
-
-**Ayuda (i).** Botón de 44 px con icono `Info` de `lucide-react` y nombre accesible «Ayuda del calendario», hecho con `<details>`/`<summary>` nativos: abre y cierra con clic, toque, `Enter` y espacio, sin JavaScript ni dependencias. Al abrirse muestra el texto de ayuda actual, sin cambios. No se ofrece en solo lectura ni mientras se guarda. No se usa `Tooltip` (no sirve en táctil).
-
-**AC de las fases 1 y 2 que se adaptan.** Sus casillas no se tocan; donde difieran, vale esta tabla.
-
-| AC | Qué cambia en la fase 3 |
-|---|---|
-| AC-01, AC-08 | Enviar son dos pasos: «Enviar horario» y «Solo esta semana» |
-| AC-02 | Se envía desde la confirmación con «4 semanas»: la semana en edición y las tres siguientes (ya no se pueden elegir semanas sueltas ni anteriores) |
-| AC-04, AC-05 | Cambian los textos de origen (ver «Origen») y la ubicación de «Partir de» y «Deshacer»; el comportamiento no |
-| AC-06, AC-07 | Solo cambia la ubicación; el estado de las demás semanas se ve al abrir «Semana» |
-| AC-12 | «Enviarás la semana sin horarios.» se muestra en la confirmación |
-| AC-13, AC-43 (pendientes) | La semana se elige en el `Select`; las semanas de envío, en la confirmación |
-| AC-34, AC-38 | «Deshacer» está en la barra de controles; con teclado, enviar incluye confirmar |
-
-Los demás AC de ambas fases no cambian.
-
-### Fase 4: aviso y quién falta
+Recordatorios solo dentro de la app: miércoles 9:00, jueves 16:00 y viernes 12:00 y 18:00 (America/Lima), sobre la ratificación pendiente. Donde el texto de abajo y AC-14 a AC-18 dicen «enviado», debe leerse «confirmado».
 
 - Aviso (`ReminderBanner`) para quien tiene `submit-own`, en `/dashboard` y en «Mi horario», sobre la semana siguiente mientras no esté enviada: antes del plazo, «Falta enviar tu horario del <rango>. Vence el viernes <fecha> a las 18:00.»; vencido, «No enviaste tu horario del <rango> y el plazo venció. Pide a recepción que lo cargue.». Con enlace a `/dashboard/availability`. No se puede descartar.
 - Lista (`SubmissionStatusList`) para `submit-any`, arriba de «Disponibilidad»: semana (por defecto la siguiente), «Faltan n de m», y cada profesional con «Falta», «Borrador», «Enviado» o «Enviado por recepción o administración». Cada fila enlaza a `?professional=<id>&week=<lunes>`.
 
-### Fase 5: generar bloques
+### Fase 7: generar bloques (posterior)
 
 - «Generar bloques»: `Dialog` con «Desde», «Hasta», «Duración (minutos)», días y vista previa. Mensajes: «La duración debe ser un número de minutos mayor que cero.», «La duración no entra en el rango.», «La hora de fin debe ser posterior a la de inicio.», «Hay horarios que se superponen.», «No se pueden superar 500 intervalos por semana.».
 
@@ -191,21 +203,25 @@ Rutas sin prefijo: `modules/availability/`.
 
 | Archivo | Origen | Fase |
 |---|---|---|
-| `utils/weeks.ts` | nuevo: lunes, plazo, ventana y sugerencias (habitual y semana anterior); no hay utilidades de semana en el proyecto | 1 |
-| `schemas/availability.schema.ts`, `types/availability.types.ts` | existentes, se extienden | 1 |
-| `services/availability.service.ts`, `actions/availability.actions.ts`, `server.ts` | existentes, se extienden | 1, 4 |
-| `components/AvailabilityView.tsx` | existente, pasa a ser semanal, compone el calendario y ordena la jerarquía | 1, 2, 3, 5 |
-| `app/dashboard/availability/page.tsx` | existente; lee `?professional` y, desde fase 1, `?week` (semana elegida al abrir, si es una de las mostradas; la vista se reinicia al cambiar) | 1, 4 |
-| `components/SubmitWeeksDialog.tsx` | nuevo sobre `Dialog` y `Button`: no hay confirmación de envío y `AvailabilityView` no debe crecer con ella | 3 |
-| `components/WeekCalendar.tsx` | existente; ayuda plegable y barra de controles en una línea (la prop `actions` se conserva) | 3 |
+| `utils/weeks.ts` | nuevo en fase 1: lunes, plazo, ventana y sugerencias; no había utilidades de semana | 1, 4 |
+| `schemas/availability.schema.ts`, `types/availability.types.ts` | existentes, se extienden | 1, 3, 4 |
+| `services/availability.service.ts`, `actions/availability.actions.ts` | existentes, se extienden | 1, 3, 4, 6 |
+| `server.ts` | existente | 1, 6 |
+| `components/AvailabilityView.tsx` | existente, semanal; compone el calendario | 1 a 5, 7 |
+| `app/dashboard/availability/page.tsx` | existente; lee `?professional` y `?week` | 1, 3, 6 |
+| `db/migrations/0015_availability_confirmations.sql` | nuevo: no hay dónde registrar la ratificación | 3 |
+| `lib/roles.ts`, `lib/navigation.ts` | existentes, cambio mínimo (RN-18) | 3 |
+| `components/PublishDialog.tsx` | nuevo sobre `Dialog`, `Button` e `Input`: no hay selector de horizonte | 4 |
+| `components/WeekActionsMenu.tsx` | nuevo sobre `DropdownMenu` y `Dialog`: no hay menú de acciones de la semana | 5 |
+| `components/WeekCalendar.tsx`, `components/CopyDialog.tsx` | existentes; paso de 20 minutos, sin botones secundarios, atajo «Lunes a sábado» | 5 |
 | `utils/calendar.ts` | nuevo: lógica pura de RN-12 y RN-14 a RN-16 (minutos, ajuste, crear, mover, redimensionar, rango, copiar); valida superposiciones con `scheduleSchema` | 2 |
 | `components/WeekCalendar.tsx`, `hooks/useBlockDrag.ts` | nuevos: no hay grilla horaria ni arrastre en el proyecto; `Calendar` de shadcn es un selector de fechas y agrega dependencia | 2 |
 | `components/BlockEditor.tsx`, `components/CopyDialog.tsx` | nuevos sobre `Input`, `Label`, `Select`, `Button`, `Dialog` y `ToggleGroup` | 2 |
-| `components/ReminderBanner.tsx`, `components/SubmissionStatusList.tsx` | nuevos: no hay aviso ni lista equivalente | 4 |
-| `app/dashboard/page.tsx` | existente; compone el aviso | 4 |
-| `utils/generateBlocks.ts`, `components/GenerateBlocksDialog.tsx` | nuevos: RN-13 | 5 |
+| `components/ReminderBanner.tsx`, `components/SubmissionStatusList.tsx` | nuevos: no hay aviso ni lista equivalente | 6 |
+| `app/dashboard/page.tsx` | existente; compone el aviso | 6 |
+| `utils/generateBlocks.ts`, `components/GenerateBlocksDialog.tsx` | nuevos: RN-13 | 7 |
 
-UI: `Button`, `Input`, `Label`, `Select`, `Card`, `Badge`, `ToggleGroup`, `AlertDialog`, `Dialog`: shadcn (instalado). `Alert`: shadcn (instalar en fase 4: `npx shadcn@latest add alert`). La ayuda de la fase 3 usa `<details>` nativo; `Popover` no se instala. Sin dependencias nuevas.
+UI: `Button`, `Input`, `Label`, `Select`, `Card`, `Badge`, `ToggleGroup`, `AlertDialog`, `Dialog`, `DropdownMenu`: shadcn (instalado). `Alert`: shadcn (instalar en fase 6: `npx shadcn@latest add alert`). Sin dependencias nuevas.
 
 ## Contratos y datos
 
@@ -245,22 +261,48 @@ copyDay(schedule: Schedule, from: number, to: number[]): Schedule;
 copyBlock(schedule: Schedule, block: Interval, to: number[]): Schedule | null;
 visibleRange(schedule: Schedule, fullDay: boolean): Range; // RN-16
 
-// Fase 3: sin cambios de contrato con el servidor; "Enviar" llama a saveWeeksAction como hasta ahora.
-type SubmitWeeksDialogProps = {
-  week: WeekState; // the one being edited, always sent
-  following: WeekState[]; // next editable weeks, oldest first, at most 3
+// Fase 3
+// saveWeeksSchema.intent: "draft" | "submit" | "confirm"; "confirm" takes exactly one week.
+// "confirm" publishes the intervals if they differ from the stored ones and records the ratification.
+type Access = "any" | "own" | "read";
+type WeekState = /* fase 1 */ & {
+  confirmedAt: string | null; // ISO instant; only a ratification of the current revision
+  confirmable: boolean; // own record, current or next week, not yet confirmed
+};
+getPlanningWeeks(professionalId: string, now: Date, access: Access): Promise<WeekState[]>;
+// With "read": drafts come as status "none" with no intervals; usual and previous are null; all locked.
+
+// Fase 4
+saveTemplateAction(input: {
+  professionalId: string;
+  intervals: Schedule;
+  expected: Schedule; // the template loaded on screen
+}): Promise<ActionResult>;
+// saveWeeksSchema.weeks: max 26. WeekState.usual is the saved template: { intervals } | null.
+type PublishDialogProps = {
+  weeks: WeekState[]; // writable weeks from the one on screen, oldest first
   schedule: Schedule;
-  onConfirm: (weeks: WeekState[]) => void; // `[week]` or `[week, ...following]`
+  onConfirm: (weeks: WeekState[]) => void;
   onClose: () => void;
 };
 
-// Fase 4
+// Fase 6
 getSubmissionStatus(weekStart: string): Promise<
   { professionalId: string; name: string; status: "none" | "draft" | "submitted"; byStaff: boolean }[]
 >;
 ```
 
-`saveWeeksAction` revisa en este orden sesión y permiso, schema, registro propio, semanas permitidas (RN-03 a RN-05) y «enviada no vuelve a borrador» (RN-06, en la escritura), y revalida `/dashboard/availability` (y `/dashboard` desde fase 4). Solo se registra en consola el código del error.
+`saveWeeksAction` revisa en este orden sesión y permiso, schema, registro propio, semanas permitidas (RN-03 a RN-05) y «enviada no vuelve a borrador» (RN-06, en la escritura), y revalida `/dashboard/availability` (y `/dashboard` desde fase 6). Solo se registra en consola el código del error.
+
+Desde la fase 3, «semanas permitidas» depende del acceso: `read` no escribe nada; `confirm` exige registro propio y `submit-own` (también para admin), semana en curso o siguiente y, sin `submit-any` y con el plazo vencido, una semana ya publicada con esos mismos intervalos. Ratificar y publicar van en la misma sentencia que su historial. En `availability_week_changes` la publicación hecha al confirmar se registra como `submit`.
+
+### Migración `db/migrations/0015_availability_confirmations.sql` (fase 3)
+
+`0012` es de admisión, `0013` ya está aplicada en la base de pruebas y `0014` es de patients-history. Solo crea una tabla; no altera las anteriores ni datos. Down manual en comentario.
+
+- `availability_week_confirmations`: `professional_id uuid not null` (sin FK: el registro sobrevive a la cuenta), `week_start date not null check (extract(isodow from week_start) = 1)`, `revision integer not null check (revision > 0)`, `intervals jsonb not null` (arreglo), `confirmed_by text not null check (confirmed_by = professional_id::text)`, `confirmed_at timestamptz not null default now()`; clave primaria `(professional_id, week_start, revision)`.
+
+Las semanas ya enviadas quedan «Publicadas», sin ratificación; no hay relleno de datos. La migración debe aplicarse antes de desplegar el código. La fase 4 no necesita migración (RN-23).
 
 ### Migración `db/migrations/0013_availability_weeks.sql` (fase 1; `0012` es de INC-05)
 
@@ -273,7 +315,7 @@ La escritura de todas las semanas y su historial es una sola sentencia que abort
 
 ### Impacto sobre INC-04B
 
-La agenda deberá leer `availability_weeks` en estado `submitted` por fecha, no `availability_schedules`. Queda para INC-04B decidir qué ofrece en una semana sin envío y qué pasa con citas ya reservadas cuando recepción cambia una semana. El historial en pantalla de la spec anterior deberá incluir `availability_week_changes`.
+La agenda deberá ofrecer solo semanas confirmadas (RN-21): `availability_weeks` en `submitted` con una fila de `availability_week_confirmations` de la misma revisión; nunca `availability_schedules`, que es la plantilla. Queda para INC-04B decidir qué pasa con citas ya reservadas cuando una semana cambia y deja de estar confirmada. El historial en pantalla de la spec anterior deberá incluir `availability_week_changes` y las ratificaciones.
 
 ## No funcionales
 
@@ -286,7 +328,10 @@ La agenda deberá leer `availability_weeks` en estado `submitted` por fecha, no 
 | Fallo o amenaza | Detección | Respuesta | Recuperación |
 |---|---|---|---|
 | Id ajeno en la acción o en la URL (IDOR) | Registro propio en servidor | Rechazo genérico o se ignora el parámetro | No requiere |
-| Envío fuera de plazo manipulando la llamada o con la pantalla abierta | Plazo calculado en el servidor | Rechazo con mensaje, sin escribir | Recepción lo carga |
+| Envío fuera de plazo manipulando la llamada o con la pantalla abierta | Plazo calculado en el servidor | Rechazo con mensaje, sin escribir | Administración lo carga |
+| Recepción llama a la acción para escribir (desde fase 3) | Permiso en servidor | Rechazo genérico | No requiere |
+| Ratificar por otro, o una revisión que cambió | Registro propio, revisión y constraint | Rechazo, sin escribir | Recargar y repetir |
+| Ratificación repetida (doble clic) | Clave primaria | Un solo evento | No requiere |
 | Semana fuera de la ventana o pasada | RN-03 en la acción | Rechazo | No requiere |
 | Guardado simultáneo | Revisión (RN-08) | Ninguna semana se escribe | Recargar y repetir |
 | Error de base de datos | Excepción | Mensaje genérico; sin cambios ni historial parcial | Reintentar |
@@ -332,21 +377,43 @@ AC-19 a AC-24 (vista de filas y copia sobre ella) quedan retirados sin haberse i
 - [ ] AC-42 Dado un teléfono real, cuando desliza el dedo sobre la grilla o sobre un bloque sin seleccionar, la página se desplaza y no cambia nada; cuando toca en vacío se crea un bloque seleccionado y arrastrando su borde amplía el horario del día.
 - [ ] AC-43 (RN-06, RN-07, RN-10) Dado lo editado en el calendario, cuando envía, guarda borrador, aplica a varias semanas, elige un punto de partida o cambia de semana con cambios, entonces se comporta como en los AC-01, AC-02, AC-05, AC-06, AC-12 y AC-13.
 
-### Fase 3: jerarquía de la pantalla
+### Fase 3: recepción solo consulta y ratificación
 
-- [ ] AC-44 (RN-10) Dada una semana sin registro con horario habitual, cuando abre la pantalla y pulsa «Enviar horario» y «Solo esta semana», entonces queda enviada en 2 pasos; con «4 semanas» quedan enviadas las cuatro, también en 2 pasos.
-- [ ] AC-45 (RN-10) Dada una semana con semana anterior enviada, cuando pulsa «Semana anterior», «Enviar horario» y «Solo esta semana» o «4 semanas», entonces queda enviado lo de la semana anterior en 3 pasos, sin abrir menús ni desplazarse para encontrar esos controles.
-- [ ] AC-46 (RN-10, RN-17) Dada una semana editable, entonces «Mi horario habitual» y «Semana anterior» están visibles sin abrir nada; al pulsar uno carga lo mismo que antes y muestra su origen en una sola línea; sin origen está deshabilitado; si había ediciones o contenido propio, «Deshacer» restaura intervalos y opción.
-- [ ] AC-47 Dada una semana editable, entonces arriba del calendario está «Enviar horario» como único botón con relleno principal y «Guardar borrador» discreto (ausente si está enviada); no existe «Aplicar a» ni hay botones, controles o textos de ayuda bajo la grilla.
-- [ ] AC-48 Dada una semana editable recién abierta, entonces no se muestran la lista de semanas, el texto de ayuda, el aviso de reemplazo, «Enviarás la semana sin horarios.», «Deshacer» ni resultados o errores; las horas fuera del rango solo aparecen con «Ver las 24 horas».
-- [ ] AC-49 Dado un viewport de 1366x650 (portátil de 1366x768) al 100 %, cuando abre la pantalla como psicólogo o como recepción con un profesional elegido, entonces sin desplazar se ven «Enviar horario», los controles de reutilizar, la cabecera de días y la grilla de 07:00 a 09:00.
-- [ ] AC-50 (RN-07) Dada una semana editable, cuando pulsa «Enviar horario», entonces se abre la confirmación y nada se envía; «Solo esta semana» envía solo esa; «4 semanas» envía la semana en edición y las posteriores, nunca más de 4 ni una bloqueada, con el botón diciendo cuántas son si quedan menos; «Cancelar» o `Escape` no envía, conserva los cambios y devuelve el foco a «Enviar horario».
-- [ ] AC-51 (RN-07) Dada la confirmación, cuando una semana que un botón enviaría tiene otro horario guardado o enviado, se nombra junto a ese botón en «Se reemplazará el horario de: <rangos>.»; con la semana vacía se muestra «Enviarás la semana sin horarios.»; si no aplican, no aparecen.
-- [ ] AC-52 (RN-04, negativo) Dada una semana de solo lectura, entonces se ven «Semana», estado y motivo, y no hay «Enviar horario», «Guardar borrador», «Partir de», «Deshacer» ni ayuda; mientras se guarda no se puede enviar otra vez.
-- [ ] AC-53 Dada una semana editable, entonces el texto de ayuda está oculto; el botón «Ayuda del calendario» lo muestra y lo oculta con clic, toque, `Enter` y espacio.
-- [ ] AC-54 Dado solo el teclado y 360 px de ancho, cuando elige semana, punto de partida, edita y envía desde la confirmación, entonces lo completa sin desplazamiento horizontal y sin perder el foco; cambiar de semana con cambios sin guardar pide confirmación.
+- [ ] AC-55 (RN-18, negativo) Dada recepción, cuando abre un profesional ajeno, entonces no ve «Partir de», publicar, borrador, editor ni ratificación, y una llamada directa a la acción con cualquier `intent` y cualquier semana se rechaza sin escribir.
+- [ ] AC-56 (RN-18, negativo) Dada recepción consultando una semana en borrador o sin registro, entonces no recibe del servidor sus intervalos ni sugerencias; una publicada o confirmada se ve, con «No reservable» si no está confirmada.
+- [ ] AC-57 (RN-18) Dados admin o superadmin, editan y publican por cualquiera, también fuera de plazo; el psicólogo y la recepción marcada editan solo lo propio en semanas abiertas; un id ajeno o un `user` se rechaza.
+- [ ] AC-58 (RN-18) Dada recepción, ve «Disponibilidad» en el menú y puede abrirla; `user` y quien no tiene sesión no.
+- [ ] AC-59 (RN-20) Dado un psicólogo con la semana siguiente publicada, cuando pulsa «Se mantiene» (un clic), entonces queda «Confirmada», existe un evento con quién, cuándo, semana, revisión e intervalos, y el contenido y su fecha de publicación no cambian.
+- [ ] AC-60 (RN-22) Dada la semana siguiente sin publicar con un horario sugerido o en borrador, cuando pulsa «Se mantiene», entonces queda publicada y confirmada en la misma operación, con su historial.
+- [ ] AC-61 (RN-22) Dada esa semana, cuando pulsa «Hacer cambios», edita y pulsa «Confirmar con cambios», entonces quedan confirmados los intervalos nuevos; «Cancelar» restaura lo anterior sin escribir.
+- [ ] AC-62 (RN-20, RN-21, negativo) Dado un horario publicado a una o varias semanas, guardado como borrador o solo sugerido, entonces ninguna figura «Confirmada» ni hay eventos de ratificación.
+- [ ] AC-63 (RN-20, negativo) Dado lo cargado por administración, queda «Publicada»; admin o superadmin no tienen «Se mantiene» sobre otro, y la llamada directa o una inserción con `confirmed_by` distinto del profesional se rechaza.
+- [ ] AC-64 (RN-21) Dada una semana confirmada, cuando su contenido cambia (por el profesional o por administración), entonces vuelve a «Publicada» y el evento anterior se conserva; publicar lo mismo la deja confirmada.
+- [ ] AC-65 (RN-22) Dado el viernes previo a las 18:00:00 de Lima ya alcanzado, el profesional puede «Se mantiene» sobre lo publicado, pero no cambiarlo ni confirmar una semana sin publicar; a las 17:59:59 puede ambas cosas.
+- [ ] AC-66 (RN-08, negativo) Dada una revisión que cambió desde que se cargó la pantalla, ratificar se rechaza con «El horario cambió mientras tanto. Recarga la página.» sin escribir; dos ratificaciones de la misma revisión dejan un solo evento.
+- [ ] AC-67 (RN-22, negativo) Dada una semana pasada o posterior a la siguiente, no se ofrece ratificar y la acción lo rechaza.
+- [ ] AC-68 Dada una base desechable con `0013`, cuando se aplica `0015`, entonces crea la tabla sin modificar datos, las semanas enviadas quedan sin ratificación y el down la revierte.
 
-### Fase 4: aviso y quién falta
+### Fase 4: plantilla y publicar varias semanas
+
+- [ ] AC-69 (RN-23) Dado un psicólogo, cuando pulsa «Guardar como plantilla», entonces «Mi plantilla» carga esos intervalos en cualquier semana y hay un registro con quién, cuándo, anterior y nuevo; guardar lo mismo no registra nada; publicar semanas no cambia la plantilla.
+- [ ] AC-70 (RN-23) Dado un profesional sin plantilla guardada, «Mi plantilla» está deshabilitada aunque tenga semanas publicadas; una semana sin registro abre vacía.
+- [ ] AC-71 (RN-18, RN-23, negativo) Dado un id ajeno o recepción, guardar la plantilla se rechaza sin escribir; si la plantilla cambió desde que se cargó, se rechaza con el mensaje de recarga.
+- [ ] AC-72 (RN-24) Dada una semana abierta, «Solo esta semana», «4», «12» y «24 semanas» publican exactamente esa cantidad de semanas consecutivas desde la mostrada; ninguna queda confirmada por publicarse.
+- [ ] AC-73 (RN-24) Dado «Hasta una fecha», publica desde la semana mostrada hasta la que contiene la fecha; una fecha anterior o más allá del tope no se puede confirmar y la acción rechaza más de 26 semanas o una fuera del horizonte.
+- [ ] AC-74 (RN-24, RN-21) Dadas semanas destino con otro horario, el diálogo dice cuántas se reemplazan y cuántas dejan de estar confirmadas; «Cancelar» o `Escape` no publica.
+- [ ] AC-75 (RN-07, RN-08, negativo) Dado que una de las semanas destino cambió, no se escribe ninguna.
+
+### Fase 5: pantalla en 2 o 3 pasos y turnos
+
+- [ ] AC-76 (RN-26) Los cuatro casos de la tabla de pasos se completan en 1, 3, 2 y 3 pasos, sin abrir menús ni desplazarse.
+- [ ] AC-77 (RN-26) Dada una semana editable, hay un solo botón con relleno principal, arriba, con el texto que corresponde a su estado; «Guardar borrador», «Guardar como plantilla», «Copiar un día», «Ver las 24 horas» y «Ayuda» están en «⋯»; bajo la grilla no hay controles ni textos.
+- [ ] AC-78 (RN-26) Dado un viewport de 1366x650, como psicólogo y como admin con profesional elegido, se ven sin desplazar la acción principal, «Partir de», la cabecera de días y dos horas de grilla.
+- [ ] AC-79 Dado solo el teclado y 360 px, puede elegir semana, confirmar, publicar y usar todo el menú sin desplazamiento horizontal ni perder el foco; cada estado se lee como texto.
+- [ ] AC-80 (RN-25) Dado un día vacío, un clic a las 15:10 crea 15:00 a 15:40 y «Agregar» crea 10:00 a 10:40; el arrastre y las flechas mueven de a 20 minutos; el editor acepta 09:50; un bloque guardado 09:10 no cambia si no se toca.
+- [ ] AC-81 (RN-25) Dado un sábado, admite lo mismo que los demás días y «Lunes a sábado» lo incluye al copiar.
+
+### Fase 6: aviso y quién falta
 
 - [ ] AC-14 (RN-11) Dado un profesional sin la semana siguiente enviada y plazo abierto, cuando abre `/dashboard` o «Mi horario», entonces ve el aviso con el rango y la fecha límite; un borrador no lo quita.
 - [ ] AC-15 (RN-02) Dado el plazo vencido sin envío, entonces el aviso cambia al texto de vencido.
@@ -354,7 +421,7 @@ AC-19 a AC-24 (vista de filas y copia sobre ella) quedan retirados sin haberse i
 - [ ] AC-17 (RN-11) Dada recepción o administración, cuando abre «Disponibilidad», entonces ve «Faltan n de m» para la semana siguiente y cada profesional con su estado, puede cambiar de semana y el enlace abre ese profesional y semana.
 - [ ] AC-18 (negativo) Dado un psicólogo o un `user`, entonces no se consulta ni se muestra la lista.
 
-### Fase 5: generar bloques
+### Fase 7: generar bloques
 
 - [ ] AC-25 (RN-13) Dado 09:00 a 12:00, 50 minutos, lunes y miércoles, la vista previa muestra 09:00-09:50, 09:50-10:40 y 10:40-11:30, y al confirmar cada día los recibe sin guardar.
 - [ ] AC-26 (RN-13, negativo) Dada una duración no positiva o mayor que el rango, rango invertido, superposición o más de 500 intervalos, no se agrega nada y se muestra el mensaje; sin días no se puede confirmar.
@@ -377,6 +444,14 @@ AC-19 a AC-24 (vista de filas y copia sobre ella) quedan retirados sin haberse i
 | RN-15 | `utils/calendar.ts`, `scheduleSchema` | AC-31, AC-33 | utils, componentes |
 | RN-16 | `visibleRange` | AC-27, AC-39 | utils, componente |
 | RN-17 | `AvailabilityView` | AC-38 | `AvailabilityView.test.tsx` |
+| RN-18 | `lib/roles.ts`, `Access` | AC-55 a AC-58, AC-71 | roles, navegación, página, acción, servicio |
+| RN-19 | `WeekState.confirmedAt` | AC-56, AC-59, AC-64 | servicio, componente |
+| RN-20, RN-21 | `availability_week_confirmations` | AC-59, AC-62 a AC-64, AC-68 | servicio, acción, SQL desechable |
+| RN-22 | `intent: "confirm"` | AC-60, AC-61, AC-65 a AC-67 | schema, acción, componente |
+| RN-23 | `availability_schedules`, `availability_changes` | AC-69 a AC-71 | servicio, acción, componente |
+| RN-24 | `saveWeeksSchema`, `PublishDialog` | AC-72 a AC-75 | weeks, schema, diálogo |
+| RN-25 | `utils/calendar.ts` | AC-80, AC-81 | calendar, grilla, copia |
+| RN-26 | `WeekActionsMenu`, vista | AC-76 a AC-79 | componentes y UAT |
 
 ## Tests
 
@@ -403,10 +478,14 @@ Rutas sin prefijo: `modules/availability/`. Reloj siempre inyectado o con `vi.se
 | AC-38, AC-43 | `components/AvailabilityView.test.tsx` | deshacer por tipo de cambio; los casos de fase 1 adaptados a la grilla y al editor sin debilitar sus comprobaciones. El caso «no envía un intervalo incompleto» pasa a que el editor no lo aplica; el rechazo del servidor sigue en el schema |
 | AC-27, AC-41, AC-42 | UAT manual (jsdom no calcula diseño ni desplazamiento táctil) | ratón, 360 px, teléfono real, tableta |
 | AC-25, AC-26 | `utils/generateBlocks.test.ts`, `components/GenerateBlocksDialog.test.tsx` | ejemplo, resto descartado, contiguo, cada rechazo |
-| AC-44, AC-45, AC-50, AC-51 | `components/SubmitWeeksDialog.test.tsx`, `components/AvailabilityView.test.tsx` | foco inicial, cada botón llama a `onConfirm` con sus semanas, 4, menos de 4 y sin posteriores, rango cubierto, avisos solo si aplican y junto a su botón, cancelar y `Escape` sin llamar; en la vista, envío en 2 y 3 pulsaciones desde la apertura |
-| AC-53 | `components/WeekCalendar.test.tsx` | cerrada por defecto, el clic en `summary` abre y cierra, nombre accesible, ausente en solo lectura y deshabilitado (`Enter`, espacio y toque son nativos: UAT) |
-| AC-46 a AC-48, AC-52 | `components/AvailabilityView.test.tsx` | punto de partida visible y de una pulsación, textos de origen, deshacer, un solo botón principal, sin «Aplicar a» ni textos bajo la grilla, nada condicional al abrir, `Select` de semana, borrador directo, solo lectura. Los casos de las fases 1 y 2 se adaptan según la tabla sin debilitar sus comprobaciones |
-| AC-45, AC-49, AC-53, AC-54 | UAT manual (jsdom no calcula diseño) | 1366x650 como psicólogo y como recepción, conteo de pasos, 360 px, teclado y teléfono real (incluida la ayuda) |
+| AC-55 a AC-58 | `lib/roles.test.ts`, `lib/navigation.test.ts`, página, acción, servicio | matriz completa con y sin marca, cada `intent` por rol, borrador y sugerencias ausentes en `read`, menú |
+| AC-59 a AC-67 | schema, servicio, acción, `components/AvailabilityView.test.tsx` | confirmar con y sin cambios, sin registro, borrador, por otro, 17:59:59 y 18:00:00, revisión vieja, repetido, semana fuera de rango, invalidación |
+| AC-63, AC-68 | SQL en base desechable, con orden expresa | constraint, clave primaria, up y down |
+| AC-69 a AC-71 | servicio, acción, componente | guardar, sin cambios, ajeno, desactualizada, sin plantilla |
+| AC-72 a AC-75 | `utils/weeks.test.ts`, schema, `components/PublishDialog.test.tsx`, vista | cada cantidad, fecha a mitad de semana, cambio de año, tope 26 y 27, conteo de reemplazos, cancelar |
+| AC-76, AC-77, AC-79 | `components/WeekActionsMenu.test.tsx`, vista | pulsaciones por caso, único botón principal, cada ítem del menú, estados como texto |
+| AC-80, AC-81 | `utils/calendar.test.ts`, `components/WeekCalendar.test.tsx`, `components/CopyDialog.test.tsx` | pasos de 20, 40 por defecto, 10:00 y 15:00, 09:10 intacto, sábado |
+| AC-76, AC-78, AC-79 | UAT manual (jsdom no calcula diseño) | 1366x650, conteo de pasos, 360 px, teléfono real |
 
 Las pruebas con `getDb` mockeado no ejecutan SQL: la atomicidad de AC-09, los constraints y la migración se comprueban en una base local o desechable con orden expresa; si no, se informan como NO EJECUTADO.
 
@@ -418,18 +497,27 @@ Las pruebas con `getDb` mockeado no ejecutan SQL: la atomicidad de AC-09, los co
 | Esquema de base de datos | Schema y servicio | SQL en base desechable | Envío múltiple | No aplica | Up y down solo en base local o desechable |
 | Pantalla semanal, calendario, aviso y bloques | Utils y componentes | No | UAT por fase | Sin permisos nuevos | No |
 
-La UAT aceptada de la fase 1 anterior queda como registro; sus casos de editor, guardado y acceso se rehacen sobre el flujo semanal. La fase 2 cambia el editor, así que la UAT de la fase 2 repite sobre el calendario los casos de AC-01 a AC-07, AC-10, AC-12 y AC-13. AC-09 y AC-11 siguen pendientes y se prueban sobre la nueva pantalla. La fase 3 cambia cómo se elige la semana y cómo se envía: su UAT repite AC-01, AC-02, AC-05, AC-06, AC-12 y AC-13 adaptados.
+La UAT aceptada de la fase 1 anterior queda como registro; sus casos de editor, guardado y acceso se rehacen sobre el flujo semanal. La fase 2 cambia el editor, así que la UAT de la fase 2 repite sobre el calendario los casos de AC-01 a AC-07, AC-10, AC-12 y AC-13. AC-09 y AC-11 siguen pendientes y se prueban sobre la nueva pantalla. La UAT de la fase 3 usa un usuario de recepción, uno de psicólogo y uno de administración, y repite AC-07, AC-08 y AC-10 con la matriz nueva; requiere `0015` en la base de pruebas. La de las fases 4 y 5 repite AC-02, AC-05, AC-06, AC-12 y AC-13 adaptados.
 
 ## Reutilización
 
-- `lib/roles.ts` (`can`), `lib/auth.ts` (`getActor`, `requirePermission`), `lib/db.ts` (`getDb`), sin modificarlos.
+- `lib/roles.ts` (`can`; solo cambia la matriz, fase 3), y, sin modificarlos, `lib/auth.ts` (`getActor`, `requirePermission`) y `lib/db.ts` (`getDb`).
+- `saveWeeks` (se extiende con `confirm`, sin otra vía de escritura), `availability_schedules` y `availability_changes` para la plantilla, con el patrón de `saveSchedule` que existió en la fase 1 anterior; `DropdownMenu` y `Dialog` instalados.
 - `scheduleSchema`, `listProfessionals`, `getProfessional`, `getSchedule`, la condición `IS_PROFESSIONAL`, `AvailabilityError` y el patrón de sentencia única con historial de `availability.service.ts`.
 - Editor de intervalos y selector de profesional de `AvailabilityView.tsx`.
 - `Intl.DateTimeFormat` con America/Lima, como en `CatalogHistorySheet.tsx`; sin librería de fechas.
 
+## Archivos sensibles
+
+Fase 3. Las fases 4 y 5 no tocan rutas sensibles. No hay cambios de gobierno.
+
+- `db/migrations/0015_availability_confirmations.sql`
+- `lib/roles.ts`
+- `lib/roles.test.ts`
+
 ## Plan de tareas
 
-Rutas sin prefijo: `modules/availability/`. Las fases 2 a 5 se entregan por separado. Las fases 2 y 3 no tocan archivos sensibles.
+Rutas sin prefijo: `modules/availability/`. Cada fase se entrega y aprueba por separado.
 
 ### Fase 1
 Enviar la semana (15 archivos)
@@ -450,14 +538,33 @@ Vista calendario (11 archivos)
 - [x] T20 — Componer en la vista semanal, deshacer y retirar las tarjetas por día · archivos: `components/AvailabilityView.tsx`, `components/AvailabilityView.test.tsx` · depende de: T17, T18, T19 · secuencial
 
 ### Fase 3
-Jerarquía de la pantalla (6 archivos)
+Recepción solo consulta y ratificación (16 archivos)
 
-- [ ] T21 — Confirmación de envío · archivos: `components/SubmitWeeksDialog.tsx`, `components/SubmitWeeksDialog.test.tsx` · depende de: — · paralelo (con T22)
-- [ ] T22 — Ayuda (i) plegable y barra de controles del calendario en una línea · archivos: `components/WeekCalendar.tsx`, `components/WeekCalendar.test.tsx` · depende de: — · paralelo (con T21)
-- [ ] T23 — Reordenar la vista: semana y acción arriba, «Partir de» y «Deshacer» en la barra del calendario, origen corto y envío con confirmación · archivos: `components/AvailabilityView.tsx`, `components/AvailabilityView.test.tsx` · depende de: T21, T22 · secuencial
+- [ ] T24 — Permisos y menú · archivos: `lib/roles.ts`, `lib/roles.test.ts`, `lib/navigation.ts`, `lib/navigation.test.ts` · depende de: — · secuencial (base)
+- [ ] T25 — Migración de ratificaciones · archivos: `db/migrations/0015_availability_confirmations.sql` · depende de: — · paralelo (con T26)
+- [ ] T26 — Schema, tipos, lectura por acceso y ratificación atómica · archivos: `schemas/availability.schema.ts`, `schemas/availability.schema.test.ts`, `types/availability.types.ts`, `services/availability.service.ts`, `services/availability.service.test.ts` · depende de: T24 · paralelo (con T25)
+- [ ] T27 — Acción: acceso por registro y `confirm` · archivos: `actions/availability.actions.ts`, `actions/availability.actions.test.ts` · depende de: T24, T26 · secuencial
+- [ ] T28 — Ruta y vista: solo lectura de recepción, estados y «Se mantiene» / «Hacer cambios» · archivos: `app/dashboard/availability/page.tsx`, `app/dashboard/availability/page.test.tsx`, `components/AvailabilityView.tsx`, `components/AvailabilityView.test.tsx` · depende de: T25, T27 · secuencial
 
 ### Fase 4
-Aviso y quién falta (15 archivos)
+Plantilla y publicar varias semanas (13 archivos)
+
+- [ ] T29 — Horizonte, semanas destino, schema y retiro del habitual deducido · archivos: `utils/weeks.ts`, `utils/weeks.test.ts`, `schemas/availability.schema.ts`, `schemas/availability.schema.test.ts` · depende de: — · secuencial (base)
+- [ ] T30 — Plantilla con historial · archivos: `services/availability.service.ts`, `services/availability.service.test.ts`, `types/availability.types.ts` · depende de: T29 · paralelo (con T32)
+- [ ] T31 — Acción de plantilla y horizonte · archivos: `actions/availability.actions.ts`, `actions/availability.actions.test.ts` · depende de: T30 · paralelo (con T32)
+- [ ] T32 — Diálogo de publicación · archivos: `components/PublishDialog.tsx`, `components/PublishDialog.test.tsx` · depende de: T29 · paralelo (con T30, T31)
+- [ ] T33 — Integrar plantilla y publicación · archivos: `components/AvailabilityView.tsx`, `components/AvailabilityView.test.tsx` · depende de: T31, T32 · secuencial
+
+### Fase 5
+Pantalla en 2 o 3 pasos y turnos de 40 minutos (10 archivos)
+
+- [ ] T34 — Turnos de 40 y pasos de 20 · archivos: `utils/calendar.ts`, `utils/calendar.test.ts` · depende de: — · secuencial (base)
+- [ ] T35 — Grilla y copia · archivos: `components/WeekCalendar.tsx`, `components/WeekCalendar.test.tsx`, `components/CopyDialog.tsx`, `components/CopyDialog.test.tsx` · depende de: T34 · paralelo (con T36)
+- [ ] T36 — Menú «⋯» y ayuda · archivos: `components/WeekActionsMenu.tsx`, `components/WeekActionsMenu.test.tsx` · depende de: — · paralelo (con T34, T35)
+- [ ] T37 — Reordenar la vista · archivos: `components/AvailabilityView.tsx`, `components/AvailabilityView.test.tsx` · depende de: T35, T36 · secuencial
+
+### Fase 6
+Aviso y quién falta (posterior; 15 archivos)
 
 - [ ] T6 — Instalar `alert` · archivos: `components/ui/alert.tsx` · depende de: — · secuencial (base)
 - [ ] T7 — Estado de envíos por semana · archivos: `services/availability.service.ts`, `services/availability.service.test.ts`, `server.ts` · depende de: — · paralelo (con T8, T9)
@@ -465,8 +572,8 @@ Aviso y quién falta (15 archivos)
 - [ ] T9 — Lista de quién falta · archivos: `components/SubmissionStatusList.tsx`, `components/SubmissionStatusList.test.tsx` · depende de: — · paralelo
 - [ ] T10 — Integrar en ambas rutas y revalidar `/dashboard` · archivos: `index.ts`, `app/dashboard/page.tsx`, `app/dashboard/page.test.tsx`, `app/dashboard/availability/page.tsx`, `app/dashboard/availability/page.test.tsx`, `actions/availability.actions.ts`, `actions/availability.actions.test.ts` · depende de: T7, T8, T9 · secuencial
 
-### Fase 5
-Generar bloques (6 archivos)
+### Fase 7
+Generar bloques (posterior; 6 archivos)
 
 - [ ] T11 — Lógica de bloques · archivos: `utils/generateBlocks.ts`, `utils/generateBlocks.test.ts` · depende de: — · secuencial (base)
 - [ ] T14 — Diálogo de bloques · archivos: `components/GenerateBlocksDialog.tsx`, `components/GenerateBlocksDialog.test.tsx` · depende de: T11 · secuencial
@@ -474,26 +581,17 @@ Generar bloques (6 archivos)
 
 ## Preguntas abiertas
 
-Si se aprueba la spec sin cambios, vale el valor propuesto. Las 1 a 4 son propuestas del orquestador, no requisitos del usuario.
+Las preguntas 1 a 16 quedaron resueltas con su valor propuesto al aprobarse e implementarse las fases 1 y 2, salvo lo que esta revisión sustituye; 17 y 18 se retiran. Si se aprueba la spec sin cambios, vale el valor propuesto.
 
-1. (Propuesta del orquestador) Pasado el plazo, ¿el psicólogo queda sin poder enviar y lo carga recepción o administración, con registro? Propuesto: sí (RN-04, RN-05).
-2. (Propuesta del orquestador) ¿El psicólogo puede modificar lo enviado hasta el plazo? Propuesto: sí, reenviando.
-3. (Propuesta del orquestador) ¿Hay estado borrador además de enviado? Propuesto: sí, con «Guardar borrador» opcional (RN-06). Alternativa más simple: solo «Enviar».
-4. (Propuesta del orquestador) ¿Qué pasa con el horario recurrente de `0011`? Propuesto: se conserva sin edición y solo prellena la primera semana (RN-10).
-5. ¿Recepción puede cargar la semana en curso y las 4 abiertas, pero ninguna pasada? Propuesto: sí.
-6. Un recepcionista o admin marcado como psicólogo, ¿puede enviar su propio horario fuera de plazo por tener `submit-any`? Propuesto: sí, queda registrado.
-7. Tras el viernes 18:00, ¿las 4 semanas se cuentan desde la subsiguiente? Propuesto: sí (RN-03).
-8. ¿Se puede enviar una semana sin horarios («no atiendo»)? Propuesto: sí.
-9. ¿Los feriados alteran el plazo? Propuesto: no.
-10. ¿Recepción necesita además el aviso de faltantes en «Inicio»? Propuesto: no; la lista está en «Disponibilidad».
-11. ¿Sirve el orden de fases (envío, calendario, jerarquía, aviso, generar bloques)? Propuesto: sí. «Generar bloques» no cabe en la fase 2.
-12. (Propuesta, pendiente de confirmar) ¿Qué es la «programación habitual»? Propuesto: la semana que más se repite entre las últimas 4 enviadas; en empate, la más reciente; sin historial, el horario de `0011`; sin nada, vacío (RN-10). Una semana enviada sin horarios cuenta como cualquier otra.
-13. ¿Sirve el paso de 30 minutos al arrastrar? Propuesto: sí (RN-14). Alternativa: 15 minutos, más fino pero más difícil de acertar, sobre todo en táctil.
-14. ¿Sirve mostrar de 07:00 a 21:00 por defecto? Propuesto: sí (RN-16); es un supuesto, no se conoce el horario del centro.
-15. En táctil, ¿sirve que un toque cree el bloque y luego se arrastre su borde, en vez de crear arrastrando en vacío? Propuesto: sí; así deslizar el dedo sigue desplazando la página.
-16. Al copiar un bloque sobre un horario ocupado, ¿no copiar en ningún día es lo esperado? Propuesto: sí (RN-12). Copiar un día sí reemplaza.
-17. (Fase 3) Para enviar en 3 pasos como máximo, la confirmación ofrece solo «Solo esta semana» o «4 semanas»; ¿sirve dejar de elegir 2 o 3 semanas sueltas? Propuesto: sí. Si la pantalla abre en una semana con menos de tres posteriores, el segundo botón envía las que haya y lo dice.
-18. (Fase 3) ¿Sirve que la ayuda (i) se abra en la propia página y se cierre con el mismo botón (`<details>` nativo)? Propuesto: sí. Alternativa: `npx shadcn@latest add popover` (flotante, cierra con `Escape` o al pulsar fuera; sin dependencias nuevas, un archivo más en `components/ui/`).
+19. (Fase 4) ¿Sirve un tope de 26 semanas (unos seis meses) para publicar? Propuesto: sí.
+20. (Fase 3) Si vence el viernes 18:00 sin ratificar, ¿puede el psicólogo ratificar después sin cambios (también lo cargado por administración)? Propuesto: sí (RN-22); si no, esa semana nunca sería reservable.
+21. (Fase 3) ¿«Publicar» solo la semana siguiente deja pendiente confirmarla? Propuesto: sí (RN-20); la acción principal de esa semana es confirmar.
+22. (Fase 3) ¿Se ratifica solo la semana en curso y la siguiente, no más adelante? Propuesto: sí.
+23. (Fase 5) ¿A qué hora termina la mañana? Propuesto (supuesto): 13:00; «Agregar» encadena turnos y, si el siguiente terminaría después de las 13:00 y no hay nada desde las 15:00, lo crea a las 15:00.
+24. (Fase 4) Al publicar varias semanas, ¿se reemplazan también las confirmadas, con aviso? Propuesto: sí. Alternativa: saltarlas.
+25. (Fase 3) ¿Recepción no debe ver borradores? Propuesto: no los ve (RN-18).
+26. (Fase 4) ¿Administración puede editar la plantilla de un psicólogo? Propuesto: sí; no habilita reserva.
+27. (Fase 3) La recepción marcada como psicólogo pierde la carga propia fuera de plazo. Propuesto: correcto.
 
 ## Definition of Done
 
