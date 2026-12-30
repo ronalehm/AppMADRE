@@ -80,16 +80,16 @@ describe("CopyDialog", () => {
     expect(screen.getByText("Se reemplazará el horario del martes y miércoles.")).toBeTruthy();
   });
 
-  it("marks Monday to Friday except the source day", () => {
+  it("marks Monday to Saturday except the source day (AC-81)", () => {
     setup([wednesday], { weekday: 3 });
 
-    press("Sábado 16 ene");
-    press("Lunes a viernes");
+    press("Domingo 17 ene");
+    press("Lunes a sábado");
 
-    for (const day of ["Lunes 11 ene", "Martes 12 ene", "Jueves 14 ene", "Viernes 15 ene"]) {
+    for (const day of ["Lunes 11 ene", "Martes 12 ene", "Jueves 14 ene", "Viernes 15 ene", "Sábado 16 ene"]) {
       expect(isPressed(day)).toBe("true");
     }
-    expect(isPressed("Sábado 16 ene")).toBe("false");
+    expect(isPressed("Domingo 17 ene")).toBe("false");
     expect(screen.queryByRole("button", { name: "Miércoles 13 ene" })).toBeNull();
   });
 
@@ -130,7 +130,7 @@ describe("CopyDialog", () => {
 
     press("Martes 12 ene");
     press("Copiar");
-    press("Lunes a viernes");
+    press("Lunes a sábado");
 
     expect(screen.queryByRole("alert")).toBeNull();
   });

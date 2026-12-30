@@ -18,7 +18,7 @@ import type { Interval, Schedule } from "../types/availability.types";
 import { copyBlock, copyDay, overlappingDays, WEEKDAYS } from "../utils/calendar";
 import { addDays, dayLabel } from "../utils/weeks";
 
-const WORKDAYS = [1, 2, 3, 4, 5];
+const WORKDAYS = [1, 2, 3, 4, 5, 6];
 const dayList = new Intl.ListFormat("es", { type: "conjunction" });
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -102,7 +102,7 @@ export function CopyDialog({ schedule, weekStart, source, onCopy, onClose }: Cop
           className="h-11 self-start justify-self-start"
           onClick={() => choose(WORKDAYS.filter((weekday) => weekday !== from))}
         >
-          Lunes a viernes
+          Lunes a sábado
         </Button>
 
         {replaced.length > 0 && <p className="text-sm">{`Se reemplazará el horario del ${nameDays(replaced)}.`}</p>}

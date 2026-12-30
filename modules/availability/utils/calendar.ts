@@ -1,7 +1,7 @@
 import { scheduleSchema } from "../schemas/availability.schema";
 import type { Interval, Schedule } from "../types/availability.types";
 
-// Pure editing rules of the week calendar (RN-12, RN-14 to RN-16). Times are minutes from 00:00.
+// Pure editing rules of the week calendar (RN-12, RN-14 to RN-16, RN-25). Times are minutes from 00:00.
 // A block is identified by its value. Blocks an edit does not touch keep their reference, and an edit that
 // changes nothing returns the very same schedule.
 
@@ -11,7 +11,8 @@ export type Range = { from: number; to: number };
 export const WEEKDAYS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
 export const shortDay = (name: string) => name.charAt(0).toUpperCase() + name.slice(1, 3);
 
-export const STEP = 30;
+export const STEP = 20;
+const TURN = 40;
 export const DAY_END = 23 * 60 + 59;
 
 export const toMinutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
@@ -55,10 +56,10 @@ export function createBlock(schedule: Schedule, weekday: number, anchor: number,
   const gapEnd = Math.min(DAY_END, ...day.filter((block) => block.start > from).map((block) => block.start));
 
   const first = Math.floor(Math.min(from, to) / STEP) * STEP;
-  const last = anchor === pointer ? first + 2 * STEP : Math.ceil(Math.max(from, to) / STEP) * STEP;
+  const last = anchor === pointer ? first + TURN : Math.ceil(Math.max(from, to) / STEP) * STEP;
   const start = Math.max(first, gapStart);
   const end = Math.min(last, gapEnd);
-  // The last half hour of the day is one minute short of the minimum.
+  // The last step of the day is one minute short of the minimum.
   const longEnough = end - start >= STEP || (end === DAY_END && start <= DAY_END + 1 - STEP);
   return longEnough ? toSchedule([...schedule, toBlock(weekday, start, end)]) : null;
 }
@@ -76,7 +77,7 @@ export function moveTarget(block: Interval, weekday: number, delta: number): Int
 export const moveBlock = (schedule: Schedule, block: Interval, weekday: number, delta: number): Schedule | null =>
   replace(schedule, block, moveTarget(block, weekday, delta));
 
-// Stops at the neighbour and at 30 minutes, so it never overlaps.
+// Stops at the neighbour and at one step, so it never overlaps.
 export function resizeBlock(schedule: Schedule, block: Interval, edge: "start" | "end", delta: number): Schedule {
   const shift = snap(delta);
   if (shift === 0) return schedule;
@@ -109,15 +110,14 @@ export function updateBlock(
   return updated ? { schedule: updated } : { error: "overlap" };
 }
 
-// RN-12: 09:00 to 10:00 on an empty day, else after the latest block with its duration. Null when the day is full.
+// RN-25: a turn at 10:00 on an empty day, else after the latest block. One that would end after 13:00 goes to
+// 15:00 when nothing reaches past that time. Null when the day is full.
 export function addDefaultBlock(schedule: Schedule, weekday: number): Schedule | null {
-  const latest = ofDay(schedule, weekday)
-    .toSorted((a, b) => a.end.localeCompare(b.end))
-    .at(-1);
-  const start = latest ? toMinutes(latest.end) : 9 * 60;
-  const duration = latest ? start - toMinutes(latest.start) : 60;
+  const ends = ofDay(schedule, weekday).map((block) => toMinutes(block.end));
+  const next = ends.length > 0 ? Math.max(...ends) : 10 * 60;
+  const start = next + TURN > 13 * 60 && next <= 15 * 60 ? 15 * 60 : next;
   if (start >= DAY_END) return null;
-  return toSchedule([...schedule, toBlock(weekday, start, Math.min(start + duration, DAY_END))]);
+  return toSchedule([...schedule, toBlock(weekday, start, Math.min(start + TURN, DAY_END))]);
 }
 
 // RN-12: replaces the target days. An empty day is not copied.

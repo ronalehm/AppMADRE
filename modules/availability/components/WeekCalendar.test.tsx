@@ -1,5 +1,5 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { createRef, useState, type Ref } from "react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { createRef, useState, type ReactNode, type Ref } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Interval, Schedule } from "../types/availability.types";
@@ -8,6 +8,8 @@ import { WeekCalendar, type WeekCalendarHandle } from "./WeekCalendar";
 const MONDAY = "lunes 11 ene";
 const morning = { weekday: 1, start: "09:00", end: "10:00" };
 const late = { weekday: 1, start: "11:00", end: "12:00" };
+// What a tap on 09:00 creates (RN-25).
+const turn = { weekday: 1, start: "09:00", end: "09:40" };
 
 const change = vi.fn();
 const select = vi.fn();
@@ -51,6 +53,9 @@ type Options = {
   readOnly?: boolean;
   disabled?: boolean;
   handle?: Ref<WeekCalendarHandle>;
+  weekStart?: string;
+  origin?: string | null;
+  actions?: ReactNode;
 };
 
 function Harness({ schedule: initial = [], selected: initialSelected = null, handle, ...props }: Options) {
@@ -151,6 +156,76 @@ describe("WeekCalendar layout", () => {
   });
 });
 
+describe("WeekCalendar toolbar (AC-92, AC-93)", () => {
+  const help = () => screen.queryByRole("button", { name: "Ayuda del calendario" });
+
+  it("shows the parent actions, a pressable «Ver 24 h» and the help button", () => {
+    show({ actions: <button type="button">Deshacer</button> });
+    const fullDay = screen.getByRole("button", { name: "Ver las 24 horas" });
+
+    expect(screen.getByRole("button", { name: "Deshacer" })).toBeTruthy();
+    expect(fullDay.textContent).toBe("Ver 24 h");
+    expect(fullDay.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(fullDay);
+    expect(fullDay.getAttribute("aria-pressed")).toBe("true");
+    expect(help()!.getAttribute("title")).toBe("Ayuda del calendario");
+  });
+
+  it("opens the gestures in a dialog that Escape closes, giving the focus back", async () => {
+    show();
+    expect(screen.queryByText(/Arrastra en un espacio vacío/)).toBeNull();
+
+    help()!.focus();
+    fireEvent.click(help()!);
+    const dialog = await screen.findByRole("dialog", { name: "Ayuda del calendario" });
+    expect(dialog.textContent).toContain("Arrastra en un espacio vacío para crear un horario");
+    fireEvent.keyDown(dialog, { key: "Escape" });
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(help()));
+  });
+
+  it("shows where the suggested schedule comes from, only when told", () => {
+    show({ origin: "Habitual registrado." });
+    expect(screen.getByText("Habitual registrado.")).toBeTruthy();
+    cleanup();
+
+    show({ origin: null });
+    expect(screen.queryByText("Habitual registrado.")).toBeNull();
+  });
+
+  it("keeps «Ver las 24 horas» and drops the help in a read-only week (AC-91)", () => {
+    show({ readOnly: true });
+    expect(screen.getByRole("button", { name: "Ver las 24 horas" })).toBeTruthy();
+    expect(help()).toBeNull();
+  });
+
+  it("gives the compact day buttons an accessible name and a title", () => {
+    show({ schedule: [morning] });
+    for (const name of [`Agregar horario el ${MONDAY}`, `Copiar a… el horario del ${MONDAY}`]) {
+      const button = screen.getByRole("button", { name });
+      expect(button.textContent).toBe("");
+      expect(button.getAttribute("title")).toBe(name);
+    }
+  });
+
+  it("draws a faint line every 20 minutes (RN-25)", () => {
+    show();
+    const lines = column().style.backgroundImage;
+    expect(lines).toContain("16px");
+    expect(lines).toContain("32px");
+    expect(lines).not.toContain("24px");
+  });
+
+  it("says why a block cannot be moved above the grid, not under it", () => {
+    show({ schedule: [morning, { weekday: 1, start: "10:00", end: "11:00" }] });
+    key(block("09:00", "10:00"), "ArrowDown");
+    const message = screen.getByText("Ese horario se superpone con otro del lunes 11 ene.");
+
+    expect(message.compareDocumentPosition(column()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
 describe("WeekCalendar mouse", () => {
   it.each([
     ["09:00", "12:00"],
@@ -170,10 +245,10 @@ describe("WeekCalendar mouse", () => {
     expect(capture).toHaveBeenCalledWith(1);
   });
 
-  it("creates an hour from the half hour clicked (AC-28)", () => {
+  it("creates 40 minutes from the 20 minute step clicked (AC-80)", () => {
     show();
     click(column(), "15:10");
-    expect(change).toHaveBeenCalledExactlyOnceWith([{ weekday: 1, start: "15:00", end: "16:00" }]);
+    expect(change).toHaveBeenCalledExactlyOnceWith([{ weekday: 1, start: "15:00", end: "15:40" }]);
   });
 
   it("resizes by either edge (AC-29)", () => {
@@ -195,7 +270,7 @@ describe("WeekCalendar mouse", () => {
     show({ schedule: [{ weekday: 1, start: "09:10", end: "10:00" }] });
     drag(block("09:10", "10:00"), "09:30", "11:30", 1, 3);
 
-    expect(change).toHaveBeenCalledExactlyOnceWith([{ weekday: 3, start: "11:00", end: "11:50" }]);
+    expect(change).toHaveBeenCalledExactlyOnceWith([{ weekday: 3, start: "11:20", end: "12:10" }]);
     expect(select).not.toHaveBeenCalled();
   });
 
@@ -299,12 +374,12 @@ describe("WeekCalendar mouse", () => {
 });
 
 describe("WeekCalendar touch and pen", () => {
-  it.each(["touch", "pen"])("creates an hour and selects it with a %s tap (AC-42)", (type) => {
+  it.each(["touch", "pen"])("creates a turn and selects it with a %s tap (AC-42)", (type) => {
     show();
     click(column(), "09:00", type);
 
-    expect(change).toHaveBeenCalledExactlyOnceWith([morning]);
-    expect(select).toHaveBeenCalledExactlyOnceWith(morning, undefined);
+    expect(change).toHaveBeenCalledExactlyOnceWith([turn]);
+    expect(select).toHaveBeenCalledExactlyOnceWith(turn, undefined);
   });
 
   it("only deselects with a tap on empty space while a block is selected", () => {
@@ -369,17 +444,17 @@ describe("WeekCalendar keyboard and header", () => {
     block("09:00", "10:00").focus();
 
     key(block("09:00", "10:00"), "ArrowDown");
-    expect(document.activeElement).toBe(block("09:30", "10:30"));
-    key(block("09:30", "10:30"), "ArrowUp");
+    expect(document.activeElement).toBe(block("09:20", "10:20"));
+    key(block("09:20", "10:20"), "ArrowUp");
     key(block("09:00", "10:00"), "ArrowDown", true);
-    expect(document.activeElement).toBe(block("09:00", "10:30"));
-    key(block("09:00", "10:30"), "ArrowRight");
+    expect(document.activeElement).toBe(block("09:00", "10:20"));
+    key(block("09:00", "10:20"), "ArrowRight");
 
-    expect(document.activeElement).toBe(block("09:00", "10:30", "martes 12 ene"));
+    expect(document.activeElement).toBe(block("09:00", "10:20", "martes 12 ene"));
     expect(column("martes 12 ene").className).not.toContain("hidden");
-    expect(screen.getByText("martes 12 ene, de 09:00 a 10:30.").getAttribute("aria-live")).toBe("polite");
-    key(block("09:00", "10:30", "martes 12 ene"), "ArrowLeft");
-    expect(change).toHaveBeenLastCalledWith([{ weekday: 1, start: "09:00", end: "10:30" }]);
+    expect(screen.getByText("martes 12 ene, de 09:00 a 10:20.").getAttribute("aria-live")).toBe("polite");
+    key(block("09:00", "10:20", "martes 12 ene"), "ArrowLeft");
+    expect(change).toHaveBeenLastCalledWith([{ weekday: 1, start: "09:00", end: "10:20" }]);
   });
 
   it.each(["altKey", "ctrlKey", "metaKey"])("leaves the arrows with %s to the browser", (modifier) => {
@@ -416,7 +491,10 @@ describe("WeekCalendar keyboard and header", () => {
   it("adds the default block from the day header and warns when the day is full (AC-35)", () => {
     show({ schedule: [{ weekday: 2, start: "22:00", end: "23:59" }] });
     fireEvent.click(screen.getByRole("button", { name: `Agregar horario el ${MONDAY}` }));
-    expect(change).toHaveBeenLastCalledWith([morning, { weekday: 2, start: "22:00", end: "23:59" }]);
+    expect(change).toHaveBeenLastCalledWith([
+      { weekday: 1, start: "10:00", end: "10:40" },
+      { weekday: 2, start: "22:00", end: "23:59" },
+    ]);
 
     fireEvent.click(screen.getByRole("button", { name: "Agregar horario el martes 12 ene" }));
 
@@ -472,6 +550,7 @@ describe("WeekCalendar locked (AC-40)", () => {
     const shown = within(column()).getByText(`${MONDAY}, de 09:00 a 10:00`);
 
     expect(container.querySelector("[data-handle]")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ayuda del calendario" }) === null).toBe("readOnly" in options);
     expect(screen.queryByRole("button", { name: /Agregar|Copiar|de 09:00/ })).toBeNull();
     drag(column(), "14:00", "16:00");
     drag(shown, "09:00", "14:00");

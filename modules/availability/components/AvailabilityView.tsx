@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, useTransition, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 
 import {
   AlertDialog,
@@ -26,10 +26,10 @@ import { sameBlock } from "../utils/calendar";
 import { addDays, OPEN_WEEKS, scheduleKey, weekRange } from "../utils/weeks";
 import { BlockEditor } from "./BlockEditor";
 import { CopyDialog, type CopySource } from "./CopyDialog";
+import { SendDialog } from "./SendDialog";
 import { WeekCalendar, type WeekCalendarHandle } from "./WeekCalendar";
 
 const STATUS_LABELS: Record<WeekStatus, string> = { none: "Sin enviar", draft: "Borrador", submitted: "Enviada" };
-const MAX_WEEKS = 4;
 
 const GENERIC_ERROR = "No se pudo completar la acción. Inténtalo de nuevo.";
 
@@ -59,15 +59,26 @@ function initialDraft({ locked, status, intervals, usual }: WeekState): Draft {
   return { schedule: usual?.intervals ?? [], option: usual ? "usual" : "manual", edited: false };
 }
 
-function originText({ usual, previous }: WeekState, option: Option | null, isOwn: boolean) {
+// Where what was suggested comes from (RN-10).
+function originText({ usual, previous }: WeekState, option: Option | null) {
   if (option === "usual" && usual) {
-    const subject = isOwn ? "Tu horario habitual" : "Horario habitual";
-    return usual.from === "recurring"
-      ? `${subject} registrado. Aún no enviado.`
-      : `${subject}, tomado de la semana del ${weekRange(usual.from)}. Aún no enviado.`;
+    return usual.from === "recurring" ? "Habitual registrado." : `Habitual: semana del ${weekRange(usual.from)}.`;
   }
-  if (option === "previous" && previous) return `Copiado de la semana del ${weekRange(previous.from)}. Aún no enviado.`;
+  if (option === "previous" && previous) return `Copiado de la semana del ${weekRange(previous.from)}.`;
   return null;
+}
+
+// «Partir de»: one segmented control; narrow screens read the short text.
+const START_ITEM =
+  "h-auto min-h-11 min-w-0 px-2 aria-pressed:bg-card aria-pressed:font-semibold aria-pressed:shadow-sm sm:px-3";
+
+function StartLabel({ short, full }: { short: string; full: string }) {
+  return (
+    <>
+      <span className="sm:hidden">{short}</span>
+      <span className="hidden sm:inline">{full}</span>
+    </>
+  );
 }
 
 type WeekPlannerProps = {
@@ -78,7 +89,6 @@ type WeekPlannerProps = {
 };
 
 function WeekPlanner({ professionalId, weeks: loaded, initialWeek, isOwn }: WeekPlannerProps) {
-  const id = useId();
   const [synced, setSynced] = useState(loaded);
   const [weeks, setWeeks] = useState(loaded);
   const [selected, setSelected] = useState(() => {
@@ -92,7 +102,7 @@ function WeekPlanner({ professionalId, weeks: loaded, initialWeek, isOwn }: Week
   });
   const week = weeks.find((other) => other.weekStart === selected) ?? weeks[0];
   const [draft, setDraft] = useState(() => initialDraft(week));
-  const [applyTo, setApplyTo] = useState([week.weekStart]);
+  const [confirming, setConfirming] = useState(false);
   const [undo, setUndo] = useState<Undo>();
   const [undone, setUndone] = useState(false);
   const [block, setBlock] = useState<Interval | null>(null);
@@ -101,6 +111,7 @@ function WeekPlanner({ professionalId, weeks: loaded, initialWeek, isOwn }: Week
   const [requested, setRequested] = useState<string>();
   const [pending, startSave] = useTransition();
   const calendar = useRef<WeekCalendarHandle>(null);
+  const weekTrigger = useRef<HTMLButtonElement>(null);
   const calendarArea = useRef<HTMLDivElement>(null);
   const startInput = useRef<HTMLInputElement>(null);
   const focusStart = useRef(false);
@@ -116,12 +127,17 @@ function WeekPlanner({ professionalId, weeks: loaded, initialWeek, isOwn }: Week
   const canEdit = editable && !pending;
   const expired = weeks.indexOf(week) < weeks.length - OPEN_WEEKS;
   const range = weekRange(week.weekStart);
-  const origin = originText(week, option, isOwn);
-  const targets = weeks.filter((other) => !other.locked && applyTo.includes(other.weekStart));
-  const replaced = targets.filter(
-    (other) => other.status !== "none" && scheduleKey(other.intervals) !== scheduleKey(schedule),
-  );
-  const validTargets = targets.length >= 1 && targets.length <= MAX_WEEKS;
+  const origin = originText(week, option);
+  const dirty = scheduleKey(schedule) !== scheduleKey(initialDraft(week).schedule);
+  const status = dirty && week.status !== "none" ? "Cambios sin enviar" : STATUS_LABELS[week.status];
+  const lateNotice = (index: number) => index < weeks.length - OPEN_WEEKS;
+  // The consecutive weeks this actor can write, from the one on screen (RN-26).
+  const ahead = weeks.slice(weeks.indexOf(week));
+  const firstLocked = ahead.findIndex((other) => other.locked);
+  const sendable = ahead.slice(0, firstLocked < 0 ? undefined : firstLocked).slice(0, OPEN_WEEKS);
+  // weeks[0] is the current week, so this is the next one (RN-03).
+  const next = weeks[1];
+  const reminder = isOwn && next && next !== week && next.status !== "submitted" ? next : undefined;
 
   useEffect(() => {
     // The editor may not be on screen yet when a block is opened with the keyboard.
@@ -149,14 +165,13 @@ function WeekPlanner({ professionalId, weeks: loaded, initialWeek, isOwn }: Week
     if (!next) return;
     setSelected(weekStart);
     setDraft(initialDraft(next));
-    setApplyTo([weekStart]);
     setUndo(undefined);
     settle();
   }
 
   function choose(weekStart: string) {
     if (weekStart === week.weekStart) return;
-    if (scheduleKey(schedule) !== scheduleKey(initialDraft(week).schedule)) return setRequested(weekStart);
+    if (dirty) return setRequested(weekStart);
     open(weekStart);
   }
 
@@ -204,11 +219,8 @@ function WeekPlanner({ professionalId, weeks: loaded, initialWeek, isOwn }: Week
     setUndone(true);
   }
 
-  function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
-    const intent = submitter?.value === "draft" ? "draft" : "submit";
-    const sent = intent === "draft" ? [week] : targets;
+  // A draft takes the week on screen; sending takes the ones chosen in the dialog.
+  function save(intent: "draft" | "submit", sent: WeekState[]) {
     const intervals = schedule;
     setBlock(null);
     setUndone(false);
@@ -252,72 +264,112 @@ function WeekPlanner({ professionalId, weeks: loaded, initialWeek, isOwn }: Week
     });
   }
 
-  const itemClass = "h-auto min-h-11 aria-pressed:border-primary";
-
   return (
-    <form onSubmit={save} className="flex min-w-0 flex-col gap-4">
-      <fieldset disabled={pending} className="flex min-w-0 flex-col gap-4">
-        <div className="flex flex-col gap-2">
-          <ToggleGroup
-            aria-label="Semana"
-            variant="outline"
-            className="w-full flex-wrap"
-            value={[week.weekStart]}
-            onValueChange={([next]) => next && choose(next as string)}
+    // The parent lays these out: the week shares its row with the title and the professional.
+    <>
+      <div className="flex min-w-0 flex-col gap-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <Select
+            items={weeks.map((other) => ({ value: other.weekStart, label: weekRange(other.weekStart) }))}
+            value={week.weekStart}
+            disabled={pending}
+            onValueChange={(value) => value && choose(value)}
           >
-            {weeks.map((other, index) => {
-              const late = index < weeks.length - OPEN_WEEKS;
-              return (
-                <ToggleGroupItem
-                  key={other.weekStart}
-                  value={other.weekStart}
-                  className={`${itemClass} flex-col gap-1 py-2`}
-                  aria-label={`Semana del ${weekRange(other.weekStart)}, ${STATUS_LABELS[other.status]}${late ? ", Plazo vencido" : ""}`}
-                >
-                  <span>{weekRange(other.weekStart)}</span>
-                  <Badge variant={other.status === "submitted" ? "default" : "secondary"}>
-                    {STATUS_LABELS[other.status]}
-                  </Badge>
-                  {late && <Badge variant="destructive">Plazo vencido</Badge>}
-                </ToggleGroupItem>
-              );
-            })}
-          </ToggleGroup>
-          <p className="text-sm text-muted-foreground">
-            {!expired
-              ? `Envía antes del viernes ${deadlineDay(week.weekStart)} a las 18:00.`
-              : editable
-                ? "El plazo de esta semana venció."
-                : `El plazo de la semana del ${range} venció. Pide a recepción que lo cargue.`}
-          </p>
+            <SelectTrigger ref={weekTrigger} aria-label="Semana" className="font-semibold data-[size=default]:h-11">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent align="start" alignItemWithTrigger={false} className="min-w-72">
+              {weeks.map((other, index) => {
+                const late = lateNotice(index) ? "Plazo vencido" : null;
+                const label = STATUS_LABELS[other.status];
+                return (
+                  <SelectItem
+                    key={other.weekStart}
+                    value={other.weekStart}
+                    className="min-h-11"
+                    aria-label={`Semana del ${weekRange(other.weekStart)}, ${label}${late ? `, ${late}` : ""}`}
+                  >
+                    <span className="font-medium">{weekRange(other.weekStart)}</span>
+                    <span className="text-muted-foreground">{late ? `${label} · ${late}` : label}</span>
+                  </SelectItem>
+                );
+              })}
+            </SelectContent>
+          </Select>
+          <Badge variant="secondary">{status}</Badge>
+          {expired && <Badge variant="destructive">Plazo vencido</Badge>}
         </div>
+        <p className="text-sm text-muted-foreground">
+          {!expired
+            ? week.status === "submitted"
+              ? `Puedes actualizarlo hasta el viernes ${deadlineDay(week.weekStart)} a las 18:00.`
+              : `Envía antes del viernes ${deadlineDay(week.weekStart)} a las 18:00.`
+            : editable
+              ? "El plazo de esta semana venció."
+              : `El plazo de la semana del ${range} venció. Pide a recepción que lo cargue.`}
+        </p>
+      </div>
 
-        {editable && (
-          <div className="flex flex-col gap-2">
-            <p id={`${id}-start`} className="text-sm font-medium">
-              Partir de
-            </p>
-            <ToggleGroup
-              aria-labelledby={`${id}-start`}
-              variant="outline"
-              className="w-full flex-wrap"
-              value={option ? [option] : []}
-              onValueChange={([next]) => next && startFrom(next as Option)}
+      {editable && (
+        <div className="ml-auto flex items-center justify-end gap-2 max-sm:w-full">
+          {week.status !== "submitted" && (
+            <Button
+              type="button"
+              variant="ghost"
+              className="h-11"
+              disabled={pending}
+              focusableWhenDisabled
+              onClick={() => save("draft", [week])}
             >
-              <ToggleGroupItem value="usual" className={itemClass} disabled={!week.usual}>
-                {isOwn ? "Mi horario habitual" : "Horario habitual"}
-              </ToggleGroupItem>
-              <ToggleGroupItem value="previous" className={itemClass} disabled={!week.previous}>
-                Semana anterior
-              </ToggleGroupItem>
-              <ToggleGroupItem value="manual" className={itemClass}>
-                Armar manualmente
-              </ToggleGroupItem>
-            </ToggleGroup>
-            {origin && <p className="text-sm text-muted-foreground">{origin}</p>}
-          </div>
-        )}
+              Guardar borrador
+            </Button>
+          )}
+          <Button
+            type="button"
+            className="h-11 px-6 aria-disabled:opacity-50"
+            aria-haspopup="dialog"
+            disabled={pending}
+            focusableWhenDisabled
+            onClick={() => setConfirming(true)}
+          >
+            Enviar horario
+          </Button>
+        </div>
+      )}
 
+      {reminder && (
+        <div className="flex w-full flex-wrap items-center justify-between gap-x-3 rounded-lg bg-warning-soft px-3 text-sm">
+          <p className="py-1">
+            {lateNotice(1)
+              ? `Falta enviar tu horario del ${weekRange(reminder.weekStart)}. El plazo venció. Pide a recepción que lo cargue.`
+              : `Falta enviar tu horario del ${weekRange(reminder.weekStart)}. Vence el viernes ${deadlineDay(reminder.weekStart)} a las 18:00.`}
+          </p>
+          <Button
+            type="button"
+            variant="ghost"
+            className="h-11 font-semibold"
+            disabled={pending}
+            onClick={() => {
+              // This notice goes away with its week on screen; the focus stays on the selector.
+              weekTrigger.current?.focus();
+              choose(reminder.weekStart);
+            }}
+          >
+            Ver semana
+          </Button>
+        </div>
+      )}
+
+      {result && (
+        <p
+          role={result.ok ? "status" : "alert"}
+          className={result.ok ? "w-full text-sm" : "w-full text-sm text-destructive"}
+        >
+          {result.message}
+        </p>
+      )}
+
+      <div className="flex w-full min-w-0 flex-col gap-3">
         <div ref={calendarArea} className={CALENDAR_AREA}>
           <WeekCalendar
             ref={calendar}
@@ -329,15 +381,52 @@ function WeekPlanner({ professionalId, weeks: loaded, initialWeek, isOwn }: Week
             onCopyDay={(weekday) => setCopying({ weekday })}
             readOnly={!editable}
             disabled={pending}
+            origin={editable ? origin : null}
             actions={
               <>
+                {editable && (
+                  <ToggleGroup
+                    aria-label="Partir de"
+                    spacing={1}
+                    className="grid w-full grid-cols-3 bg-secondary p-1 sm:flex sm:w-fit"
+                    disabled={pending}
+                    value={option ? [option] : []}
+                    onValueChange={([value]) => value && startFrom(value as Option)}
+                  >
+                    <ToggleGroupItem
+                      value="usual"
+                      className={START_ITEM}
+                      disabled={!week.usual}
+                      aria-label={isOwn ? "Mi horario habitual" : "Horario habitual"}
+                    >
+                      <StartLabel short="Habitual" full={isOwn ? "Mi horario habitual" : "Horario habitual"} />
+                    </ToggleGroupItem>
+                    <ToggleGroupItem
+                      value="previous"
+                      className={START_ITEM}
+                      disabled={!week.previous}
+                      aria-label="Semana anterior"
+                    >
+                      <StartLabel short="Anterior" full="Semana anterior" />
+                    </ToggleGroupItem>
+                    <ToggleGroupItem value="manual" className={START_ITEM} aria-label="Desde cero">
+                      Desde cero
+                    </ToggleGroupItem>
+                  </ToggleGroup>
+                )}
                 {undone && (
                   <p ref={focusOnMount} tabIndex={-1} className="rounded-md px-1 text-sm focus-visible:ring-3">
                     Cambio deshecho.
                   </p>
                 )}
                 {undo && (
-                  <Button type="button" variant="outline" className="h-11" onClick={() => restore(undo.draft)}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-11"
+                    disabled={pending}
+                    onClick={() => restore(undo.draft)}
+                  >
                     Deshacer
                   </Button>
                 )}
@@ -378,74 +467,16 @@ function WeekPlanner({ professionalId, weeks: loaded, initialWeek, isOwn }: Week
             onClose={() => setCopying(undefined)}
           />
         )}
+      </div>
 
-        {editable && (
-          <div className="flex flex-col gap-2">
-            <p id={`${id}-apply`} className="text-sm font-medium">
-              Aplicar a
-            </p>
-            <ToggleGroup
-              multiple
-              aria-labelledby={`${id}-apply`}
-              variant="outline"
-              className="w-full flex-wrap"
-              value={applyTo}
-              onValueChange={(next) => {
-                setApplyTo(next as string[]);
-                setResult(undefined);
-              }}
-            >
-              {weeks
-                .filter((other) => !other.locked)
-                .map((other) => (
-                  <ToggleGroupItem
-                    key={other.weekStart}
-                    value={other.weekStart}
-                    className={itemClass}
-                    aria-label={`Aplicar a la semana del ${weekRange(other.weekStart)}`}
-                  >
-                    {weekRange(other.weekStart)}
-                  </ToggleGroupItem>
-                ))}
-            </ToggleGroup>
-            <Button
-              type="button"
-              variant="ghost"
-              className="h-11 self-start"
-              onClick={() => {
-                setApplyTo(weeks.slice(-OPEN_WEEKS).map((other) => other.weekStart));
-                setResult(undefined);
-              }}
-            >
-              Las 4 semanas
-            </Button>
-            {!validTargets && <p className="text-sm text-destructive">{`Elige de 1 a ${MAX_WEEKS} semanas.`}</p>}
-            {replaced.length > 0 && (
-              <p className="text-sm">
-                {`Se reemplazará el horario de: ${replaced.map((other) => weekRange(other.weekStart)).join(", ")}.`}
-              </p>
-            )}
-            {schedule.length === 0 && <p className="text-sm">Enviarás la semana sin horarios.</p>}
-          </div>
-        )}
-      </fieldset>
-
-      {result && (
-        <p role={result.ok ? "status" : "alert"} className={result.ok ? "text-sm" : "text-sm text-destructive"}>
-          {result.message}
-        </p>
-      )}
-      {editable && (
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit" className="h-11 px-6" disabled={pending || !validTargets}>
-            Enviar horario
-          </Button>
-          {week.status !== "submitted" && (
-            <Button type="submit" value="draft" variant="outline" className="h-11" disabled={pending}>
-              Guardar borrador
-            </Button>
-          )}
-        </div>
+      {confirming && canEdit && (
+        <SendDialog
+          title="Enviar horario"
+          weeks={sendable}
+          schedule={schedule}
+          onConfirm={(targets) => save("submit", targets)}
+          onClose={() => setConfirming(false)}
+        />
       )}
 
       <AlertDialog open={requested !== undefined} onOpenChange={(next) => !next && setRequested(undefined)}>
@@ -471,7 +502,7 @@ function WeekPlanner({ professionalId, weeks: loaded, initialWeek, isOwn }: Week
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </form>
+    </>
   );
 }
 
@@ -481,14 +512,14 @@ function ProfessionalSelect({ professionals, value }: { professionals: Professio
   const items = professionals.map(({ id, name }) => ({ value: id, label: name }));
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex min-w-0 items-center gap-2 max-sm:w-full">
       <Label htmlFor={selectId}>Profesional</Label>
       <Select
         items={items}
         value={value}
         onValueChange={(next) => next && router.replace(`/dashboard/availability?professional=${next}`)}
       >
-        <SelectTrigger id={selectId} className="w-full data-[size=default]:h-11 sm:w-72">
+        <SelectTrigger id={selectId} className="min-w-0 flex-1 data-[size=default]:h-11 sm:w-56 sm:flex-none">
           <SelectValue placeholder="Elige un profesional" />
         </SelectTrigger>
         <SelectContent>
@@ -524,11 +555,11 @@ export function AvailabilityView({
   isOwn = professionals === undefined,
 }: AvailabilityViewProps) {
   return (
-    <div className="flex min-w-0 flex-col gap-4">
+    <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-3">
       <h1 className="text-page-title">{professionals ? "Disponibilidad" : "Mi horario"}</h1>
       {professionals &&
         (professionals.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No hay profesionales registrados.</p>
+          <p className="w-full text-sm text-muted-foreground">No hay profesionales registrados.</p>
         ) : (
           <ProfessionalSelect professionals={professionals} value={professional?.id ?? null} />
         ))}

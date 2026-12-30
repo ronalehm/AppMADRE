@@ -1,7 +1,7 @@
 # Envío semanal de disponibilidad (INC-04A)
 
 - Módulo: availability
-- Estado: borrador
+- Estado: aprobado
 - ID: SPEC-availability-weekly-submission
 - Riesgo: medio en la fase 3 (solo pantalla y reglas de edición del calendario; sin permisos, servidor ni esquema); alto en la fase 4 (quién puede ver y editar, qué horario es reservable y una migración)
 - Ruta: SDD-ADVANCED (disparadores: autorización y permisos; reglas de negocio; esquema de base de datos y migración `0015`)
@@ -425,17 +425,17 @@ AC-19 a AC-24 (vista de filas y copia sobre ella) quedan retirados sin haberse i
 ### Fase 3: pantalla en 2 o 3 pasos y turnos
 
 - [ ] AC-82 (RN-26) Dada una semana abierta editable, los tres casos de la tabla de pasos se completan en 2, 2 y 3 pasos, sin desplazarse.
-- [ ] AC-83 (RN-07, RN-26) Dada una semana editable, cuando pulsa «Enviar horario», entonces no se escribe nada hasta elegir: el diálogo ofrece el botón «Solo esta semana» y, si hay 2 o más editables consecutivas desde la mostrada, «<n> semanas» (máximo 4), cada uno con sus fechas y sus reemplazos, más el aviso de semana vacía; el elegido envía exactamente esas semanas una sola vez; «Cancelar» o `Escape` no envía. No existe «Aplicar a».
-- [ ] AC-90 (RN-26) Dada una semana editable, arriba se ven la semana como selector con el estado de cada opción, el `Badge` de estado, una sola línea de plazo, «Enviar horario» como único botón con relleno principal y, si no está enviada, «Guardar borrador» discreto a su lado; al cambiar el contenido de una semana con borrador o enviada el `Badge` dice «Cambios sin enviar», y al deshacer vuelve al estado anterior. No existe el menú «⋯».
-- [ ] AC-91 (RN-26, negativo) Dada una semana enviada no hay «Guardar borrador»; en una de solo lectura no hay «Enviar horario», «Guardar borrador», «Partir de», «Agregar», «Copiar a…» ni ayuda, y «Ver las 24 horas» funciona.
-- [ ] AC-92 (RN-10, RN-26) Dada una semana editable, la barra del calendario ofrece «Mi horario habitual», «Semana anterior» y «Desde cero» como control segmentado (a 360 px «Habitual», «Anterior» y «Desde cero», con el nombre accesible completo), deshabilitadas las que no tienen origen; aplica con un clic, «Deshacer» aparece según AC-05 y el origen de lo sugerido se lee dentro del calendario.
-- [ ] AC-93 (RN-26) Dada una semana editable, cada día tiene «Agregar» y «Copiar a…» (deshabilitado si está vacío); «Ver las 24 horas» y «Ayuda del calendario» están en la barra del calendario, la ayuda abre un diálogo que se cierra con `Escape` y devuelve el foco; bajo la grilla no hay controles ni textos visibles salvo el editor del bloque seleccionado.
-- [ ] AC-94 (RN-26) Dada la vista propia con la semana siguiente sin enviar y otra semana en pantalla, se ve «Falta enviar…» con el texto según el plazo y «Ver semana» la abre (pidiendo confirmación si hay cambios sin guardar); no se ve si está enviada, si es la mostrada o en la vista de otro profesional.
+- [x] AC-83 (RN-07, RN-26) Dada una semana editable, cuando pulsa «Enviar horario», entonces no se escribe nada hasta elegir: el diálogo ofrece el botón «Solo esta semana» y, si hay 2 o más editables consecutivas desde la mostrada, «<n> semanas» (máximo 4), cada uno con sus fechas y sus reemplazos, más el aviso de semana vacía; el elegido envía exactamente esas semanas una sola vez; «Cancelar» o `Escape` no envía. No existe «Aplicar a».
+- [x] AC-90 (RN-26) Dada una semana editable, arriba se ven la semana como selector con el estado de cada opción, el `Badge` de estado, una sola línea de plazo, «Enviar horario» como único botón con relleno principal y, si no está enviada, «Guardar borrador» discreto a su lado; al cambiar el contenido de una semana con borrador o enviada el `Badge` dice «Cambios sin enviar», y al deshacer vuelve al estado anterior. No existe el menú «⋯».
+- [x] AC-91 (RN-26, negativo) Dada una semana enviada no hay «Guardar borrador»; en una de solo lectura no hay «Enviar horario», «Guardar borrador», «Partir de», «Agregar», «Copiar a…» ni ayuda, y «Ver las 24 horas» funciona.
+- [x] AC-92 (RN-10, RN-26) Dada una semana editable, la barra del calendario ofrece «Mi horario habitual», «Semana anterior» y «Desde cero» como control segmentado (a 360 px «Habitual», «Anterior» y «Desde cero», con el nombre accesible completo), deshabilitadas las que no tienen origen; aplica con un clic, «Deshacer» aparece según AC-05 y el origen de lo sugerido se lee dentro del calendario.
+- [x] AC-93 (RN-26) Dada una semana editable, cada día tiene «Agregar» y «Copiar a…» (deshabilitado si está vacío); «Ver las 24 horas» y «Ayuda del calendario» están en la barra del calendario, la ayuda abre un diálogo que se cierra con `Escape` y devuelve el foco; bajo la grilla no hay controles ni textos visibles salvo el editor del bloque seleccionado.
+- [x] AC-94 (RN-26) Dada la vista propia con la semana siguiente sin enviar y otra semana en pantalla, se ve «Falta enviar…» con el texto según el plazo y «Ver semana» la abre (pidiendo confirmación si hay cambios sin guardar); no se ve si está enviada, si es la mostrada o en la vista de otro profesional.
 - [ ] AC-86 (RN-26) Dado un viewport de 1366x650, como psicólogo y como recepción o admin con profesional elegido, se ven sin desplazar la acción principal, «Partir de», la cabecera de días y la grilla de 07:00 a 13:00.
 - [ ] AC-87 Dado solo el teclado y 360 px, puede elegir semana, reutilizar, copiar un día, abrir la ayuda, guardar borrador y enviar sin desplazamiento horizontal ni perder el foco; cada estado se lee como texto.
-- [ ] AC-80 (RN-25) Dado un día vacío, un clic a las 15:10 crea 15:00 a 15:40 y «Agregar» crea 10:00 a 10:40; con un turno que termina a las 13:00, «Agregar» crea 15:00 a 15:40; el arrastre y las flechas mueven de a 20 minutos; el editor acepta 09:50; un bloque guardado 09:10 no cambia si no se toca.
-- [ ] AC-81 (RN-25) Dado un sábado, admite lo mismo que los demás días y «Lunes a sábado» lo incluye al copiar.
-- [ ] AC-88 (negativo) Dado el diff de la fase, no modifica `lib/`, `db/`, `app/` ni las acciones, servicios, schemas o tipos de `modules/availability/`.
+- [x] AC-80 (RN-25) Dado un día vacío, un clic a las 15:10 crea 15:00 a 15:40 y «Agregar» crea 10:00 a 10:40; con un turno que termina a las 13:00, «Agregar» crea 15:00 a 15:40; el arrastre y las flechas mueven de a 20 minutos; el editor acepta 09:50; un bloque guardado 09:10 no cambia si no se toca.
+- [x] AC-81 (RN-25) Dado un sábado, admite lo mismo que los demás días y «Lunes a sábado» lo incluye al copiar.
+- [x] AC-88 (negativo) Dado el diff de la fase, no modifica `lib/`, `db/`, `app/` ni las acciones, servicios, schemas o tipos de `modules/availability/`.
 
 ### Fase 4: recepción solo consulta y ratificación
 
@@ -592,10 +592,10 @@ Vista calendario (11 archivos)
 ### Fase 3
 Pantalla en 2 o 3 pasos y turnos de 40 minutos (10 archivos)
 
-- [ ] T38 — Turnos de 40 y pasos de 20 · archivos: `utils/calendar.ts`, `utils/calendar.test.ts` · depende de: — · secuencial (base)
-- [ ] T39 — Barra del calendario (24 horas, ayuda, origen), cabecera de día compacta, líneas de 20 y copia «Lunes a sábado» · archivos: `components/WeekCalendar.tsx`, `components/WeekCalendar.test.tsx`, `components/CopyDialog.tsx`, `components/CopyDialog.test.tsx` · depende de: T38 · paralelo (con T41)
-- [ ] T41 — Diálogo de envío con confirmación · archivos: `components/SendDialog.tsx`, `components/SendDialog.test.tsx` · depende de: — · paralelo (con T39)
-- [ ] T42 — Cabecera, estado, plazo, aviso, «Partir de» segmentado y retiro de «Aplicar a» (aquí se verifica el build completo) · archivos: `components/AvailabilityView.tsx`, `components/AvailabilityView.test.tsx` · depende de: T39, T41 · secuencial
+- [x] T38 — Turnos de 40 y pasos de 20 · archivos: `utils/calendar.ts`, `utils/calendar.test.ts` · depende de: — · secuencial (base)
+- [x] T39 — Barra del calendario (24 horas, ayuda, origen), cabecera de día compacta, líneas de 20 y copia «Lunes a sábado» · archivos: `components/WeekCalendar.tsx`, `components/WeekCalendar.test.tsx`, `components/CopyDialog.tsx`, `components/CopyDialog.test.tsx` · depende de: T38 · paralelo (con T41)
+- [x] T41 — Diálogo de envío con confirmación · archivos: `components/SendDialog.tsx`, `components/SendDialog.test.tsx` · depende de: — · paralelo (con T39)
+- [x] T42 — Cabecera, estado, plazo, aviso, «Partir de» segmentado y retiro de «Aplicar a» (aquí se verifica el build completo) · archivos: `components/AvailabilityView.tsx`, `components/AvailabilityView.test.tsx` · depende de: T39, T41 · secuencial
 
 ### Fase 4
 Recepción solo consulta y ratificación (16 archivos)

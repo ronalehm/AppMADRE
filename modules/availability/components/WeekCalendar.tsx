@@ -1,6 +1,6 @@
 "use client";
 
-import { Copy, Plus } from "lucide-react";
+import { Copy, Info, Plus } from "lucide-react";
 import {
   useEffect,
   useImperativeHandle,
@@ -13,6 +13,16 @@ import {
 import { flushSync } from "react-dom";
 
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
 import { blockKey, HOUR_HEIGHT, useBlockDrag } from "../hooks/useBlockDrag";
@@ -34,8 +44,10 @@ import { addDays, dayLabel } from "../utils/weeks";
 
 const COLUMNS = "grid grid-cols-[3.25rem_minmax(0,1fr)] lg:grid-cols-[3.25rem_repeat(7,minmax(0,1fr))]";
 
-// A line on every hour and a fainter one on every half hour.
-const GRID_LINES = `repeating-linear-gradient(to bottom, var(--border) 0 1px, transparent 1px ${HOUR_HEIGHT / 2}px, color-mix(in srgb, var(--border) 45%, transparent) ${HOUR_HEIGHT / 2}px ${HOUR_HEIGHT / 2 + 1}px, transparent ${HOUR_HEIGHT / 2 + 1}px ${HOUR_HEIGHT}px)`;
+// A line on every hour and a fainter one on every step in between (RN-25).
+const STEP_HEIGHT = (HOUR_HEIGHT * STEP) / 60;
+const FAINT = "color-mix(in srgb, var(--border) 45%, transparent)";
+const GRID_LINES = `repeating-linear-gradient(to bottom, var(--border) 0 1px, transparent 1px ${STEP_HEIGHT}px, ${FAINT} ${STEP_HEIGHT}px ${STEP_HEIGHT + 1}px, transparent ${STEP_HEIGHT + 1}px ${STEP_HEIGHT * 2}px, ${FAINT} ${STEP_HEIGHT * 2}px ${STEP_HEIGHT * 2 + 1}px, transparent ${STEP_HEIGHT * 2 + 1}px ${HOUR_HEIGHT}px)`;
 
 const pixels = (minutes: number) => (minutes * HOUR_HEIGHT) / 60;
 
@@ -70,8 +82,10 @@ export type WeekCalendarProps = {
   readOnly?: boolean;
   // While saving.
   disabled?: boolean;
-  // Shown next to «Ver las 24 horas», for «Deshacer» (RN-17).
+  // The start of the toolbar, for «Partir de» and «Deshacer» (RN-17, RN-26).
   actions?: ReactNode;
+  // Where the suggested schedule comes from, shown under the toolbar.
+  origin?: string | null;
   ref?: Ref<WeekCalendarHandle>;
 };
 
@@ -86,6 +100,7 @@ export function WeekCalendar({
   readOnly = false,
   disabled = false,
   actions,
+  origin,
   ref,
 }: WeekCalendarProps) {
   const root = useRef<HTMLDivElement>(null);
@@ -206,22 +221,51 @@ export function WeekCalendar({
   }
 
   const columnVisibility = (weekday: number) => (weekday === view.day ? "block" : "hidden lg:block");
-  const headerButton = "h-11 px-2 text-xs lg:h-7 lg:w-full lg:pointer-coarse:h-11";
+  const headerButton = "size-11 lg:size-7 lg:pointer-coarse:size-11";
 
   return (
     <div ref={root} className="flex min-w-0 flex-col gap-2">
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          className="h-11 aria-pressed:border-primary aria-pressed:bg-primary-soft"
-          aria-pressed={fullDay}
-          onClick={() => setFullDay(!fullDay)}
-        >
-          Ver las 24 horas
-        </Button>
+      <div className="flex flex-wrap items-center gap-2">
         {actions}
+        <div className="ml-auto flex items-center gap-1">
+          <Button
+            type="button"
+            variant="ghost"
+            className="h-11 text-muted-foreground aria-pressed:bg-primary-soft aria-pressed:text-foreground"
+            aria-label="Ver las 24 horas"
+            aria-pressed={fullDay}
+            onClick={() => setFullDay(!fullDay)}
+          >
+            Ver 24 h
+          </Button>
+          {!readOnly && (
+            <Dialog>
+              <DialogTrigger
+                render={<Button type="button" variant="ghost" size="icon" className="size-11 text-muted-foreground" />}
+                aria-label="Ayuda del calendario"
+                title="Ayuda del calendario"
+              >
+                <Info aria-hidden />
+              </DialogTrigger>
+              <DialogContent showCloseButton={false}>
+                <DialogHeader>
+                  <DialogTitle>Ayuda del calendario</DialogTitle>
+                  <DialogDescription>
+                    Arrastra en un espacio vacío para crear un horario; arrastra un bloque para moverlo y sus bordes para
+                    cambiar su duración. En pantalla táctil, toca para crear o seleccionar. Con teclado: Enter edita, las
+                    flechas mueven, Shift con arriba o abajo cambia el fin y Supr quita.
+                  </DialogDescription>
+                </DialogHeader>
+                <DialogFooter>
+                  <DialogClose render={<Button type="button" variant="outline" className="h-11" />}>Cerrar</DialogClose>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+          )}
+        </div>
       </div>
+
+      {origin && <p className="text-sm text-muted-foreground">{origin}</p>}
 
       <ToggleGroup
         aria-label="Día"
@@ -249,44 +293,53 @@ export function WeekCalendar({
       </ToggleGroup>
 
       <div className="rounded-lg border bg-card select-none">
-        <div className={`${COLUMNS} sticky top-0 z-30 rounded-t-lg border-b bg-card`}>
-          <div />
-          {days.map(({ weekday, short, date, name }) => (
-            <div
-              key={weekday}
-              className={`${columnVisibility(weekday)} min-w-0 border-l px-1 py-1.5 text-center`}
-            >
-              <p className="text-sm font-semibold">
-                {short} <span className="font-normal tabular-nums text-muted-foreground">{date}</span>
-              </p>
-              {!locked && (
-                <div className="mt-1 flex justify-center gap-1 lg:flex-col">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className={headerButton}
-                    data-add={weekday}
-                    aria-label={`Agregar horario el ${name}`}
-                    onClick={() => add(weekday)}
-                  >
-                    <Plus aria-hidden />
-                    Agregar
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    className={headerButton}
-                    disabled={!schedule.some((block) => block.weekday === weekday)}
-                    aria-label={`Copiar a… el horario del ${name}`}
-                    onClick={() => onCopyDay(weekday)}
-                  >
-                    <Copy aria-hidden />
-                    Copiar a…
-                  </Button>
+        <div className="sticky top-0 z-30 rounded-t-lg border-b bg-card">
+          <div className={COLUMNS}>
+            <div />
+            {days.map(({ weekday, short, date, name }) => {
+              const addName = `Agregar horario el ${name}`;
+              const copyName = `Copiar a… el horario del ${name}`;
+              return (
+                <div key={weekday} className={`${columnVisibility(weekday)} min-w-0 border-l px-1 py-1 text-center`}>
+                  <p className="text-sm font-semibold">
+                    {short} <span className="font-normal tabular-nums text-muted-foreground">{date}</span>
+                  </p>
+                  {!locked && (
+                    <div className="flex flex-wrap justify-center gap-1">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        className={headerButton}
+                        data-add={weekday}
+                        aria-label={addName}
+                        title={addName}
+                        onClick={() => add(weekday)}
+                      >
+                        <Plus aria-hidden />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className={headerButton}
+                        disabled={!schedule.some((block) => block.weekday === weekday)}
+                        aria-label={copyName}
+                        title={copyName}
+                        onClick={() => onCopyDay(weekday)}
+                      >
+                        <Copy aria-hidden />
+                      </Button>
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
-          ))}
+              );
+            })}
+          </div>
+          {/* Inside the sticky header: in sight wherever the grid is scrolled to, and nothing goes under it. */}
+          <p aria-live="polite" className={message.error ? "border-t px-2 py-1 text-sm text-destructive" : "sr-only"}>
+            {message.text}
+          </p>
         </div>
 
         {/* The margin keeps the first and last hour labels and edge handles inside the card. */}
@@ -399,16 +452,6 @@ export function WeekCalendar({
         </div>
       </div>
 
-      <p aria-live="polite" className={`text-sm ${message.error ? "text-destructive" : "sr-only"}`}>
-        {message.text}
-      </p>
-      {!locked && (
-        <p className="text-sm text-muted-foreground">
-          Arrastra en un espacio vacío para crear un horario; arrastra un bloque para moverlo y sus bordes para cambiar
-          su duración. En pantalla táctil, toca para crear o seleccionar. Con teclado: Enter edita, las flechas mueven,
-          Shift con arriba o abajo cambia el fin y Supr quita.
-        </p>
-      )}
     </div>
   );
 }

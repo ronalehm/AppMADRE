@@ -13,6 +13,7 @@ import {
   resizeBlock,
   sameBlock,
   shortDay,
+  STEP,
   toClock,
   toMinutes,
   updateBlock,
@@ -50,25 +51,27 @@ describe("time conversion", () => {
 });
 
 describe("createBlock", () => {
-  it("covers the half hours dragged over, in both directions (AC-28)", () => {
+  it("covers the 20 minute steps dragged over, in both directions (AC-28, AC-80)", () => {
+    expect(STEP).toBe(20);
     const expected = [block(1, "09:00", "12:00")];
     expect(createBlock([], 1, at("09:00"), at("12:00"))).toEqual(expected);
     expect(createBlock([], 1, at("12:00"), at("09:00"))).toEqual(expected);
-    expect(createBlock([], 1, at("09:10"), at("11:40"))).toEqual(expected);
+    expect(createBlock([], 1, at("09:10"), at("11:50"))).toEqual(expected);
+    expect(createBlock([], 1, at("09:25"), at("10:10"))).toEqual([block(1, "09:20", "10:20")]);
   });
 
-  it("creates 60 minutes from the half hour clicked (AC-28)", () => {
-    expect(createBlock([], 2, at("15:10"), at("15:10"))).toEqual([block(2, "15:00", "16:00")]);
+  it("creates a 40 minute turn from the step clicked (AC-80)", () => {
+    expect(createBlock([], 2, at("15:10"), at("15:10"))).toEqual([block(2, "15:00", "15:40")]);
   });
 
-  it("creates 30 minutes when dragged inside one half hour", () => {
-    expect(createBlock([], 1, at("09:05"), at("09:20"))).toEqual([block(1, "09:00", "09:30")]);
+  it("creates 20 minutes when dragged inside one step (AC-80)", () => {
+    expect(createBlock([], 1, at("09:05"), at("09:15"))).toEqual([block(1, "09:00", "09:20")]);
   });
 
   it("stays within 00:00 and 23:59", () => {
-    expect(createBlock([], 1, at("00:40"), -50)).toEqual([block(1, "00:00", "01:00")]);
+    expect(createBlock([], 1, at("00:40"), -50)).toEqual([block(1, "00:00", "00:40")]);
     expect(createBlock([], 1, at("23:00"), 1600)).toEqual([block(1, "23:00", "23:59")]);
-    expect(createBlock([], 1, at("23:40"), at("23:40"))).toEqual([block(1, "23:30", "23:59")]);
+    expect(createBlock([], 1, at("23:50"), at("23:50"))).toEqual([block(1, "23:40", "23:59")]);
   });
 
   it("stops at the neighbours, leaving them contiguous (RN-15)", () => {
@@ -79,11 +82,11 @@ describe("createBlock", () => {
       schedule[1],
     ]);
     expect(createBlock(schedule, 1, at("10:00"), at("07:00"))?.[1]).toEqual(block(1, "09:10", "10:00"));
-    expect(createBlock(schedule, 1, at("09:15"), at("09:15"))?.[1]).toEqual(block(1, "09:10", "10:00"));
-    expect(createBlock(schedule, 1, at("10:45"), at("10:45"))?.[1]).toEqual(block(1, "10:30", "11:00"));
+    expect(createBlock(schedule, 1, at("09:15"), at("09:15"))?.[1]).toEqual(block(1, "09:10", "09:40"));
+    expect(createBlock(schedule, 1, at("10:45"), at("10:45"))?.[1]).toEqual(block(1, "10:40", "11:00"));
   });
 
-  it("returns null over a block or in a gap under 30 minutes", () => {
+  it("returns null over a block or in a gap under 20 minutes", () => {
     const schedule = [block(1, "09:00", "10:00"), block(1, "10:15", "11:00")];
     expect(createBlock(schedule, 1, at("09:30"), at("12:00"))).toBeNull();
     expect(createBlock(schedule, 1, at("10:05"), at("10:05"))).toBeNull();
@@ -94,14 +97,20 @@ describe("moveBlock", () => {
   const source = block(1, "09:10", "10:00");
 
   it("keeps the duration, snaps the start and changes the day (AC-30)", () => {
-    expect(moveBlock([source], source, 3, 120)).toEqual([block(3, "11:00", "11:50")]);
-    expect(moveBlock([source], source, 1, 125)).toEqual([block(1, "11:00", "11:50")]);
+    expect(moveBlock([source], source, 3, 120)).toEqual([block(3, "11:20", "12:10")]);
+    expect(moveBlock([source], source, 1, 115)).toEqual([block(1, "11:20", "12:10")]);
   });
 
   it("changes nothing without movement (AC-30)", () => {
     const schedule = [source];
     expect(moveBlock(schedule, source, 1, 0)).toBe(schedule);
-    expect(moveBlock(schedule, source, 1, 10)).toBe(schedule);
+    expect(moveBlock(schedule, source, 1, 9)).toBe(schedule);
+  });
+
+  it("moves in 20 minute steps (AC-80)", () => {
+    const turn = block(1, "09:00", "09:40");
+    expect(moveBlock([turn], turn, 1, STEP)).toEqual([block(1, "09:20", "10:00")]);
+    expect(moveBlock([turn], turn, 1, -STEP)).toEqual([block(1, "08:40", "09:20")]);
   });
 
   it("keeps the minutes when only the day changes", () => {
@@ -125,7 +134,7 @@ describe("moveBlock", () => {
   });
 
   it("exposes the target even when it overlaps, for the preview", () => {
-    expect(moveTarget(block(1, "09:00", "10:00"), 2, 90)).toEqual(block(2, "10:30", "11:30"));
+    expect(moveTarget(block(1, "09:00", "10:00"), 2, 90)).toEqual(block(2, "10:40", "11:40"));
   });
 });
 
@@ -139,13 +148,13 @@ describe("resizeBlock", () => {
 
   it("snaps only the edge that moves", () => {
     const odd = block(1, "09:10", "10:05");
-    expect(resizeBlock([odd], odd, "end", 30)).toEqual([block(1, "09:10", "10:30")]);
-    expect(resizeBlock([odd], odd, "start", -30)).toEqual([block(1, "08:30", "10:05")]);
+    expect(resizeBlock([odd], odd, "end", 20)).toEqual([block(1, "09:10", "10:20")]);
+    expect(resizeBlock([odd], odd, "start", -20)).toEqual([block(1, "09:00", "10:05")]);
   });
 
-  it("does not go under 30 minutes nor past the day (AC-29)", () => {
-    expect(resizeBlock([source], source, "end", -600)).toEqual([block(1, "09:00", "09:30")]);
-    expect(resizeBlock([source], source, "start", 600)).toEqual([block(1, "09:30", "10:00")]);
+  it("does not go under 20 minutes nor past the day (AC-29, AC-80)", () => {
+    expect(resizeBlock([source], source, "end", -600)).toEqual([block(1, "09:00", "09:20")]);
+    expect(resizeBlock([source], source, "start", 600)).toEqual([block(1, "09:40", "10:00")]);
     expect(resizeBlock([source], source, "end", 2000)).toEqual([block(1, "09:00", "23:59")]);
     expect(resizeBlock([source], source, "start", -2000)).toEqual([block(1, "00:00", "10:00")]);
   });
@@ -159,19 +168,28 @@ describe("resizeBlock", () => {
   it("changes nothing without movement or room, and never grows a short block while shrinking it", () => {
     const short = block(1, "09:00", "09:10");
     const schedule = [short, block(1, "09:10", "10:00")];
-    expect(resizeBlock(schedule, short, "end", 10)).toBe(schedule);
-    expect(resizeBlock(schedule, short, "end", -30)).toBe(schedule);
-    expect(resizeBlock(schedule, short, "end", 30)).toBe(schedule);
+    expect(resizeBlock(schedule, short, "end", 9)).toBe(schedule);
+    expect(resizeBlock(schedule, short, "end", -20)).toBe(schedule);
+    expect(resizeBlock(schedule, short, "end", 20)).toBe(schedule);
   });
 });
 
-describe("addDefaultBlock (AC-35)", () => {
+describe("addDefaultBlock (AC-35, AC-80)", () => {
   it.each([
-    ["an empty day", [], "09:00", "10:00"],
-    ["after the latest one, same duration", [block(1, "09:00", "10:30")], "10:30", "12:00"],
-    ["cut at 23:59", [block(1, "22:00", "23:30")], "23:30", "23:59"],
+    ["an empty day", [], "10:00", "10:40"],
+    ["after the latest one, always 40 minutes", [block(1, "09:00", "10:30")], "10:30", "11:10"],
+    ["a morning that still ends by 13:00", [block(1, "11:00", "12:20")], "12:20", "13:00"],
+    ["the afternoon when it would end after 13:00", [block(1, "12:00", "12:40")], "15:00", "15:40"],
+    ["the afternoon after a turn ending at 13:00", [block(1, "12:20", "13:00")], "15:00", "15:40"],
+    ["after the latest one when something runs past 15:00", [block(1, "14:00", "15:30")], "15:30", "16:10"],
+    ["a day cut at 23:59", [block(1, "22:00", "23:30")], "23:30", "23:59"],
   ])("adds on %s", (_, schedule: Schedule, start, end) => {
     expect(addDefaultBlock(schedule, 1)).toEqual([...schedule, block(1, start, end)]);
+  });
+
+  it("goes after the latest block, not into the afternoon, when there is something from 15:00", () => {
+    const schedule = [block(1, "09:00", "13:00"), block(1, "16:00", "16:40")];
+    expect(addDefaultBlock(schedule, 1)).toEqual([...schedule, block(1, "16:40", "17:20")]);
   });
 
   it("returns null when the day ends at 23:59", () => {
@@ -179,7 +197,23 @@ describe("addDefaultBlock (AC-35)", () => {
   });
 
   it("ignores other days", () => {
-    expect(addDefaultBlock([block(1, "14:00", "15:00")], 2)?.[1]).toEqual(block(2, "09:00", "10:00"));
+    expect(addDefaultBlock([block(1, "14:00", "15:00")], 2)?.[1]).toEqual(block(2, "10:00", "10:40"));
+  });
+});
+
+describe("saturday (AC-81)", () => {
+  it("takes the same turns and copies as any other day", () => {
+    expect(createBlock([], 6, at("10:00"), at("10:00"))).toEqual([block(6, "10:00", "10:40")]);
+    expect(addDefaultBlock([], 6)).toEqual([block(6, "10:00", "10:40")]);
+    const monday = block(1, "09:00", "09:40");
+    expect(copyDay([monday], 1, [2, 3, 4, 5, 6])?.at(-1)).toEqual(block(6, "09:00", "09:40"));
+  });
+});
+
+describe("untouched blocks (AC-80)", () => {
+  it("keeps a stored 09:10 block as it is when another one changes", () => {
+    const stored = block(1, "09:10", "09:50");
+    expect(addDefaultBlock([stored], 2)?.[0]).toBe(stored);
   });
 });
 
