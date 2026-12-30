@@ -29,3 +29,10 @@ Respondió «sí» a:
 - Host: `ep-noisy-pond-b6hasb2o.c-2.sa-east-1.aws.neon.tech`, indicado y autorizado por el usuario en el chat como base de prueba.
 - No verificado en el panel de Neon por un agente.
 - Migración `0007_persons_patients.sql` aplicada por el usuario. Salida: `SKIP` de `0001` a `0006`, `OK` en `0007`.
+
+## Migración 0011 en la base de prueba de Neon (29/12/2026)
+
+- Migración `0011_availability.sql` aplicada por el usuario el 29/12/2026.
+- Host `ep-noisy-pond-b6hasb2o.c-2.sa-east-1.aws.neon.tech`, base `neondb`. Las dos cadenas de `.env.local`, directa y `-pooler`, apuntan a él, según salida que pegó el usuario.
+- Salida de `npm run db:migrate`: `SKIP` de `0001_app_users.sql` a `0010_catalog_codes.sql`, `OK` en `0011_availability.sql`.
+- Fuente: salida pegada en el chat. No verificado en el panel de Neon por un agente.

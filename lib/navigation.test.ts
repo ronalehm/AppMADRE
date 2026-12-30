@@ -1,4 +1,4 @@
-import { LayoutDashboard, Users } from "lucide-react";
+import { CalendarClock, LayoutDashboard, Users } from "lucide-react";
 import { describe, expect, it } from "vitest";
 import { NAV_ITEMS, type NavItem, UPCOMING_MODULES, visibleNavItems } from "@/lib/navigation";
 import { ROLES } from "@/lib/roles";
@@ -22,12 +22,12 @@ describe("visibleNavItems", () => {
   });
 
   it.each(["admin", "superadmin"] as const)("defaults to NAV_ITEMS for %s", (role) => {
-    expect(visibleNavItems(role)).toEqual([...NAV_ITEMS]);
+    expect(visibleNavItems(role)).toEqual(NAV_ITEMS.filter((item) => item.title !== "Mi horario"));
   });
 });
 
 describe("NAV_ITEMS (CA-52)", () => {
-  it("has Inicio, Nueva atención, Pacientes, Usuarios, Agenda and Servicios, in that order", () => {
+  it("has Inicio, Nueva atención, Pacientes, Usuarios, Agenda, Servicios, Mi horario and Disponibilidad, in that order", () => {
     expect(NAV_ITEMS.map(({ title, href, permission }) => ({ title, href, permission }))).toEqual([
       { title: "Inicio", href: "/dashboard", permission: undefined },
       { title: "Nueva atención", href: "/dashboard/attention/new", permission: "patients:manage" },
@@ -35,6 +35,8 @@ describe("NAV_ITEMS (CA-52)", () => {
       { title: "Usuarios", href: "/dashboard/users", permission: "users:manage" },
       { title: "Agenda", href: "/dashboard/agenda", permission: "agenda:read-all" },
       { title: "Servicios", href: "/dashboard/services", permission: "catalog:read" },
+      { title: "Mi horario", href: "/dashboard/availability", permission: "availability:submit-own" },
+      { title: "Disponibilidad", href: "/dashboard/availability", permission: "availability:submit-any" },
     ]);
   });
 
@@ -56,12 +58,19 @@ describe("NAV_ITEMS (CA-52)", () => {
 
   it.each([
     ["user", ["Inicio"]],
-    ["psychologist", ["Inicio"]],
-    ["reception", ["Inicio", "Nueva atención", "Pacientes", "Agenda", "Servicios"]],
-    ["admin", ["Inicio", "Nueva atención", "Pacientes", "Usuarios", "Agenda", "Servicios"]],
-    ["superadmin", ["Inicio", "Nueva atención", "Pacientes", "Usuarios", "Agenda", "Servicios"]],
+    ["psychologist", ["Inicio", "Mi horario"]],
+    ["reception", ["Inicio", "Nueva atención", "Pacientes", "Agenda", "Servicios", "Disponibilidad"]],
+    ["admin", ["Inicio", "Nueva atención", "Pacientes", "Usuarios", "Agenda", "Servicios", "Disponibilidad"]],
+    ["superadmin", ["Inicio", "Nueva atención", "Pacientes", "Usuarios", "Agenda", "Servicios", "Disponibilidad"]],
   ] as const)("shows %s only its items, in order", (role, titles) => {
     expect(visibleNavItems(role).map((item) => item.title)).toEqual(titles);
+  });
+});
+
+describe("availability entries (AC-09)", () => {
+  it("uses the CalendarClock icon on both", () => {
+    const entries = NAV_ITEMS.filter((item) => item.href === "/dashboard/availability");
+    expect(entries.map((item) => item.icon)).toEqual([CalendarClock, CalendarClock]);
   });
 });
 
