@@ -114,7 +114,9 @@ describe("getPlanningWeeks", () => {
     status,
     intervals,
     revision,
+    submitted_at: status === "submitted" ? new Date("2026-12-18T16:05:00-05:00") : null,
   });
+  const PAST = 8;
   const database = (weeks: object[], recurring?: unknown) =>
     sqlMock.mockResolvedValueOnce(weeks).mockResolvedValueOnce(recurring ? [{ intervals: recurring }] : []);
 
@@ -124,15 +126,17 @@ describe("getPlanningWeeks", () => {
     await getPlanningWeeks(ID, now, false);
 
     const { text, values } = statement();
-    expect(text).toContain("select week_start::text as week_start, intervals, status, revision from availability_weeks");
+    expect(text).toContain(
+      "select week_start::text as week_start, intervals, status, revision, submitted_at from availability_weeks",
+    );
     expect(text).toContain("where professional_id = $ and week_start <= $");
     expect(values).toEqual([ID, "2027-01-25"]);
   });
 
-  it("returns every shown week, empty and unsent without records", async () => {
+  it("returns every shown week after the past ones, empty and unsent without records", async () => {
     database([]);
 
-    const weeks = await getPlanningWeeks(ID, now, false);
+    const weeks = (await getPlanningWeeks(ID, now, false)).slice(PAST);
 
     expect(weeks.map((week) => week.weekStart)).toEqual([
       "2026-12-28",
@@ -150,13 +154,60 @@ describe("getPlanningWeeks", () => {
       usual: null,
       previous: null,
       locked: false,
+      submittedAt: null,
+      past: false,
     });
+  });
+
+  it("AC-112: returns the 8 weeks before the current one first, with what is stored", async () => {
+    database([stored("2026-12-21", "submitted", after, 2), stored("2026-12-14", "draft")]);
+
+    const weeks = await getPlanningWeeks(ID, now, false);
+
+    expect(weeks.map((week) => week.past)).toEqual([...Array(PAST).fill(true), ...Array(5).fill(false)]);
+    expect(weeks[0].weekStart).toBe("2026-11-02");
+    expect(weeks[6]).toMatchObject({ weekStart: "2026-12-14", status: "draft", intervals: before, submittedAt: null });
+    expect(weeks[7]).toMatchObject({
+      weekStart: "2026-12-21",
+      status: "submitted",
+      revision: 2,
+      intervals: after,
+      submittedAt: "2026-12-18T21:05:00.000Z",
+    });
+  });
+
+  it("AC-113: suggests nothing in a past week, even with earlier submitted weeks and a recurring schedule", async () => {
+    database([stored("2026-11-02", "submitted")], before);
+
+    const weeks = await getPlanningWeeks(ID, now, true);
+
+    expect(weeks[1]).toMatchObject({ status: "none", revision: 0, intervals: [], submittedAt: null });
+    expect(weeks.slice(0, PAST).every((week) => week.usual === null && week.previous === null)).toBe(true);
+    expect(weeks[PAST].usual).toEqual({ intervals: before, from: "2026-11-02" });
+  });
+
+  it.each([false, true])("AC-112, AC-114: locks every past week (late load: %s)", async (canLoadLate) => {
+    database([]);
+
+    const weeks = await getPlanningWeeks(ID, now, canLoadLate);
+
+    expect(weeks.slice(0, PAST).every((week) => week.locked)).toBe(true);
+  });
+
+  it("AC-95, AC-104: gives the stored sending date as an ISO instant, only for a submitted week", async () => {
+    database([stored("2027-01-04", "submitted"), stored("2027-01-11", "draft")]);
+
+    const [, submitted, draft, none] = (await getPlanningWeeks(ID, now, false)).slice(PAST);
+
+    expect(submitted.submittedAt).toBe("2026-12-18T21:05:00.000Z");
+    expect(draft.submittedAt).toBeNull();
+    expect(none.submittedAt).toBeNull();
   });
 
   it("returns what is stored and suggests from the submitted weeks, older ones included", async () => {
     database([stored("2027-01-04", "draft", after, 3), stored("2026-12-21", "submitted")], after);
 
-    const [current, draft] = await getPlanningWeeks(ID, now, false);
+    const [current, draft] = (await getPlanningWeeks(ID, now, false)).slice(PAST);
 
     expect(draft).toMatchObject({
       status: "draft",
@@ -171,7 +222,7 @@ describe("getPlanningWeeks", () => {
   it("AC-04: uses the recurring schedule without submitted weeks", async () => {
     database([], before);
 
-    const [first] = await getPlanningWeeks(ID, now, false);
+    const [first] = (await getPlanningWeeks(ID, now, false)).slice(PAST);
 
     expect(first.usual).toEqual({ intervals: before, from: "recurring" });
     expect(first.previous).toBeNull();
@@ -179,9 +230,9 @@ describe("getPlanningWeeks", () => {
 
   it("AC-07, AC-08: locks the expired week unless the actor can load late", async () => {
     database([]);
-    const own = await getPlanningWeeks(ID, now, false);
+    const own = (await getPlanningWeeks(ID, now, false)).slice(PAST);
     database([]);
-    const staff = await getPlanningWeeks(ID, now, true);
+    const staff = (await getPlanningWeeks(ID, now, true)).slice(PAST);
 
     expect(own.map((week) => week.locked)).toEqual([true, false, false, false, false]);
     expect(staff.every((week) => !week.locked)).toBe(true);

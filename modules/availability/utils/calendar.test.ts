@@ -6,6 +6,7 @@ import {
   copyBlock,
   copyDay,
   createBlock,
+  diffSchedule,
   moveBlock,
   moveTarget,
   overlappingDays,
@@ -307,5 +308,65 @@ describe("visibleRange (AC-39)", () => {
 
   it("shows the whole day when asked", () => {
     expect(visibleRange([], true)).toEqual({ from: 0, to: 1440 });
+  });
+});
+
+describe("diffSchedule (AC-101)", () => {
+  const turn = block(1, "09:00", "10:00");
+  const only = { added: [], removed: [], modified: [] };
+
+  it("returns nothing for the same content, whatever the order", () => {
+    const other = block(2, "09:00", "10:00");
+    expect(diffSchedule([], [])).toEqual([]);
+    expect(diffSchedule([turn, other], [{ ...other }, { ...turn }])).toEqual([]);
+  });
+
+  it("tells added from removed, against an empty week too", () => {
+    expect(diffSchedule([], [turn])).toEqual([{ ...only, weekday: 1, added: [turn] }]);
+    expect(diffSchedule([turn], [])).toEqual([{ ...only, weekday: 1, removed: [turn] }]);
+  });
+
+  it("pairs a removed and an added one that overlap, leaving the unchanged out", () => {
+    const kept = block(1, "15:00", "15:40");
+    const longer = block(1, "09:00", "11:00");
+    expect(diffSchedule([turn, kept], [longer, kept])).toEqual([
+      { ...only, weekday: 1, modified: [{ from: turn, to: longer }] },
+    ]);
+  });
+
+  it("does not pair contiguous ones", () => {
+    const next = block(1, "10:00", "11:00");
+    expect(diffSchedule([turn], [next])).toEqual([{ ...only, weekday: 1, added: [next], removed: [turn] }]);
+  });
+
+  it("pairs each one once, by start time, in both directions", () => {
+    const whole = block(1, "09:00", "12:00");
+    const first = block(1, "09:00", "10:00");
+    const last = block(1, "11:00", "12:00");
+    expect(diffSchedule([whole], [last, first])).toEqual([
+      { ...only, weekday: 1, added: [last], modified: [{ from: whole, to: first }] },
+    ]);
+    expect(diffSchedule([last, first], [whole])).toEqual([
+      { ...only, weekday: 1, removed: [last], modified: [{ from: first, to: whole }] },
+    ]);
+  });
+
+  it("counts a change of day as removed and added", () => {
+    const moved = { ...turn, weekday: 2 };
+    expect(diffSchedule([turn], [moved])).toEqual([
+      { ...only, weekday: 1, removed: [turn] },
+      { ...only, weekday: 2, added: [moved] },
+    ]);
+  });
+
+  it("sorts days and times, without touching its input", () => {
+    const sunday = block(7, "09:00", "10:00");
+    const late = block(1, "18:00", "19:00");
+    const after = [sunday, late, turn];
+    expect(diffSchedule([], after)).toEqual([
+      { ...only, weekday: 1, added: [turn, late] },
+      { ...only, weekday: 7, added: [sunday] },
+    ]);
+    expect(after).toEqual([sunday, late, turn]);
   });
 });

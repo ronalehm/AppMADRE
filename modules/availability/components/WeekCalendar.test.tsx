@@ -1,5 +1,5 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { createRef, useState, type ReactNode, type Ref } from "react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { createRef, useState, type Ref } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Interval, Schedule } from "../types/availability.types";
@@ -8,15 +8,20 @@ import { WeekCalendar, type WeekCalendarHandle } from "./WeekCalendar";
 const MONDAY = "lunes 11 ene";
 const morning = { weekday: 1, start: "09:00", end: "10:00" };
 const late = { weekday: 1, start: "11:00", end: "12:00" };
-// What a tap on 09:00 creates (RN-25).
-const turn = { weekday: 1, start: "09:00", end: "09:40" };
 
 const change = vi.fn();
 const select = vi.fn();
+const open = vi.fn();
 const copy = vi.fn();
 const capture = vi.fn();
 
-// jsdom has no layout: every day column is 100px wide and starts at the top of the page.
+const HINT = { touch: "Toca un espacio", pointer: "Haz clic en un espacio" };
+
+// jsdom has no layout: every day column is 100px wide, and heights come from the inline styles with this many
+// pixels per hour. `scrolled` is how far above the viewport the columns start.
+let hourPx = 48;
+let scrolled = 0;
+const px = (length: string) => Number(/\* ([\d.]+)\)/.exec(length)?.[1] ?? 0) * hourPx;
 const originalRect = HTMLElement.prototype.getBoundingClientRect;
 const originalCapture = HTMLElement.prototype.setPointerCapture;
 const originalPointerEvent = window.PointerEvent;
@@ -34,7 +39,9 @@ beforeAll(() => {
   HTMLElement.prototype.setPointerCapture = capture;
   HTMLElement.prototype.getBoundingClientRect = function () {
     const day = Number(this.dataset.day ?? 1);
-    return { left: (day - 1) * 100, right: day * 100, width: 100, top: 0 } as DOMRect;
+    const height = px(this.style.height);
+    const top = px(this.style.top) - scrolled;
+    return { left: (day - 1) * 100, right: day * 100, width: 100, top, height, bottom: top + height } as DOMRect;
   };
 });
 
@@ -44,7 +51,11 @@ afterAll(() => {
   HTMLElement.prototype.getBoundingClientRect = originalRect;
 });
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  hourPx = 48;
+  scrolled = 0;
+});
 afterEach(cleanup);
 
 type Options = {
@@ -54,8 +65,8 @@ type Options = {
   disabled?: boolean;
   handle?: Ref<WeekCalendarHandle>;
   weekStart?: string;
-  origin?: string | null;
-  actions?: ReactNode;
+  fullDay?: boolean;
+  emptyHint?: { touch: string; pointer: string };
 };
 
 function Harness({ schedule: initial = [], selected: initialSelected = null, handle, ...props }: Options) {
@@ -71,11 +82,13 @@ function Harness({ schedule: initial = [], selected: initialSelected = null, han
         change(next);
         setSchedule(next);
       }}
-      onSelect={(block, options) => {
-        select(block, options);
+      onSelect={(block) => {
+        select(block);
         setSelected(block);
       }}
+      onOpen={open}
       onCopyDay={copy}
+      fullDay={false}
       {...props}
     />
   );
@@ -89,8 +102,8 @@ const block = (start: string, end: string, day = MONDAY) =>
 const handle = (of: HTMLElement, edge: "start" | "end") =>
   of.parentElement!.querySelector<HTMLElement>(`[data-handle="${edge}"]`)!;
 
-// The grid starts at 07:00 and an hour is 48px.
-const y = (time: string, from = 7) => (Number(time.slice(0, 2)) * 60 + Number(time.slice(3)) - from * 60) * 0.8;
+// The grid starts at 07:00 unless told.
+const y = (time: string, from = 7) => (Number(time.slice(0, 2)) * 60 + Number(time.slice(3)) - from * 60) * (hourPx / 60) - scrolled;
 const at = (time: string, weekday = 1, pointerType = "mouse") => ({
   clientX: (weekday - 1) * 100 + 50,
   clientY: y(time),
@@ -108,10 +121,13 @@ const drag = (target: Element, from: string, to: string, weekday = 1, toWeekday 
   down(target, from, weekday);
   move(target, to, toWeekday);
   up(target, to, toWeekday);
+  // A mouse also clicks after a drag.
+  fireEvent.click(target, { detail: 1 });
 };
 const click = (target: Element, time: string, type = "mouse") => {
   down(target, time, 1, type);
   up(target, time, 1, type);
+  fireEvent.click(target, { detail: 1 });
 };
 const key = (target: Element, name: string, shiftKey = false) => fireEvent.keyDown(target, { key: name, shiftKey });
 
@@ -125,18 +141,20 @@ describe("WeekCalendar layout", () => {
     expect(screen.getByText("07:00")).toBeTruthy();
     expect(screen.getByText("20:00")).toBeTruthy();
     const wrapper = block("09:00", "10:00").parentElement!;
-    expect(wrapper.style.top).toBe("96px");
-    expect(wrapper.style.height).toBe("48px");
+    expect(wrapper.style.top).toBe("calc(var(--hour) * 2)");
+    expect(wrapper.style.height).toBe("calc(var(--hour) * 1)");
     expect(block("09:00", "10:00").textContent).toBe("09:00 a 10:00");
     expect(within(column("martes 12 ene")).getByText("Sin horario")).toBeTruthy();
   });
 
   it("widens to show a block outside 07:00 to 21:00, and to 24 hours on request (AC-39)", () => {
-    show({ schedule: [{ weekday: 1, start: "05:30", end: "06:30" }] });
+    const schedule = [{ weekday: 1, start: "05:30", end: "06:30" }];
+    show({ schedule });
     expect(screen.getByText("05:00")).toBeTruthy();
     expect(screen.queryByText("00:00")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Ver las 24 horas" }));
+    cleanup();
+    show({ schedule, fullDay: true });
 
     expect(screen.getByText("00:00")).toBeTruthy();
     expect(screen.getByText("23:00")).toBeTruthy();
@@ -154,50 +172,50 @@ describe("WeekCalendar layout", () => {
     expect(column("domingo 17 ene").className).not.toContain("hidden");
     expect(column("miércoles 13 ene").className).toContain("hidden");
   });
+
+  it("makes an hour 72px below 1024px and 48px from there, only with CSS (AC-126)", () => {
+    const { container } = show();
+    expect(container.firstElementChild!.className).toContain("[--hour:72px] lg:[--hour:48px]");
+    expect(column().style.height).toBe("calc(var(--hour) * 14)");
+  });
+
+  it("keeps the day selector and the actions of the day in the sticky header (AC-129)", () => {
+    show();
+    const sticky = screen.getByRole("group", { name: "Día" }).parentElement!;
+    expect(sticky.className).toContain("sticky top-0");
+    expect(within(sticky).getByRole("button", { name: `Agregar horario el ${MONDAY}` })).toBeTruthy();
+  });
 });
 
-describe("WeekCalendar toolbar (AC-92, AC-93)", () => {
-  const help = () => screen.queryByRole("button", { name: "Ayuda del calendario" });
+describe("WeekCalendar empty week (AC-128)", () => {
+  const hints = () => [screen.queryByText(HINT.touch), screen.queryByText(HINT.pointer)];
 
-  it("shows the parent actions, a pressable «Ver 24 h» and the help button", () => {
-    show({ actions: <button type="button">Deshacer</button> });
-    const fullDay = screen.getByRole("button", { name: "Ver las 24 horas" });
+  it("shows one hint for a finger and another for a mouse, until the first block", () => {
+    show({ emptyHint: HINT });
+    const [touch, pointer] = hints();
+    expect(touch!.className).toBe("hidden pointer-coarse:inline");
+    expect(pointer!.className).toBe("pointer-coarse:hidden");
 
-    expect(screen.getByRole("button", { name: "Deshacer" })).toBeTruthy();
-    expect(fullDay.textContent).toBe("Ver 24 h");
-    expect(fullDay.getAttribute("aria-pressed")).toBe("false");
-    fireEvent.click(fullDay);
-    expect(fullDay.getAttribute("aria-pressed")).toBe("true");
-    expect(help()!.getAttribute("title")).toBe("Ayuda del calendario");
+    click(column(), "09:00", "touch");
+    expect(hints()).toEqual([null, null]);
+    key(block("09:00", "09:40"), "Delete");
+    expect(hints()).not.toContain(null);
   });
 
-  it("opens the gestures in a dialog that Escape closes, giving the focus back", async () => {
+  it.each([
+    ["with blocks", { schedule: [morning], emptyHint: HINT }],
+    ["in a read-only week", { readOnly: true, emptyHint: HINT }],
+    ["unless told", {}],
+  ])("shows none %s", (_, options) => {
+    show(options);
+    expect(hints()).toEqual([null, null]);
+  });
+});
+
+describe("WeekCalendar header and lines", () => {
+  it("has no bar of its own (AC-115)", () => {
     show();
-    expect(screen.queryByText(/Arrastra en un espacio vacío/)).toBeNull();
-
-    help()!.focus();
-    fireEvent.click(help()!);
-    const dialog = await screen.findByRole("dialog", { name: "Ayuda del calendario" });
-    expect(dialog.textContent).toContain("Arrastra en un espacio vacío para crear un horario");
-    fireEvent.keyDown(dialog, { key: "Escape" });
-
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    await waitFor(() => expect(document.activeElement).toBe(help()));
-  });
-
-  it("shows where the suggested schedule comes from, only when told", () => {
-    show({ origin: "Habitual registrado." });
-    expect(screen.getByText("Habitual registrado.")).toBeTruthy();
-    cleanup();
-
-    show({ origin: null });
-    expect(screen.queryByText("Habitual registrado.")).toBeNull();
-  });
-
-  it("keeps «Ver las 24 horas» and drops the help in a read-only week (AC-91)", () => {
-    show({ readOnly: true });
-    expect(screen.getByRole("button", { name: "Ver las 24 horas" })).toBeTruthy();
-    expect(help()).toBeNull();
+    expect(screen.queryByRole("button", { name: /24 horas|Ayuda/ })).toBeNull();
   });
 
   it("gives the compact day buttons an accessible name and a title", () => {
@@ -212,9 +230,9 @@ describe("WeekCalendar toolbar (AC-92, AC-93)", () => {
   it("draws a faint line every 20 minutes (RN-25)", () => {
     show();
     const lines = column().style.backgroundImage;
-    expect(lines).toContain("16px");
-    expect(lines).toContain("32px");
-    expect(lines).not.toContain("24px");
+    expect(lines).toContain(`calc(var(--hour) * ${20 / 60})`);
+    expect(lines).toContain(`calc(var(--hour) * ${40 / 60})`);
+    expect(lines).not.toContain("calc(var(--hour) * 0.5)");
   });
 
   it("says why a block cannot be moved above the grid, not under it", () => {
@@ -278,7 +296,7 @@ describe("WeekCalendar mouse", () => {
     show({ schedule: [morning], selected: morning });
     drag(block("09:00", "10:00"), "09:00", "14:00");
 
-    expect(select).toHaveBeenLastCalledWith({ weekday: 1, start: "14:00", end: "15:00" }, undefined);
+    expect(select).toHaveBeenLastCalledWith({ weekday: 1, start: "14:00", end: "15:00" });
   });
 
   it("marks an occupied target with text and rejects it (AC-31)", () => {
@@ -295,16 +313,42 @@ describe("WeekCalendar mouse", () => {
     expect(block("09:00", "10:00")).toBeTruthy();
   });
 
-  it("selects on a movement under 4px without changing minutes (AC-30)", () => {
+  it("opens the editor on a movement under 4px without changing minutes (AC-99)", () => {
     const odd = { weekday: 1, start: "09:10", end: "10:00" };
     show({ schedule: [odd] });
     const target = block("09:10", "10:00");
     down(target, "09:30");
     fireEvent.pointerMove(target, { ...at("09:30"), clientY: y("09:30") + 3 });
     up(target, "09:30");
+    fireEvent.click(target, { detail: 1 });
 
     expect(change).not.toHaveBeenCalled();
-    expect(select).toHaveBeenCalledExactlyOnceWith(odd, undefined);
+    expect(select).not.toHaveBeenCalled();
+    expect(open).toHaveBeenCalledExactlyOnceWith(odd, undefined);
+  });
+
+  it("drags from 4px and does not open the editor on release (AC-127)", () => {
+    show({ schedule: [morning], selected: morning });
+    const target = block("09:00", "10:00");
+    down(target, "09:30");
+    fireEvent.pointerMove(target, { ...at("09:30"), clientY: y("09:30") + 6 });
+    expect(screen.getByTestId("drag-preview")).toBeTruthy();
+    fireEvent.pointerUp(target, { ...at("09:30"), clientY: y("09:30") + 6 });
+    drag(target, "09:00", "14:00");
+
+    expect(change).toHaveBeenCalledOnce();
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it("does not select or open what it creates, and drops the selection (RN-30)", () => {
+    show({ schedule: [morning], selected: morning });
+    drag(column(), "14:00", "16:00");
+    click(column(), "17:00");
+    fireEvent.click(screen.getByRole("button", { name: "Agregar horario el martes 12 ene" }));
+
+    expect(change).toHaveBeenCalledTimes(3);
+    expect(select).toHaveBeenCalledExactlyOnceWith(null);
+    expect(open).not.toHaveBeenCalled();
   });
 
   it("does not report a drag that ends where it started", () => {
@@ -374,20 +418,24 @@ describe("WeekCalendar mouse", () => {
 });
 
 describe("WeekCalendar touch and pen", () => {
-  it.each(["touch", "pen"])("creates a turn and selects it with a %s tap (AC-42)", (type) => {
-    show();
-    click(column(), "09:00", type);
+  it.each(["touch", "pen"])("creates a turn with each %s tap, also with a selection, and opens nothing (AC-100)", (type) => {
+    show({ schedule: [morning], selected: morning });
+    for (const time of ["11:00", "13:10", "15:00"]) click(column(), time, type);
 
-    expect(change).toHaveBeenCalledExactlyOnceWith([turn]);
-    expect(select).toHaveBeenCalledExactlyOnceWith(turn, undefined);
+    expect(change).toHaveBeenLastCalledWith([
+      morning,
+      { weekday: 1, start: "11:00", end: "11:40" },
+      { weekday: 1, start: "13:00", end: "13:40" },
+      { weekday: 1, start: "15:00", end: "15:40" },
+    ]);
+    expect(change).toHaveBeenCalledTimes(3);
+    expect(select).toHaveBeenCalledExactlyOnceWith(null);
+    expect(open).not.toHaveBeenCalled();
   });
 
-  it("only deselects with a tap on empty space while a block is selected", () => {
-    show({ schedule: [morning], selected: morning });
-    click(column(), "15:00", "touch");
-
-    expect(change).not.toHaveBeenCalled();
-    expect(select).toHaveBeenCalledExactlyOnceWith(null, undefined);
+  it("avoids the double tap zoom", () => {
+    show();
+    expect(column().parentElement!.className).toContain("touch-manipulation");
   });
 
   it("does not create or move by dragging without a selection (AC-42)", () => {
@@ -403,10 +451,63 @@ describe("WeekCalendar touch and pen", () => {
     expect(capture).not.toHaveBeenCalled();
   });
 
-  it("selects an unselected block with a tap", () => {
-    show({ schedule: [morning] });
+  it.each([null, morning])("opens a block with a tap when the selection is %o (AC-99)", (selected) => {
+    show({ schedule: [morning], selected });
     click(block("09:00", "10:00"), "09:30", "touch");
-    expect(select).toHaveBeenCalledExactlyOnceWith(morning, undefined);
+
+    expect(open).toHaveBeenCalledExactlyOnceWith(morning, undefined);
+    expect(select).not.toHaveBeenCalled();
+    expect(change).not.toHaveBeenCalled();
+  });
+
+  it("waits for the click to open, so that it does not land on the dialog", () => {
+    show({ schedule: [morning] });
+    const target = block("09:00", "10:00");
+    down(target, "09:30", 1, "touch");
+    up(target, "09:30", 1, "touch");
+    expect(open).not.toHaveBeenCalled();
+    fireEvent.click(target, { detail: 1 });
+    expect(open).toHaveBeenCalledOnce();
+  });
+
+  it("forgets a long press, which has no click, when the keyboard opens another block", () => {
+    show({ schedule: [morning, late] });
+    down(block("09:00", "10:00"), "09:30", 1, "touch");
+    up(block("09:00", "10:00"), "09:30", 1, "touch");
+    key(block("11:00", "12:00"), "Enter");
+    fireEvent.click(block("11:00", "12:00"));
+
+    expect(open).toHaveBeenCalledExactlyOnceWith(late, { focusEditor: true });
+  });
+
+  it("takes a movement of 6px of a finger as a tap", () => {
+    show({ schedule: [morning], selected: morning });
+    const target = block("09:00", "10:00");
+    const moved = { ...at("09:30", 1, "touch"), clientY: y("09:30") + 6 };
+    down(target, "09:30", 1, "touch");
+    fireEvent.pointerMove(target, moved);
+    expect(screen.queryByTestId("drag-preview")).toBeNull();
+    fireEvent.pointerUp(target, moved);
+    fireEvent.click(target, { detail: 1 });
+
+    expect(open).toHaveBeenCalledExactlyOnceWith(morning, undefined);
+    expect(change).not.toHaveBeenCalled();
+  });
+
+  it("resolves a tap on a handle by what is seen under the finger (AC-127)", () => {
+    const next = { weekday: 1, start: "10:00", end: "10:40" };
+    show({ schedule: [morning, next], selected: morning });
+    const target = block("09:00", "10:00");
+
+    click(handle(target, "end"), "10:10", "touch");
+    expect(open).toHaveBeenLastCalledWith(next, undefined);
+    click(handle(target, "end"), "09:55", "touch");
+    expect(open).toHaveBeenLastCalledWith(morning, undefined);
+    expect(change).not.toHaveBeenCalled();
+
+    click(handle(target, "start"), "08:30", "touch");
+    expect(change).toHaveBeenCalledExactlyOnceWith([{ weekday: 1, start: "08:20", end: "09:00" }, morning, next]);
+    expect(open).toHaveBeenCalledTimes(2);
   });
 
   it("drags only the selected block and its edges, which alone block scrolling (AC-42)", () => {
@@ -429,14 +530,53 @@ describe("WeekCalendar touch and pen", () => {
   });
 });
 
+describe("WeekCalendar measured hour (AC-126)", () => {
+  describe.each([
+    [48, 0, false],
+    [72, 0, false],
+    [72, 500, false],
+    [48, 300, true],
+    [72, 900, true],
+  ])("with %ipx per hour, %ipx scrolled and 24 hours: %s", (height, offset, fullDay) => {
+    const clientY = (time: string) => y(time, fullDay ? 0 : 7);
+    const point = (time: string, pointerType = "mouse") => ({ ...at(time, 1, pointerType), clientY: clientY(time) });
+    const dragTo = (target: Element, from: string, to: string) => {
+      fireEvent.pointerDown(target, point(from));
+      fireEvent.pointerMove(target, point(to));
+      fireEvent.pointerUp(target, point(to));
+    };
+    beforeEach(() => {
+      hourPx = height;
+      scrolled = offset;
+    });
+
+    it.each(["mouse", "touch"])("creates 15:00 to 15:40 at 15:10 with %s", (type) => {
+      show({ fullDay });
+      fireEvent.pointerDown(column(), point("15:10", type));
+      fireEvent.pointerUp(column(), point("15:10", type));
+      expect(change).toHaveBeenCalledExactlyOnceWith([{ weekday: 1, start: "15:00", end: "15:40" }]);
+    });
+
+    it("creates, moves and resizes to the hour under the pointer", () => {
+      show({ fullDay });
+      dragTo(column(), "09:00", "10:00");
+      expect(change).toHaveBeenLastCalledWith([morning]);
+      dragTo(block("09:00", "10:00"), "09:30", "15:30");
+      expect(change).toHaveBeenLastCalledWith([{ weekday: 1, start: "15:00", end: "16:00" }]);
+      dragTo(handle(block("15:00", "16:00"), "end"), "16:00", "17:20");
+      expect(change).toHaveBeenLastCalledWith([{ weekday: 1, start: "15:00", end: "17:20" }]);
+    });
+  });
+});
+
 describe("WeekCalendar keyboard and header", () => {
   it("opens the editor from a block with Enter or space", () => {
     show({ schedule: [morning] });
     // A keyboard activation is a click without a pointer.
     fireEvent.click(block("09:00", "10:00"));
 
-    expect(select).toHaveBeenCalledExactlyOnceWith(morning, { focusEditor: true });
-    expect(block("09:00", "10:00").getAttribute("aria-pressed")).toBe("true");
+    expect(open).toHaveBeenCalledExactlyOnceWith(morning, { focusEditor: true });
+    expect(select).not.toHaveBeenCalled();
   });
 
   it("moves in time and day, resizes and keeps the focus and announcement (AC-34)", () => {
@@ -478,14 +618,14 @@ describe("WeekCalendar keyboard and header", () => {
     key(block("09:00", "10:00"), name);
 
     expect(change).toHaveBeenCalledExactlyOnceWith([]);
-    expect(select).toHaveBeenLastCalledWith(null, undefined);
+    expect(select).toHaveBeenLastCalledWith(null);
     expect(document.activeElement).toBe(screen.getByRole("button", { name: `Agregar horario el ${MONDAY}` }));
   });
 
-  it("closes the editor with Escape", () => {
+  it("deselects with Escape", () => {
     show({ schedule: [morning], selected: morning });
     key(block("09:00", "10:00"), "Escape");
-    expect(select).toHaveBeenCalledExactlyOnceWith(null, undefined);
+    expect(select).toHaveBeenCalledExactlyOnceWith(null);
   });
 
   it("adds the default block from the day header and warns when the day is full (AC-35)", () => {
@@ -550,13 +690,15 @@ describe("WeekCalendar locked (AC-40)", () => {
     const shown = within(column()).getByText(`${MONDAY}, de 09:00 a 10:00`);
 
     expect(container.querySelector("[data-handle]")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Ayuda del calendario" }) === null).toBe("readOnly" in options);
     expect(screen.queryByRole("button", { name: /Agregar|Copiar|de 09:00/ })).toBeNull();
     drag(column(), "14:00", "16:00");
     drag(shown, "09:00", "14:00");
     click(column(), "14:00", "touch");
+    click(shown, "09:30", "touch");
+    fireEvent.click(shown);
     key(shown, "Delete");
 
+    expect(open).not.toHaveBeenCalled();
     expect(change).not.toHaveBeenCalled();
     expect(select).not.toHaveBeenCalled();
   });

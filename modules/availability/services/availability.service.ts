@@ -9,7 +9,14 @@ import type {
   StoredWeek,
   WeekState,
 } from "../types/availability.types";
-import { getPreviousWeek, getShownWeeks, getUsualSchedule, getWeekDeadline, getWritableWeeks } from "../utils/weeks";
+import {
+  getPastWeeks,
+  getPreviousWeek,
+  getShownWeeks,
+  getUsualSchedule,
+  getWeekDeadline,
+  getWritableWeeks,
+} from "../utils/weeks";
 
 // An error the user can act on; anything else is shown with a generic message.
 export class AvailabilityError extends Error {
@@ -61,15 +68,21 @@ export async function getSchedule(professionalId: string): Promise<Schedule> {
   return scheduleSchema.parse(row?.intervals ?? []);
 }
 
-type WeekRow = { week_start: string; intervals: unknown; status: StoredWeek["status"]; revision: number };
+type WeekRow = {
+  week_start: string;
+  intervals: unknown;
+  status: StoredWeek["status"];
+  revision: number;
+  submitted_at: Date | null; // set only when submitted (0013)
+};
 
-// The shown weeks (RN-03) with what is stored and what can be suggested for each (RN-10).
+// The past weeks (RN-36) and the shown ones (RN-03), with what is stored and, except in the past, suggested (RN-10).
 export async function getPlanningWeeks(professionalId: string, now: Date, canLoadLate: boolean): Promise<WeekState[]> {
   const sql = getDb();
   const shown = getShownWeeks(now);
   const [rows, recurring] = await Promise.all([
     sql`
-      select week_start::text as week_start, intervals, status, revision from availability_weeks
+      select week_start::text as week_start, intervals, status, revision, submitted_at from availability_weeks
       where professional_id = ${professionalId} and week_start <= ${shown[shown.length - 1]}
     ` as unknown as Promise<WeekRow[]>,
     getSchedule(professionalId),
@@ -79,20 +92,25 @@ export async function getPlanningWeeks(professionalId: string, now: Date, canLoa
     status: row.status,
     revision: row.revision,
     intervals: scheduleSchema.parse(row.intervals),
+    submittedAt: row.submitted_at?.toISOString() ?? null,
   }));
   const writable = getWritableWeeks(now, canLoadLate);
+  const past = getPastWeeks(now);
 
-  return shown.map((weekStart) => {
+  return [...past, ...shown].map((weekStart) => {
     const week = stored.find((other) => other.weekStart === weekStart);
+    const isPast = past.includes(weekStart);
     return {
       weekStart,
       deadline: getWeekDeadline(weekStart).toISOString(),
       status: week?.status ?? "none",
       revision: week?.revision ?? 0,
       intervals: week?.intervals ?? [],
-      usual: getUsualSchedule(weekStart, stored, recurring),
-      previous: getPreviousWeek(weekStart, stored),
+      usual: isPast ? null : getUsualSchedule(weekStart, stored, recurring),
+      previous: isPast ? null : getPreviousWeek(weekStart, stored),
       locked: !writable.includes(weekStart),
+      submittedAt: week?.submittedAt ?? null,
+      past: isPast,
     };
   });
 }

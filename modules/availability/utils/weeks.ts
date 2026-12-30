@@ -4,6 +4,7 @@ import type { Schedule, StoredWeek, Suggestion } from "../types/availability.typ
 // so the zone of the machine never matters.
 const DAY = 24 * 60 * 60 * 1000;
 export const OPEN_WEEKS = 4;
+const PAST_WEEKS = 8;
 const USUAL_SAMPLE = 4;
 
 const limaDate = new Intl.DateTimeFormat("en-CA", {
@@ -48,6 +49,12 @@ export function getShownWeeks(now: Date): string[] {
   const next = addDays(current, 7);
   const count = (isWeekOpen(next, now) ? 1 : 2) + OPEN_WEEKS;
   return Array.from({ length: count }, (_, index) => addDays(current, index * 7));
+}
+
+// RN-36: the weeks right before the current one, oldest first. Nobody can write them.
+export function getPastWeeks(now: Date): string[] {
+  const current = getCurrentWeek(now);
+  return Array.from({ length: PAST_WEEKS }, (_, index) => addDays(current, (index - PAST_WEEKS) * 7));
 }
 
 // RN-04 and RN-05: the shown weeks an actor may save. Only a late load reaches the expired ones.

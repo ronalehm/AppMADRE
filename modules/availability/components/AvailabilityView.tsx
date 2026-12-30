@@ -1,7 +1,8 @@
 "use client";
 
+import { ChevronLeft, ChevronRight, Ellipsis } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition, type ReactNode } from "react";
 
 import {
   AlertDialog,
@@ -15,21 +16,48 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { cn } from "@/lib/utils";
 
 import { saveWeeksAction } from "../actions/availability.actions";
 import { scheduleSchema } from "../schemas/availability.schema";
-import type { Interval, Professional, Schedule, WeekState, WeekStatus } from "../types/availability.types";
+import type {
+  ActionResult,
+  Interval,
+  Professional,
+  Schedule,
+  WeekState,
+  WeekStatus,
+} from "../types/availability.types";
 import { sameBlock } from "../utils/calendar";
-import { addDays, OPEN_WEEKS, scheduleKey, weekRange } from "../utils/weeks";
+import { addDays, dayLabel, OPEN_WEEKS, scheduleKey, weekRange } from "../utils/weeks";
 import { BlockEditor } from "./BlockEditor";
 import { CopyDialog, type CopySource } from "./CopyDialog";
 import { SendDialog } from "./SendDialog";
 import { WeekCalendar, type WeekCalendarHandle } from "./WeekCalendar";
 
 const STATUS_LABELS: Record<WeekStatus, string> = { none: "Sin enviar", draft: "Borrador", submitted: "Enviada" };
+
+const statusLabel = ({ past, status }: WeekState) => (past && status === "none" ? "Sin registro" : STATUS_LABELS[status]);
 
 const GENERIC_ERROR = "No se pudo completar la acción. Inténtalo de nuevo.";
 
@@ -41,48 +69,261 @@ function deadlineDay(weekStart: string) {
   return `${Number(friday.slice(8))} de ${longMonth.format(toDate(friday)).toLowerCase()}`;
 }
 
-type Option = "usual" | "previous" | "manual";
-// What is on screen. `edited` is true while it holds changes made by hand.
-type Draft = { schedule: Schedule; option: Option | null; edited: boolean };
-// What «Deshacer» brings back. `editorBlock` is what the last change left, when it came from the editor.
-type Undo = { draft: Draft; editorBlock?: Interval };
+// Always the time in Lima, whatever the zone of the browser is.
+const sentDay = new Intl.DateTimeFormat("es-PE", { day: "numeric", month: "long", timeZone: "America/Lima" });
+const sentTime = new Intl.DateTimeFormat("es-PE", {
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+  timeZone: "America/Lima",
+});
 
-// Selecting a block scrolls it clear of the sticky day names above and of the editor below.
-const CALENDAR_AREA =
-  "isolate [&_[data-block]_button]:scroll-mt-28 [&_[data-block]_button]:scroll-mb-64 lg:[&_[data-block]_button]:scroll-mb-32";
+function sentText(submittedAt: string) {
+  const instant = new Date(submittedAt);
+  return `Enviada el ${sentDay.format(instant).toLowerCase()} a las ${sentTime.format(instant)}.`;
+}
+
+type Option = "usual" | "previous" | "manual";
+// What is being edited, and what it was loaded with; null for what is stored.
+type Draft = { schedule: Schedule; option: Option | null };
+// What the send dialog was opened with. It does not change while the dialog is open, whatever the server sends.
+type Sending = { title: string; weeks: WeekState[]; schedule: Schedule; sent: Schedule | null; done: boolean };
+
+// The focused block stays clear of the bar at the bottom.
+const CALENDAR_AREA = "isolate [&_[data-block]_button]:scroll-mb-60";
+
+// The bar that stays at the bottom. It is in the flow, so at the end of the page nothing is left under it. The one of
+// a week being edited is there at every width; the main action only below 640px, and above it in the header.
+const BOTTOM_BAR =
+  "sticky bottom-0 z-10 order-last border-t bg-background pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]";
+const NARROW_BOTTOM_BAR =
+  "max-sm:sticky max-sm:bottom-0 max-sm:z-10 max-sm:order-last max-sm:border-t max-sm:bg-background max-sm:pt-2 max-sm:pb-[calc(0.5rem+env(safe-area-inset-bottom))]";
+// Below 640px it goes from edge to edge of the page, over the padding of the dashboard.
+const EDGE_TO_EDGE = "max-sm:-mx-4 max-sm:-mb-8 max-sm:w-[calc(100%+2rem)] max-sm:px-4";
 
 const focusOnMount = (node: HTMLElement | null) => node?.focus();
 
 // RN-10: a week without a record opens with the usual schedule, if there is one.
 function initialDraft({ locked, status, intervals, usual }: WeekState): Draft {
-  if (locked || status !== "none") return { schedule: intervals, option: null, edited: false };
-  return { schedule: usual?.intervals ?? [], option: usual ? "usual" : "manual", edited: false };
+  if (locked || status !== "none") return { schedule: intervals, option: null };
+  return { schedule: usual?.intervals ?? [], option: usual ? "usual" : "manual" };
 }
 
-// Where what was suggested comes from (RN-10).
-function originText({ usual, previous }: WeekState, option: Option | null) {
+// RN-34: the one line that says what the week was loaded with.
+function originText(week: WeekState, option: Option | null, isOwn: boolean) {
+  const { status, submittedAt, usual, previous, past } = week;
+  // Empty from sending until the server says when.
+  if (status === "submitted") return submittedAt && sentText(submittedAt);
+  if (past) return status === "none" ? "No hay horario registrado para esta semana." : null;
   if (option === "usual" && usual) {
-    return usual.from === "recurring" ? "Habitual registrado." : `Habitual: semana del ${weekRange(usual.from)}.`;
+    const name = isOwn ? "tu horario habitual" : "el horario habitual";
+    return usual.from === "recurring"
+      ? `Cargada con ${name} registrado.`
+      : `Cargada con ${name} (semana del ${weekRange(usual.from)}).`;
   }
-  if (option === "previous" && previous) return `Copiado de la semana del ${weekRange(previous.from)}.`;
-  return null;
+  if (option === "previous" && previous) return `Copiada de la semana del ${weekRange(previous.from)}.`;
+  if (option === "manual") return "La semana empieza vacía.";
+  return status === "draft" ? `Cargada con ${isOwn ? "tu" : "el"} borrador.` : null;
 }
 
-// «Partir de»: one segmented control; narrow screens read the short text.
-const START_ITEM =
-  "h-auto min-h-11 min-w-0 px-2 aria-pressed:bg-card aria-pressed:font-semibold aria-pressed:shadow-sm sm:px-3";
+// RN-02 to RN-04: one line about the deadline. A sent week that cannot be changed only shows its date (RN-27).
+function deadlineText({ weekStart, status, locked, past }: WeekState, expired: boolean) {
+  if (past) return "Semana pasada. Solo lectura.";
+  if (!expired) {
+    return status === "submitted"
+      ? `Puedes actualizarlo hasta el viernes ${deadlineDay(weekStart)} a las 18:00.`
+      : `Envía antes del viernes ${deadlineDay(weekStart)} a las 18:00.`;
+  }
+  if (!locked) return "El plazo de esta semana venció.";
+  if (status === "submitted") return null;
+  return `El plazo de la semana del ${weekRange(weekStart)} venció. Pide a recepción que lo cargue.`;
+}
 
-function StartLabel({ short, full }: { short: string; full: string }) {
+// The weeks once these were saved. The new reading of the server can come before the answer of the action: then it
+// stays, and otherwise the week has no date until it comes (RN-31).
+function withSaved(
+  current: WeekState[],
+  before: WeekState[],
+  saved: WeekState[],
+  status: "draft" | "submitted",
+  intervals: Schedule,
+) {
+  return current.map((week) => {
+    const old = saved.find((other) => other.weekStart === week.weekStart);
+    if (!old) return week;
+    // Same rule as the write: saving what is already stored does not raise the revision.
+    const unchanged = old.status === status && scheduleKey(old.intervals) === scheduleKey(intervals);
+    const revision = old.revision + (unchanged ? 0 : 1);
+    if (current !== before && week.status === status && week.revision >= revision) return week;
+    return { ...week, status, intervals, revision, submittedAt: null };
+  });
+}
+
+type OptionsMenuProps = {
+  week: WeekState;
+  // Only a week being edited offers more than the 24 hours.
+  editing: boolean;
+  isOwn: boolean;
+  disabled: boolean;
+  fullDay: boolean;
+  onFullDay: (fullDay: boolean) => void;
+  onStart: (option: Option) => void;
+  onSaveDraft: () => void;
+};
+
+const MENU_ITEM = "min-h-11 px-3";
+
+// Everything out of the happy path (RN-34), with its help.
+function OptionsMenu({
+  week,
+  editing,
+  isOwn,
+  disabled,
+  fullDay,
+  onFullDay,
+  onStart,
+  onSaveDraft,
+}: OptionsMenuProps) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [helping, setHelping] = useState(false);
+
   return (
     <>
-      <span className="sm:hidden">{short}</span>
-      <span className="hidden sm:inline">{full}</span>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          ref={trigger}
+          disabled={disabled}
+          aria-label="Más opciones"
+          title="Más opciones"
+          render={<Button type="button" variant="ghost" size="icon" className="size-11" />}
+        >
+          <Ellipsis aria-hidden />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-64">
+          {editing && (
+            <>
+              <DropdownMenuItem className={MENU_ITEM} disabled={!week.usual} onClick={() => onStart("usual")}>
+                {isOwn ? "Usar mi horario habitual" : "Usar el horario habitual"}
+              </DropdownMenuItem>
+              <DropdownMenuItem className={MENU_ITEM} disabled={!week.previous} onClick={() => onStart("previous")}>
+                Copiar la semana anterior
+              </DropdownMenuItem>
+              <DropdownMenuItem className={MENU_ITEM} onClick={() => onStart("manual")}>
+                Vaciar la semana
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              {week.status !== "submitted" && (
+                <DropdownMenuItem className={MENU_ITEM} onClick={onSaveDraft}>
+                  Guardar borrador
+                </DropdownMenuItem>
+              )}
+            </>
+          )}
+          <DropdownMenuCheckboxItem
+            className={cn(MENU_ITEM, "pr-8")}
+            closeOnClick
+            checked={fullDay}
+            onCheckedChange={onFullDay}
+          >
+            Ver las 24 horas
+          </DropdownMenuCheckboxItem>
+          {editing && (
+            <DropdownMenuItem className={MENU_ITEM} onClick={() => setHelping(true)}>
+              Ayuda
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+
+      <Dialog open={helping} onOpenChange={setHelping}>
+        <DialogContent showCloseButton={false} finalFocus={trigger}>
+          <DialogHeader>
+            <DialogTitle>Ayuda del calendario</DialogTitle>
+          </DialogHeader>
+          <DialogDescription render={<div />} className="flex flex-col gap-2">
+            <p>Toca o haz clic en un espacio vacío para agregar un turno de 40 minutos.</p>
+            <p>Toca un turno para cambiar su día o sus horas, copiarlo o quitarlo.</p>
+            <p>
+              Con ratón, arrastra en un espacio vacío para crear, arrastra un turno para moverlo y sus bordes para
+              cambiar su duración. En pantalla táctil, un turno se puede arrastrar después de abrir y cerrar su editor.
+            </p>
+            <p>
+              Con teclado, Enter abre el editor, las flechas mueven el turno, Shift con arriba o abajo cambia el fin y
+              Supr lo quita.
+            </p>
+          </DialogDescription>
+          <DialogFooter>
+            <DialogClose render={<Button type="button" variant="outline" className="h-11" />}>Cerrar</DialogClose>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
+  );
+}
+
+const SCOPE_ITEM = "h-auto min-h-11 min-w-0 px-2 aria-pressed:bg-card aria-pressed:font-semibold aria-pressed:shadow-sm sm:px-3";
+
+type ScopeToggleProps = {
+  // The consecutive weeks that can be sent, from the one on screen; 2 or more.
+  weeks: WeekState[];
+  repeat: boolean;
+  disabled: boolean;
+  onChange: (repeat: boolean) => void;
+};
+
+// How many weeks to send (RN-33). It writes nothing.
+function ScopeToggle({ weeks, repeat, disabled, onChange }: ScopeToggleProps) {
+  const text = `Repetir ${weeks.length} semanas`;
+  const lastDay = addDays(weeks[weeks.length - 1].weekStart, 6);
+
+  return (
+    <ToggleGroup
+      aria-label="Enviar a"
+      spacing={1}
+      className="grid w-full grid-cols-2 bg-secondary p-1 sm:flex sm:w-fit"
+      disabled={disabled}
+      value={[repeat ? "repeat" : "one"]}
+      // Pressing the chosen one again does not leave the group without a choice.
+      onValueChange={([value]) => value && onChange(value === "repeat")}
+    >
+      <ToggleGroupItem value="one" className={SCOPE_ITEM}>
+        Solo esta semana
+      </ToggleGroupItem>
+      <ToggleGroupItem
+        value="repeat"
+        className={SCOPE_ITEM}
+        aria-label={`${text}, del ${dayLabel(weeks[0].weekStart)} al ${dayLabel(lastDay)}`}
+      >
+        {text}
+      </ToggleGroupItem>
+    </ToggleGroup>
+  );
+}
+
+type WeekArrowProps = { label: string; disabled: boolean; onClick: () => void; children: ReactNode };
+
+function WeekArrow({ label, disabled, onClick, children }: WeekArrowProps) {
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="icon"
+      className="size-11 aria-disabled:pointer-events-none aria-disabled:opacity-50"
+      aria-label={label}
+      title={label}
+      disabled={disabled}
+      // Reaching either end does not lose the focus.
+      focusableWhenDisabled
+      onClick={onClick}
+    >
+      {children}
+    </Button>
   );
 }
 
 type WeekPlannerProps = {
   professionalId: string;
+  // Consecutive, oldest first: the past ones, the current one and those that follow (RN-03, RN-36).
   weeks: WeekState[];
   initialWeek?: string;
   isOwn: boolean;
@@ -100,72 +341,89 @@ function WeekPlanner({ professionalId, weeks: loaded, initialWeek, isOwn }: Week
       open[0];
     return found.weekStart;
   });
-  const week = weeks.find((other) => other.weekStart === selected) ?? weeks[0];
+  const index = Math.max(
+    weeks.findIndex((other) => other.weekStart === selected),
+    0,
+  );
+  const week = weeks[index];
   const [draft, setDraft] = useState(() => initialDraft(week));
-  const [confirming, setConfirming] = useState(false);
-  const [undo, setUndo] = useState<Undo>();
+  // «Editar semana» was pressed on a sent week (RN-28).
+  const [reopened, setReopened] = useState(false);
+  const [repeat, setRepeat] = useState(false);
+  const [fullDay, setFullDay] = useState(false);
+  // What «Deshacer» brings back (RN-17).
+  const [undo, setUndo] = useState<Draft>();
   const [undone, setUndone] = useState(false);
   const [block, setBlock] = useState<Interval | null>(null);
+  const [editor, setEditor] = useState<{ block: Interval; focusStart: boolean }>();
   const [copying, setCopying] = useState<CopySource>();
+  const [sending, setSending] = useState<Sending>();
+  const [discarding, setDiscarding] = useState(false);
+  // How saving a draft went; sending says it in its dialog.
   const [result, setResult] = useState<{ ok: boolean; message: string }>();
   const [requested, setRequested] = useState<string>();
   const [pending, startSave] = useTransition();
   const calendar = useRef<WeekCalendarHandle>(null);
   const weekTrigger = useRef<HTMLButtonElement>(null);
-  const calendarArea = useRef<HTMLDivElement>(null);
-  const startInput = useRef<HTMLInputElement>(null);
-  const focusStart = useRef(false);
+  const editButton = useRef<HTMLButtonElement>(null);
+  const focusEdit = useRef(false);
 
-  // Saving revalidates the page: what the server sends replaces the weeks, not what is on screen.
+  // Saving revalidates the page: what the server sends replaces the weeks, not what is being edited. A reading
+  // older than what was just saved does not bring the previous content or date back.
   if (loaded !== synced) {
     setSynced(loaded);
-    setWeeks(loaded);
+    setWeeks(
+      loaded.map((next) => {
+        const current = weeks.find((other) => other.weekStart === next.weekStart);
+        return current && current.revision > next.revision ? current : next;
+      }),
+    );
   }
 
-  const { schedule, option } = draft;
-  const editable = !week.locked;
-  const canEdit = editable && !pending;
-  const expired = weeks.indexOf(week) < weeks.length - OPEN_WEEKS;
+  const sent = week.status === "submitted";
+  const reopening = sent && reopened && !week.locked;
+  const editing = !week.locked && (!sent || reopened);
+  const schedule = editing ? draft.schedule : week.intervals;
+  const isExpired = (position: number) => !weeks[position].past && position < weeks.length - OPEN_WEEKS;
+  const expired = isExpired(index);
   const range = weekRange(week.weekStart);
-  const origin = originText(week, option);
-  const dirty = scheduleKey(schedule) !== scheduleKey(initialDraft(week).schedule);
-  const status = dirty && week.status !== "none" ? "Cambios sin enviar" : STATUS_LABELS[week.status];
-  const lateNotice = (index: number) => index < weeks.length - OPEN_WEEKS;
-  // The consecutive weeks this actor can write, from the one on screen (RN-26).
-  const ahead = weeks.slice(weeks.indexOf(week));
+  const origin = originText(week, editing ? draft.option : null, isOwn);
+  const deadline = deadlineText(week, expired);
+  const dirty = editing && scheduleKey(schedule) !== scheduleKey(initialDraft(week).schedule);
+  const status = dirty && week.status !== "none" ? "Cambios sin enviar" : statusLabel(week);
+  // The consecutive weeks this actor can write, from the one on screen (RN-33).
+  const ahead = weeks.slice(index, index + OPEN_WEEKS);
   const firstLocked = ahead.findIndex((other) => other.locked);
-  const sendable = ahead.slice(0, firstLocked < 0 ? undefined : firstLocked).slice(0, OPEN_WEEKS);
-  // weeks[0] is the current week, so this is the next one (RN-03).
-  const next = weeks[1];
+  const sendable = firstLocked < 0 ? ahead : ahead.slice(0, firstLocked);
+  // The one after the current week, which is the first that is not past.
+  const nextIndex = weeks.findIndex((other) => !other.past) + 1;
+  const next = weeks[nextIndex];
   const reminder = isOwn && next && next !== week && next.status !== "submitted" ? next : undefined;
+  const firstTurn = `para agregar ${isOwn ? "tu" : "el"} primer turno`;
 
   useEffect(() => {
-    // The editor may not be on screen yet when a block is opened with the keyboard.
-    if (!focusStart.current || !startInput.current) return;
-    focusStart.current = false;
-    startInput.current.focus();
+    // «Editar semana» comes back once the week is read only again. Locked meanwhile, it does not come.
+    if (!focusEdit.current) return;
+    focusEdit.current = false;
+    (editButton.current ?? weekTrigger.current)?.focus();
   });
-
-  useEffect(() => {
-    const button = calendarArea.current?.querySelector('[data-block] button[aria-pressed="true"]');
-    button?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-  }, [block]);
 
   // Whatever was selected, offered to undo or said belongs to the content being left.
   function settle() {
     setBlock(null);
-    setCopying(undefined);
+    setUndo(undefined);
     setUndone(false);
     setResult(undefined);
     calendar.current?.clearMessage();
   }
 
   function open(weekStart: string) {
-    const next = weeks.find((other) => other.weekStart === weekStart);
-    if (!next) return;
+    const target = weeks.find((other) => other.weekStart === weekStart);
+    if (!target) return;
     setSelected(weekStart);
-    setDraft(initialDraft(next));
-    setUndo(undefined);
+    setDraft(initialDraft(target));
+    setReopened(false);
+    setRepeat(false);
     settle();
   }
 
@@ -175,14 +433,23 @@ function WeekPlanner({ professionalId, weeks: loaded, initialWeek, isOwn }: Week
     open(weekStart);
   }
 
-  // Every change made on the calendar. Consecutive ones of a block in the editor are undone at once (RN-17).
-  function change(next: Schedule, editorBlock?: Interval) {
+  function reopen() {
+    setDraft(initialDraft(week));
+    setReopened(true);
+    settle();
+  }
+
+  function stopEditing() {
+    setReopened(false);
+    settle();
+    focusEdit.current = true;
+  }
+
+  // Every change made on the calendar can be undone until the next one (RN-17).
+  function change(next: Schedule) {
     if (scheduleKey(next) === scheduleKey(schedule)) return;
-    const grouped = editorBlock && block && undo?.editorBlock && sameBlock(undo.editorBlock, block);
-    const before = grouped ? undo.draft : draft;
-    // Typing the previous value back leaves nothing to undo.
-    setUndo(scheduleKey(before.schedule) === scheduleKey(next) ? undefined : { draft: before, editorBlock });
-    setDraft({ schedule: next, option, edited: true });
+    setUndo(draft);
+    setDraft({ ...draft, schedule: next });
     // A copy of a day may replace the selected block; whoever moves it selects its new value afterwards.
     setBlock((current) => (current && next.some((other) => sameBlock(other, current)) ? current : null));
     setUndone(false);
@@ -190,157 +457,211 @@ function WeekPlanner({ professionalId, weeks: loaded, initialWeek, isOwn }: Week
   }
 
   // The grid announces its own edits; the editor and the copy dialog go through here.
-  function changeOutside(next: Schedule, editorBlock?: Interval) {
+  function changeOutside(next: Schedule) {
     calendar.current?.announce(next);
-    change(next, editorBlock);
+    change(next);
   }
 
-  function select(next: Interval | null, options?: { focusEditor: boolean }) {
-    setBlock(next);
-    // Selecting again starts another change.
-    setUndo((current) => current && { draft: current.draft });
-    if (!options?.focusEditor) return;
-    if (startInput.current) startInput.current.focus();
-    else focusStart.current = true;
+  // A block stays selected when its editor closes, which is what lets a finger drag it (RN-30).
+  function leaveBlock(left: Interval) {
+    setBlock(left);
+    calendar.current?.focusBlock(left);
   }
 
-  function startFrom(next: Option) {
-    const suggested = next === "manual" ? [] : (week[next]?.intervals ?? []);
-    // Only what was typed or stored is worth bringing back; a suggestion is one press away.
-    if (draft.edited || (option === null && week.status !== "none")) setUndo({ draft });
-    setDraft({ schedule: suggested, option: next, edited: false });
+  function startFrom(option: Option) {
+    const suggested = option === "manual" ? [] : (week[option]?.intervals ?? []);
+    const changes = scheduleKey(suggested) !== scheduleKey(schedule);
     settle();
+    setUndo(changes ? draft : undo);
+    setDraft({ schedule: suggested, option });
   }
 
   function restore(previous: Draft) {
     setDraft(previous);
-    setUndo(undefined);
     settle();
     setUndone(true);
   }
 
-  // A draft takes the week on screen; sending takes the ones chosen in the dialog.
-  function save(intent: "draft" | "submit", sent: WeekState[]) {
-    const intervals = schedule;
+  // Resolves once the weeks on screen are the saved ones; a rejection is for the caller.
+  async function save(intent: "draft" | "submit", targets: WeekState[], intervals: Schedule): Promise<ActionResult> {
+    const response = await saveWeeksAction({
+      professionalId,
+      intent,
+      intervals,
+      weeks: targets.map(({ weekStart, revision }) => ({ weekStart, revision })),
+    });
+    if (!response.ok) return response;
+
+    // The server accepted it, so it parses: same order as the one stored.
+    const saved = scheduleSchema.parse(intervals);
+    setWeeks((current) => withSaved(current, weeks, targets, intent === "draft" ? "draft" : "submitted", saved));
+    setDraft({ schedule: saved, option: null });
+    setReopened(false);
+    settle();
+    return response;
+  }
+
+  function saveDraft() {
     setBlock(null);
     setUndone(false);
     setResult(undefined);
     startSave(async () => {
       try {
-        const response = await saveWeeksAction({
-          professionalId,
-          intent,
-          intervals,
-          weeks: sent.map(({ weekStart, revision }) => ({ weekStart, revision })),
-        });
-        if (!response.ok) return setResult({ ok: false, message: response.error });
-
-        // The server accepted it, so it parses: same order as the one stored.
-        const saved = scheduleSchema.parse(intervals);
-        const status = intent === "draft" ? "draft" : "submitted";
-        setWeeks((current) =>
-          current.map((other) => {
-            const before = sent.find((item) => item.weekStart === other.weekStart);
-            if (!before) return other;
-            // Same rule as the write: saving what is already stored does not raise the revision.
-            const unchanged = before.status === status && scheduleKey(before.intervals) === scheduleKey(saved);
-            return { ...other, status, intervals: saved, revision: before.revision + (unchanged ? 0 : 1) };
-          }),
-        );
-        if (sent.some((other) => other.weekStart === week.weekStart)) {
-          setDraft({ schedule: saved, option: null, edited: false });
-        }
-        setUndo(undefined);
-        setResult({
-          ok: true,
-          message:
-            intent === "draft"
-              ? "Borrador guardado."
-              : `Horario enviado para ${sent.map((other) => weekRange(other.weekStart)).join(", ")}.`,
-        });
+        const response = await save("draft", [week], schedule);
+        setResult(response.ok ? { ok: true, message: "Borrador guardado." } : { ok: false, message: response.error });
       } catch {
         setResult({ ok: false, message: GENERIC_ERROR });
       }
     });
   }
 
+  const openSend = () =>
+    setSending({
+      title: reopening ? "Enviar cambios" : "Enviar horario",
+      weeks: repeat ? sendable : [week],
+      schedule,
+      sent: sent ? week.intervals : null,
+      done: false,
+    });
+
+  async function confirmSend({ weeks: targets, schedule: intervals }: Sending) {
+    const response = await save("submit", targets, intervals);
+    if (response.ok) setSending((current) => current && { ...current, done: true });
+    return response;
+  }
+
+  function closeSend() {
+    // Cancelling keeps the scope, also after an error (RN-33).
+    if (sending?.done) {
+      setRepeat(false);
+      focusEdit.current = true;
+    }
+    setSending(undefined);
+  }
+
+  const scope = sendable.length > 1 && (
+    <ScopeToggle weeks={sendable} repeat={repeat} disabled={pending} onChange={setRepeat} />
+  );
+  // From 640px it keeps its room when empty: what is around does not move with the first change.
+  const undoSlot = (
+    <div className="flex min-h-11 shrink-0 items-center justify-end empty:max-sm:hidden sm:min-w-32">
+      {undone && (
+        <p ref={focusOnMount} tabIndex={-1} className="rounded-md px-1 text-sm outline-none focus-visible:ring-3">
+          Cambio deshecho.
+        </p>
+      )}
+      {undo && (
+        <Button type="button" variant="outline" className="h-11" disabled={pending} onClick={() => restore(undo)}>
+          Deshacer
+        </Button>
+      )}
+    </div>
+  );
+  const sendButton = (
+    <Button
+      type="button"
+      className="h-11 px-4 aria-disabled:opacity-50 max-sm:flex-1"
+      aria-haspopup="dialog"
+      disabled={pending}
+      focusableWhenDisabled
+      onClick={openSend}
+    >
+      {reopening ? "Enviar cambios" : "Enviar horario"}
+    </Button>
+  );
+
   return (
     // The parent lays these out: the week shares its row with the title and the professional.
     <>
-      <div className="flex min-w-0 flex-col gap-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <Select
-            items={weeks.map((other) => ({ value: other.weekStart, label: weekRange(other.weekStart) }))}
-            value={week.weekStart}
-            disabled={pending}
-            onValueChange={(value) => value && choose(value)}
+      <div className="flex min-w-0 items-center gap-1 max-sm:w-full">
+        <WeekArrow
+          label="Ver la semana anterior"
+          disabled={index === 0 || pending}
+          onClick={() => choose(weeks[index - 1].weekStart)}
+        >
+          <ChevronLeft aria-hidden />
+        </WeekArrow>
+        <Select
+          items={weeks.map((other) => ({ value: other.weekStart, label: weekRange(other.weekStart) }))}
+          value={week.weekStart}
+          disabled={pending}
+          onValueChange={(value) => value && choose(value)}
+        >
+          <SelectTrigger
+            ref={weekTrigger}
+            aria-label="Semana"
+            className="min-w-0 font-semibold tabular-nums data-[size=default]:h-11 max-sm:flex-1 sm:w-44"
           >
-            <SelectTrigger ref={weekTrigger} aria-label="Semana" className="font-semibold data-[size=default]:h-11">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent align="start" alignItemWithTrigger={false} className="min-w-72">
-              {weeks.map((other, index) => {
-                const late = lateNotice(index) ? "Plazo vencido" : null;
-                const label = STATUS_LABELS[other.status];
-                return (
-                  <SelectItem
-                    key={other.weekStart}
-                    value={other.weekStart}
-                    className="min-h-11"
-                    aria-label={`Semana del ${weekRange(other.weekStart)}, ${label}${late ? `, ${late}` : ""}`}
-                  >
-                    <span className="font-medium">{weekRange(other.weekStart)}</span>
-                    <span className="text-muted-foreground">{late ? `${label} · ${late}` : label}</span>
-                  </SelectItem>
-                );
-              })}
-            </SelectContent>
-          </Select>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent align="start" alignItemWithTrigger={false} className="min-w-72">
+            {weeks.map((other, position) => {
+              const label = `${statusLabel(other)}${isExpired(position) ? ", Plazo vencido" : ""}`;
+              return (
+                <SelectItem
+                  key={other.weekStart}
+                  value={other.weekStart}
+                  className="min-h-11"
+                  aria-label={`Semana del ${weekRange(other.weekStart)}, ${label}`}
+                >
+                  <span className="font-medium tabular-nums">{weekRange(other.weekStart)}</span>
+                  <span className="text-muted-foreground">{label.replace(", ", " · ")}</span>
+                </SelectItem>
+              );
+            })}
+          </SelectContent>
+        </Select>
+        <WeekArrow
+          label="Ver la semana siguiente"
+          disabled={index === weeks.length - 1 || pending}
+          onClick={() => choose(weeks[index + 1].weekStart)}
+        >
+          <ChevronRight aria-hidden />
+        </WeekArrow>
+        <OptionsMenu
+          week={week}
+          editing={editing}
+          isOwn={isOwn}
+          disabled={pending}
+          fullDay={fullDay}
+          onFullDay={setFullDay}
+          onStart={startFrom}
+          onSaveDraft={saveDraft}
+        />
+      </div>
+
+      {/* The main action: in the header, and below 640px in a bar at the bottom. */}
+      {!week.locked && !reopening && (
+        <div
+          className={cn("flex flex-wrap items-center gap-2 sm:ml-auto sm:justify-end", NARROW_BOTTOM_BAR, EDGE_TO_EDGE)}
+        >
+          {sent ? (
+            <Button ref={editButton} type="button" className="h-11 px-4 max-sm:w-full" onClick={reopen}>
+              Editar semana
+            </Button>
+          ) : (
+            <>
+              {scope}
+              {undoSlot}
+              {sendButton}
+            </>
+          )}
+        </div>
+      )}
+
+      <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+        <div className="flex gap-2">
           <Badge variant="secondary">{status}</Badge>
           {expired && <Badge variant="destructive">Plazo vencido</Badge>}
         </div>
-        <p className="text-sm text-muted-foreground">
-          {!expired
-            ? week.status === "submitted"
-              ? `Puedes actualizarlo hasta el viernes ${deadlineDay(week.weekStart)} a las 18:00.`
-              : `Envía antes del viernes ${deadlineDay(week.weekStart)} a las 18:00.`
-            : editable
-              ? "El plazo de esta semana venció."
-              : `El plazo de la semana del ${range} venció. Pide a recepción que lo cargue.`}
-        </p>
+        {deadline && <p>{deadline}</p>}
+        {origin && <p>{origin}</p>}
       </div>
-
-      {editable && (
-        <div className="ml-auto flex items-center justify-end gap-2 max-sm:w-full">
-          {week.status !== "submitted" && (
-            <Button
-              type="button"
-              variant="ghost"
-              className="h-11"
-              disabled={pending}
-              focusableWhenDisabled
-              onClick={() => save("draft", [week])}
-            >
-              Guardar borrador
-            </Button>
-          )}
-          <Button
-            type="button"
-            className="h-11 px-6 aria-disabled:opacity-50"
-            aria-haspopup="dialog"
-            disabled={pending}
-            focusableWhenDisabled
-            onClick={() => setConfirming(true)}
-          >
-            Enviar horario
-          </Button>
-        </div>
-      )}
 
       {reminder && (
         <div className="flex w-full flex-wrap items-center justify-between gap-x-3 rounded-lg bg-warning-soft px-3 text-sm">
           <p className="py-1">
-            {lateNotice(1)
+            {isExpired(nextIndex)
               ? `Falta enviar tu horario del ${weekRange(reminder.weekStart)}. El plazo venció. Pide a recepción que lo cargue.`
               : `Falta enviar tu horario del ${weekRange(reminder.weekStart)}. Vence el viernes ${deadlineDay(reminder.weekStart)} a las 18:00.`}
           </p>
@@ -369,115 +690,134 @@ function WeekPlanner({ professionalId, weeks: loaded, initialWeek, isOwn }: Week
         </p>
       )}
 
-      <div className="flex w-full min-w-0 flex-col gap-3">
-        <div ref={calendarArea} className={CALENDAR_AREA}>
-          <WeekCalendar
-            ref={calendar}
-            weekStart={week.weekStart}
-            schedule={schedule}
-            selected={block}
-            onChange={change}
-            onSelect={select}
-            onCopyDay={(weekday) => setCopying({ weekday })}
-            readOnly={!editable}
-            disabled={pending}
-            origin={editable ? origin : null}
-            actions={
-              <>
-                {editable && (
-                  <ToggleGroup
-                    aria-label="Partir de"
-                    spacing={1}
-                    className="grid w-full grid-cols-3 bg-secondary p-1 sm:flex sm:w-fit"
-                    disabled={pending}
-                    value={option ? [option] : []}
-                    onValueChange={([value]) => value && startFrom(value as Option)}
-                  >
-                    <ToggleGroupItem
-                      value="usual"
-                      className={START_ITEM}
-                      disabled={!week.usual}
-                      aria-label={isOwn ? "Mi horario habitual" : "Horario habitual"}
-                    >
-                      <StartLabel short="Habitual" full={isOwn ? "Mi horario habitual" : "Horario habitual"} />
-                    </ToggleGroupItem>
-                    <ToggleGroupItem
-                      value="previous"
-                      className={START_ITEM}
-                      disabled={!week.previous}
-                      aria-label="Semana anterior"
-                    >
-                      <StartLabel short="Anterior" full="Semana anterior" />
-                    </ToggleGroupItem>
-                    <ToggleGroupItem value="manual" className={START_ITEM} aria-label="Desde cero">
-                      Desde cero
-                    </ToggleGroupItem>
-                  </ToggleGroup>
-                )}
-                {undone && (
-                  <p ref={focusOnMount} tabIndex={-1} className="rounded-md px-1 text-sm focus-visible:ring-3">
-                    Cambio deshecho.
-                  </p>
-                )}
-                {undo && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="h-11"
-                    disabled={pending}
-                    onClick={() => restore(undo.draft)}
-                  >
-                    Deshacer
-                  </Button>
-                )}
-              </>
-            }
-          />
-        </div>
-
-        {canEdit && block && (
-          <BlockEditor
-            schedule={schedule}
-            block={block}
-            weekStart={week.weekStart}
-            startRef={startInput}
-            onChange={(next, edited) => {
-              changeOutside(next, edited);
-              setBlock(edited);
-            }}
-            onRemove={(next) => {
-              changeOutside(next);
-              setBlock(null);
-              calendar.current?.focusAdd(block.weekday);
-            }}
-            onCopy={() => setCopying({ block })}
-            onClose={() => {
-              select(null);
-              calendar.current?.focusBlock(block);
-            }}
-          />
-        )}
-
-        {canEdit && copying && (
-          <CopyDialog
-            schedule={schedule}
-            weekStart={week.weekStart}
-            source={copying}
-            onCopy={(next) => changeOutside(next)}
-            onClose={() => setCopying(undefined)}
-          />
-        )}
+      <div className={cn("w-full min-w-0", CALENDAR_AREA)}>
+        <WeekCalendar
+          ref={calendar}
+          weekStart={week.weekStart}
+          schedule={schedule}
+          selected={block}
+          onChange={change}
+          onSelect={setBlock}
+          onOpen={(opened, options) => setEditor({ block: opened, focusStart: options?.focusEditor ?? false })}
+          onCopyDay={(weekday) => setCopying({ weekday })}
+          readOnly={!editing}
+          disabled={pending}
+          fullDay={fullDay}
+          emptyHint={
+            editing && week.status === "none"
+              ? {
+                  touch: `Toca un espacio ${firstTurn}`,
+                  pointer: `Haz clic en un espacio o pulsa «Agregar» ${firstTurn}`,
+                }
+              : undefined
+          }
+        />
       </div>
 
-      {confirming && canEdit && (
-        <SendDialog
-          title="Enviar horario"
-          weeks={sendable}
+      {reopening && (
+        <div className={cn(BOTTOM_BAR, "flex w-full flex-col gap-2 sm:rounded-t-lg sm:border-x sm:px-3", EDGE_TO_EDGE)}>
+          <div className="flex items-center justify-between gap-2">
+            <p ref={focusOnMount} tabIndex={-1} className="rounded-md text-sm outline-none focus-visible:ring-3">
+              {isOwn
+                ? "Estás editando. Recepción sigue viendo lo que enviaste hasta que pulses «Enviar cambios»."
+                : "Estás editando. Se sigue viendo lo enviado hasta que pulses «Enviar cambios»."}
+            </p>
+            {undoSlot}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {scope}
+            <div className="flex gap-2 max-sm:w-full sm:ml-auto">
+              <Button
+                type="button"
+                variant="outline"
+                className="h-11 px-4"
+                onClick={() => (dirty ? setDiscarding(true) : stopEditing())}
+              >
+                Cancelar
+              </Button>
+              {sendButton}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {editing && editor && (
+        <BlockEditor
           schedule={schedule}
-          onConfirm={(targets) => save("submit", targets)}
-          onClose={() => setConfirming(false)}
+          block={editor.block}
+          weekStart={week.weekStart}
+          focusStart={editor.focusStart}
+          onChange={(next, edited) => {
+            changeOutside(next);
+            setEditor(undefined);
+            leaveBlock(edited);
+          }}
+          onRemove={(next) => {
+            changeOutside(next);
+            setEditor(undefined);
+            setBlock(null);
+            calendar.current?.focusAdd(editor.block.weekday);
+          }}
+          onCopy={() => {
+            setEditor(undefined);
+            setCopying({ block: editor.block });
+          }}
+          onClose={() => {
+            setEditor(undefined);
+            leaveBlock(editor.block);
+          }}
         />
       )}
+
+      {editing && copying && (
+        <CopyDialog
+          schedule={schedule}
+          weekStart={week.weekStart}
+          source={copying}
+          onCopy={changeOutside}
+          onClose={() => {
+            setCopying(undefined);
+            // The editor it was opened from is gone.
+            if ("block" in copying) leaveBlock(copying.block);
+          }}
+        />
+      )}
+
+      {sending && (
+        <SendDialog
+          title={sending.title}
+          weeks={sending.weeks}
+          schedule={sending.schedule}
+          sent={sending.sent}
+          isOwn={isOwn}
+          onConfirm={() => confirmSend(sending)}
+          onClose={closeSend}
+        />
+      )}
+
+      <AlertDialog open={discarding} onOpenChange={setDiscarding}>
+        <AlertDialogContent finalFocus={() => editButton.current ?? true}>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Descartar los cambios?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {`La semana del ${range} volverá a mostrar el horario enviado.`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="h-11">Seguir editando</AlertDialogCancel>
+            <AlertDialogAction
+              type="button"
+              className="h-11"
+              onClick={() => {
+                setDiscarding(false);
+                stopEditing();
+              }}
+            >
+              Descartar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={requested !== undefined} onOpenChange={(next) => !next && setRequested(undefined)}>
         <AlertDialogContent>

@@ -1,31 +1,20 @@
 "use client";
 
-import { Copy, Info, Plus } from "lucide-react";
+import { Copy, Plus } from "lucide-react";
 import {
   useEffect,
   useImperativeHandle,
   useRef,
   useState,
   type KeyboardEvent,
-  type ReactNode,
   type Ref,
 } from "react";
 import { flushSync } from "react-dom";
 
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
-import { blockKey, HOUR_HEIGHT, useBlockDrag } from "../hooks/useBlockDrag";
+import { blockKey, useBlockDrag } from "../hooks/useBlockDrag";
 import type { Interval, Schedule } from "../types/availability.types";
 import {
   addDefaultBlock,
@@ -44,12 +33,14 @@ import { addDays, dayLabel } from "../utils/weeks";
 
 const COLUMNS = "grid grid-cols-[3.25rem_minmax(0,1fr)] lg:grid-cols-[3.25rem_repeat(7,minmax(0,1fr))]";
 
-// A line on every hour and a fainter one on every step in between (RN-25).
-const STEP_HEIGHT = (HOUR_HEIGHT * STEP) / 60;
-const FAINT = "color-mix(in srgb, var(--border) 45%, transparent)";
-const GRID_LINES = `repeating-linear-gradient(to bottom, var(--border) 0 1px, transparent 1px ${STEP_HEIGHT}px, ${FAINT} ${STEP_HEIGHT}px ${STEP_HEIGHT + 1}px, transparent ${STEP_HEIGHT + 1}px ${STEP_HEIGHT * 2}px, ${FAINT} ${STEP_HEIGHT * 2}px ${STEP_HEIGHT * 2 + 1}px, transparent ${STEP_HEIGHT * 2 + 1}px ${HOUR_HEIGHT}px)`;
+// RN-40: the height of an hour. Everything placed by time is a multiple of it, so only the CSS knows the size.
+const HOUR = "[--hour:72px] lg:[--hour:48px]";
+const heightOf = (minutes: number) => `calc(var(--hour) * ${minutes / 60})`;
 
-const pixels = (minutes: number) => (minutes * HOUR_HEIGHT) / 60;
+// A line on every hour and a fainter one on every step in between (RN-25).
+const lineAt = (minutes: number) => `calc(var(--hour) * ${minutes / 60} + 1px)`;
+const FAINT = "color-mix(in srgb, var(--border) 45%, transparent)";
+const GRID_LINES = `repeating-linear-gradient(to bottom, var(--border) 0 1px, transparent 1px ${heightOf(STEP)}, ${FAINT} ${heightOf(STEP)} ${lineAt(STEP)}, transparent ${lineAt(STEP)} ${heightOf(STEP * 2)}, ${FAINT} ${heightOf(STEP * 2)} ${lineAt(STEP * 2)}, transparent ${lineAt(STEP * 2)} var(--hour))`;
 
 const firstDay = (schedule: Schedule) => (schedule.length ? Math.min(...schedule.map((block) => block.weekday)) : 1);
 
@@ -69,23 +60,27 @@ export type WeekCalendarProps = {
   weekStart: string;
   // The week on screen: valid and sorted, as `utils/calendar.ts` returns it.
   schedule: Schedule;
-  // Block being edited, matched by value; null when there is none.
+  // The block that a finger can drag, matched by value: the one whose editor was closed last. Null when there is none.
   selected: Interval | null;
-  // Every edit made on the grid. Never called when nothing changes.
+  // Every edit made on the grid. Never called when nothing changes. Creating a block does not select or open it.
   onChange: (next: Schedule) => void;
-  // Selection changes, also when the selected block itself is moved, resized or removed. `focusEditor` comes
-  // with a keyboard activation: the editor should take the focus on «Inicio».
-  onSelect: (block: Interval | null, options?: { focusEditor: boolean }) => void;
+  // The selected block was moved or resized, or it stops being selected (null). Opening a block does not call it:
+  // the owner selects the block when its editor closes.
+  onSelect: (block: Interval | null) => void;
+  // A click, tap, Enter or space on a block: open its editor. `focusEditor` comes with the keyboard: the editor
+  // should take the focus on «Inicio».
+  onOpen: (block: Interval, options?: { focusEditor: boolean }) => void;
   // «Copiar a…» of a day. Copying a single block belongs to the editor.
   onCopyDay: (weekday: number) => void;
   // A locked week (RN-04).
   readOnly?: boolean;
   // While saving.
   disabled?: boolean;
-  // The start of the toolbar, for «Partir de» and «Deshacer» (RN-17, RN-26).
-  actions?: ReactNode;
-  // Where the suggested schedule comes from, shown under the toolbar.
-  origin?: string | null;
+  // «Ver las 24 horas»: 00:00 to 24:00 instead of the hours of RN-16.
+  fullDay: boolean;
+  // How to add the first block, for a finger and for a mouse or keyboard (RN-41). Shown while an editable week is
+  // empty; the owner passes it only for a week without a record.
+  emptyHint?: { touch: string; pointer: string };
   ref?: Ref<WeekCalendarHandle>;
 };
 
@@ -96,17 +91,17 @@ export function WeekCalendar({
   selected,
   onChange,
   onSelect,
+  onOpen,
   onCopyDay,
   readOnly = false,
   disabled = false,
-  actions,
-  origin,
+  fullDay,
+  emptyHint,
   ref,
 }: WeekCalendarProps) {
   const root = useRef<HTMLDivElement>(null);
   // Focus to restore once the edited week is on screen.
   const pendingFocus = useRef<string | null>(null);
-  const [fullDay, setFullDay] = useState(false);
   const [message, setMessage] = useState({ text: "", error: false });
   const [view, setView] = useState({ weekStart, day: firstDay(schedule), selected: selected?.weekday });
 
@@ -123,7 +118,7 @@ export function WeekCalendar({
 
   const locked = readOnly || disabled;
   const range = visibleRange(schedule, fullDay);
-  const height = pixels(range.to - range.from);
+  const height = heightOf(range.to - range.from);
   const hours = Array.from({ length: (range.to - range.from) / 60 }, (_, index) => range.from + index * 60);
   const days = WEEKDAYS.map((long, index) => {
     const date = dayLabel(addDays(weekStart, index));
@@ -152,9 +147,10 @@ export function WeekCalendar({
     schedule,
     selected,
     locked,
-    from: range.from,
+    ...range,
     change,
-    select: (block) => onSelect(block, undefined),
+    select: onSelect,
+    open: (block, fromKeyboard) => onOpen(block, fromKeyboard ? { focusEditor: true } : undefined),
     reject: overlap,
   });
 
@@ -184,14 +180,14 @@ export function WeekCalendar({
   function onBlockKeyDown(event: KeyboardEvent, block: Interval) {
     const isSelected = selected !== null && sameBlock(block, selected);
     if (event.key === "Escape") {
-      if (isSelected) onSelect(null, undefined);
+      if (isSelected) onSelect(null);
       return;
     }
     if (event.key === "Delete" || event.key === "Backspace") {
       event.preventDefault();
       pendingFocus.current = addSelector(block.weekday);
       change(removeBlock(schedule, block));
-      if (isSelected) onSelect(null, undefined);
+      if (isSelected) onSelect(null);
       return;
     }
 
@@ -211,96 +207,57 @@ export function WeekCalendar({
     pendingFocus.current = blockSelector(moved);
     setDay(moved.weekday);
     change(next);
-    if (isSelected) onSelect(moved, undefined);
+    if (isSelected) onSelect(moved);
   }
 
   function add(weekday: number) {
     const next = addDefaultBlock(schedule, weekday);
     if (!next) return say(`No queda espacio para agregar un horario el ${dayName(weekday)}.`, true);
     change(next);
+    if (selected) onSelect(null);
   }
 
   const columnVisibility = (weekday: number) => (weekday === view.day ? "block" : "hidden lg:block");
   const headerButton = "size-11 lg:size-7 lg:pointer-coarse:size-11";
 
   return (
-    <div ref={root} className="flex min-w-0 flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2">
-        {actions}
-        <div className="ml-auto flex items-center gap-1">
-          <Button
-            type="button"
-            variant="ghost"
-            className="h-11 text-muted-foreground aria-pressed:bg-primary-soft aria-pressed:text-foreground"
-            aria-label="Ver las 24 horas"
-            aria-pressed={fullDay}
-            onClick={() => setFullDay(!fullDay)}
-          >
-            Ver 24 h
-          </Button>
-          {!readOnly && (
-            <Dialog>
-              <DialogTrigger
-                render={<Button type="button" variant="ghost" size="icon" className="size-11 text-muted-foreground" />}
-                aria-label="Ayuda del calendario"
-                title="Ayuda del calendario"
-              >
-                <Info aria-hidden />
-              </DialogTrigger>
-              <DialogContent showCloseButton={false}>
-                <DialogHeader>
-                  <DialogTitle>Ayuda del calendario</DialogTitle>
-                  <DialogDescription>
-                    Arrastra en un espacio vacío para crear un horario; arrastra un bloque para moverlo y sus bordes para
-                    cambiar su duración. En pantalla táctil, toca para crear o seleccionar. Con teclado: Enter edita, las
-                    flechas mueven, Shift con arriba o abajo cambia el fin y Supr quita.
-                  </DialogDescription>
-                </DialogHeader>
-                <DialogFooter>
-                  <DialogClose render={<Button type="button" variant="outline" className="h-11" />}>Cerrar</DialogClose>
-                </DialogFooter>
-              </DialogContent>
-            </Dialog>
-          )}
-        </div>
-      </div>
-
-      {origin && <p className="text-sm text-muted-foreground">{origin}</p>}
-
-      <ToggleGroup
-        aria-label="Día"
-        variant="outline"
-        spacing={1}
-        className="w-full lg:hidden"
-        value={[String(view.day)]}
-        onValueChange={([next]) => next && setDay(Number(next))}
-      >
-        {days.map(({ weekday, short, date, name }) => {
-          const busy = schedule.some((block) => block.weekday === weekday);
-          return (
-            <ToggleGroupItem
-              key={weekday}
-              value={String(weekday)}
-              className="h-auto min-h-14 min-w-0 flex-1 shrink flex-col gap-0.5 px-0 py-1 aria-pressed:border-primary aria-pressed:bg-primary-soft"
-              aria-label={busy ? `${name}, con horarios` : name}
-            >
-              <span>{short}</span>
-              <span className="text-xs tabular-nums text-muted-foreground">{date.split(" ")[0]}</span>
-              <span aria-hidden className={`size-1.5 rounded-full ${busy ? "bg-primary" : "bg-transparent"}`} />
-            </ToggleGroupItem>
-          );
-        })}
-      </ToggleGroup>
-
+    <div ref={root} className={`min-w-0 ${HOUR}`}>
       <div className="rounded-lg border bg-card select-none">
         <div className="sticky top-0 z-30 rounded-t-lg border-b bg-card">
-          <div className={COLUMNS}>
-            <div />
+          <ToggleGroup
+            aria-label="Día"
+            variant="outline"
+            spacing={1}
+            className="w-full p-1 lg:hidden"
+            value={[String(view.day)]}
+            onValueChange={([next]) => next && setDay(Number(next))}
+          >
+            {days.map(({ weekday, short, date, name }) => {
+              const busy = schedule.some((block) => block.weekday === weekday);
+              return (
+                <ToggleGroupItem
+                  key={weekday}
+                  value={String(weekday)}
+                  className="h-auto min-h-14 min-w-0 flex-1 shrink flex-col gap-0.5 px-0 py-1 aria-pressed:border-primary aria-pressed:bg-primary-soft"
+                  aria-label={busy ? `${name}, con horarios` : name}
+                >
+                  <span>{short}</span>
+                  <span className="text-xs tabular-nums text-muted-foreground">{date.split(" ")[0]}</span>
+                  <span aria-hidden className={`size-1.5 rounded-full ${busy ? "bg-primary" : "bg-transparent"}`} />
+                </ToggleGroupItem>
+              );
+            })}
+          </ToggleGroup>
+          <div className="lg:grid lg:grid-cols-[3.25rem_repeat(7,minmax(0,1fr))]">
+            <div className="hidden lg:block" />
             {days.map(({ weekday, short, date, name }) => {
               const addName = `Agregar horario el ${name}`;
               const copyName = `Copiar a… el horario del ${name}`;
               return (
-                <div key={weekday} className={`${columnVisibility(weekday)} min-w-0 border-l px-1 py-1 text-center`}>
+                <div
+                  key={weekday}
+                  className={`${weekday === view.day ? "flex" : "hidden"} min-w-0 items-center justify-between px-2 pb-1 lg:block lg:border-l lg:px-1 lg:pt-1 lg:text-center`}
+                >
                   <p className="text-sm font-semibold">
                     {short} <span className="font-normal tabular-nums text-muted-foreground">{date}</span>
                   </p>
@@ -336,6 +293,12 @@ export function WeekCalendar({
               );
             })}
           </div>
+          {emptyHint && !readOnly && schedule.length === 0 && (
+            <p className="border-t px-2 py-2 text-center text-sm">
+              <span className="hidden pointer-coarse:inline">{emptyHint.touch}</span>
+              <span className="pointer-coarse:hidden">{emptyHint.pointer}</span>
+            </p>
+          )}
           {/* Inside the sticky header: in sight wherever the grid is scrolled to, and nothing goes under it. */}
           <p aria-live="polite" className={message.error ? "border-t px-2 py-1 text-sm text-destructive" : "sr-only"}>
             {message.text}
@@ -343,13 +306,13 @@ export function WeekCalendar({
         </div>
 
         {/* The margin keeps the first and last hour labels and edge handles inside the card. */}
-        <div className={`${COLUMNS} my-3`} {...handlers}>
+        <div className={`${COLUMNS} my-3 touch-manipulation`} {...handlers}>
           <div aria-hidden className="relative" style={{ height }}>
             {hours.map((minutes) => (
               <span
                 key={minutes}
                 className="absolute right-1.5 -translate-y-1/2 text-xs tabular-nums text-muted-foreground"
-                style={{ top: pixels(minutes - range.from) }}
+                style={{ top: heightOf(minutes - range.from) }}
               >
                 {toClock(minutes)}
               </span>
@@ -385,7 +348,7 @@ export function WeekCalendar({
                       key={blockKey(block)}
                       data-block={blockKey(block)}
                       className={`absolute inset-x-0.5 min-h-4 ${isSelected ? "z-20 touch-none" : ""} ${dragged ? "opacity-40" : ""}`}
-                      style={{ top: pixels(start - range.from), height: pixels(toMinutes(block.end) - start) }}
+                      style={{ top: heightOf(start - range.from), height: heightOf(toMinutes(block.end) - start) }}
                     >
                       {locked ? (
                         <p className={face}>
@@ -396,11 +359,11 @@ export function WeekCalendar({
                         <>
                           <button
                             type="button"
-                            className={`${face} block cursor-grab outline-none focus-visible:ring-3 focus-visible:ring-ring ${isSelected ? "ring-2 ring-ring ring-offset-2 ring-offset-card" : ""} ${preview ? "cursor-grabbing" : ""}`}
+                            className={`${face} block scroll-my-36 cursor-grab outline-none focus-visible:ring-3 focus-visible:ring-ring ${isSelected ? "ring-2 ring-ring ring-offset-2 ring-offset-card" : ""} ${preview ? "cursor-grabbing" : ""}`}
                             aria-label={describe(block)}
                             aria-pressed={isSelected}
-                            // Pointers are handled by the grid; a click without one comes from the keyboard.
-                            onClick={(event) => event.detail === 0 && onSelect(block, { focusEditor: true })}
+                            // Clicks, like pointers, are handled by the grid. The scroll margin is for the bars that
+                            // stay over the calendar, so that a focused block is never under them.
                             onKeyDown={(event) => onBlockKeyDown(event, block)}
                           >
                             {text}
@@ -438,8 +401,8 @@ export function WeekCalendar({
                         : "min-h-9 border-dashed border-destructive bg-card text-destructive"
                     }`}
                     style={{
-                      top: pixels(toMinutes(preview.block.start) - range.from),
-                      height: pixels(toMinutes(preview.block.end) - toMinutes(preview.block.start)),
+                      top: heightOf(toMinutes(preview.block.start) - range.from),
+                      height: heightOf(toMinutes(preview.block.end) - toMinutes(preview.block.start)),
                     }}
                   >
                     {`${preview.block.start} a ${preview.block.end}`}
@@ -451,7 +414,6 @@ export function WeekCalendar({
           })}
         </div>
       </div>
-
     </div>
   );
 }

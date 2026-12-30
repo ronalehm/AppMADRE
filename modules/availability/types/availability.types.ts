@@ -25,6 +25,8 @@ export type WeekState = {
   usual: Suggestion<string | "recurring"> | null; // from: weekStart of its most recent occurrence
   previous: Suggestion<string> | null; // latest earlier submitted week
   locked: boolean; // read-only for this actor
+  submittedAt: string | null; // ISO instant from the server, only when "submitted"
+  past: boolean; // before the current week: always locked, usual and previous null
 };
 
 export type ActionResult = { ok: true } | { ok: false; error: string };

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Schedule, StoredWeek } from "../types/availability.types";
 import {
   addDays,
+  getPastWeeks,
   getPreviousWeek,
   getShownWeeks,
   getUsualSchedule,
@@ -77,6 +78,37 @@ describe("getShownWeeks and getWritableWeeks", () => {
     expect(getShownWeeks(new Date(now))[0]).toBe(current);
     expect(getWritableWeeks(new Date(now), false)[0]).toBe(firstOpen);
     expect(getWritableWeeks(new Date(now), false)).toHaveLength(4);
+  });
+});
+
+describe("getPastWeeks", () => {
+  it("AC-112: gives the 8 Mondays before the current week, oldest first, across years", () => {
+    expect(getPastWeeks(new Date("2027-01-13T12:00:00-05:00"))).toEqual([
+      "2026-11-16",
+      "2026-11-23",
+      "2026-11-30",
+      "2026-12-07",
+      "2026-12-14",
+      "2026-12-21",
+      "2026-12-28",
+      "2027-01-04",
+    ]);
+  });
+
+  it.each([
+    ["Sunday night in Lima, already Monday in UTC", "2027-01-04T02:00:00Z", "2026-12-21"],
+    ["Monday 00:00 in Lima", "2027-01-04T05:00:00Z", "2026-12-28"],
+  ])("AC-112: ends right before the current week in Lima: %s", (_, now, last) => {
+    const past = getPastWeeks(new Date(now));
+    expect(past).toHaveLength(8);
+    expect(past.at(-1)).toBe(last);
+    expect(addDays(last, 7)).toBe(getShownWeeks(new Date(now))[0]);
+  });
+
+  it("AC-114: none of them is shown as current or writable, not even for a late load", () => {
+    const now = new Date("2027-01-01T18:00:00-05:00");
+    const others = [...getShownWeeks(now), ...getWritableWeeks(now, true)];
+    expect(getPastWeeks(now).filter((week) => others.includes(week))).toEqual([]);
   });
 });
 

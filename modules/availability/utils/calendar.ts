@@ -7,6 +7,13 @@ import type { Interval, Schedule } from "../types/availability.types";
 
 export type Range = { from: number; to: number };
 
+export type DayChange = {
+  weekday: number;
+  added: Interval[];
+  removed: Interval[];
+  modified: { from: Interval; to: Interval }[];
+};
+
 // Monday is 1.
 export const WEEKDAYS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
 export const shortDay = (name: string) => name.charAt(0).toUpperCase() + name.slice(1, 3);
@@ -30,6 +37,8 @@ const toBlock = (weekday: number, start: number, end: number): Interval => ({
 
 export const sameBlock = (a: Interval, b: Interval) =>
   a.weekday === b.weekday && a.start === b.start && a.end === b.end;
+// Contiguous blocks do not overlap. The day is not compared.
+const overlaps = (a: Interval, b: Interval) => a.start < b.end && b.start < a.end;
 const ofDay = (schedule: Schedule, weekday: number) => schedule.filter((block) => block.weekday === weekday);
 
 export const removeBlock = (schedule: Schedule, block: Interval): Schedule =>
@@ -135,7 +144,7 @@ export const overlappingDays = (schedule: Schedule, block: Interval, to: number[
   to.filter(
     (weekday) =>
       weekday !== block.weekday &&
-      ofDay(schedule, weekday).some((other) => block.start < other.end && other.start < block.end),
+      ofDay(schedule, weekday).some((other) => overlaps(block, other)),
   );
 
 // RN-12: adds the block to every target day, or to none.
@@ -151,4 +160,27 @@ export function visibleRange(schedule: Schedule, fullDay: boolean): Range {
     from: Math.min(7 * 60, ...schedule.map((block) => Math.floor(toMinutes(block.start) / 60) * 60)),
     to: Math.max(21 * 60, ...schedule.map((block) => Math.ceil(toMinutes(block.end) / 60) * 60)),
   };
+}
+
+// The blocks of a day in `schedule` that are not in `other`, by start time.
+const missingFrom = (other: Schedule, schedule: Schedule, weekday: number) =>
+  ofDay(schedule, weekday)
+    .filter((block) => !other.some((candidate) => sameBlock(candidate, block)))
+    .toSorted((a, b) => a.start.localeCompare(b.start));
+
+// RN-31: only the days that differ, from Monday. A removed and an added block that overlap are one modified block,
+// each paired once, by start time.
+export function diffSchedule(before: Schedule, after: Schedule): DayChange[] {
+  return WEEKDAYS.map((_, index) => {
+    const weekday = index + 1;
+    const added = missingFrom(before, after, weekday);
+    const removed: Interval[] = [];
+    const modified: DayChange["modified"] = [];
+    for (const from of missingFrom(after, before, weekday)) {
+      const match = added.findIndex((to) => overlaps(from, to));
+      if (match === -1) removed.push(from);
+      else modified.push({ from, to: added.splice(match, 1)[0] });
+    }
+    return { weekday, added, removed, modified };
+  }).filter((day) => day.added.length + day.removed.length + day.modified.length > 0);
 }
