@@ -1,6 +1,12 @@
 import "server-only";
 import { getDb } from "@/lib/db";
-import { catalogRowSchema, categoryRowSchema, changeRowSchema, managedRowSchema } from "../schemas/catalog.schema";
+import {
+  admissionRowSchema,
+  catalogRowSchema,
+  categoryRowSchema,
+  changeRowSchema,
+  managedRowSchema,
+} from "../schemas/catalog.schema";
 import type {
   CatalogCategory,
   CatalogChange,
@@ -71,6 +77,23 @@ export async function listCatalogServices(): Promise<CatalogService[]> {
   `;
 
   return catalogRowSchema.array().parse(rows);
+}
+
+// The same active services as the public list, with what decides the admission questions.
+export async function listAdmissionCatalog() {
+  const sql = getDb();
+  const rows = await sql`
+    select service.id, service.number, service.abbreviation, category.name as category,
+           category.number as category_number, category.abbreviation as category_abbreviation,
+           service.name, service.billing, service.price, service.included_sessions, service.scope,
+           category.admission_route, service.participants
+    from catalog_services as service
+    join catalog_categories as category on category.id = service.category_id
+    where service.active
+    order by category.sort_order, service.sort_order
+  `;
+
+  return admissionRowSchema.array().parse(rows);
 }
 
 export async function listManagedServices(): Promise<ManagedService[]> {
