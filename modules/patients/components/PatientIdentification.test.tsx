@@ -42,6 +42,8 @@ async function searchNotFound(number = "00000001") {
   actions.findPatientAction.mockResolvedValue({ ok: true, patient: null });
   search(number);
   await screen.findByRole("button", { name: "Registrar paciente" });
+  // The form shows before the search stops pending, and clicks are ignored until it does.
+  await waitFor(() => expect((screen.getByRole("button", { name: "Buscar" }) as HTMLButtonElement).disabled).toBe(false));
 }
 
 /** The error text linked to a field through aria-describedby. */
