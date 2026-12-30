@@ -52,21 +52,28 @@ Manuales: 13 de 13 PASS.
 
 | Prueba | Tipo | Estado de resultado | Commit exacto | Qué validó el usuario | Conclusión de impacto ante commit nuevo |
 |---|---|---|---|---|---|
-| UAT-01 | manual | PASS | `cbf1bee` | Psicólogo guarda y recarga su horario | Sin commit nuevo |
-| UAT-02 | manual | PASS | `cbf1bee` | Fin anterior al inicio | Sin commit nuevo |
-| UAT-03 | manual | PASS | `cbf1bee` | Horarios superpuestos | Sin commit nuevo |
-| UAT-04 | manual | PASS | `cbf1bee` | Horarios contiguos (repetida con 09:00-12:00 y 12:00-13:00), validada por pantalla | Sin commit nuevo |
-| UAT-05 | manual | PASS | `cbf1bee` | Quitar todo | Sin commit nuevo |
-| UAT-06 | manual | PASS | `cbf1bee` | `?professional` ajeno | Sin commit nuevo |
-| UAT-07 | manual | PASS | `cbf1bee` | Recepción ve solo profesionales | Sin commit nuevo |
-| UAT-08 | manual | PASS | `cbf1bee` | Recepción guarda horario ajeno | Sin commit nuevo |
-| UAT-09 | manual | PASS | `cbf1bee` | Admin guarda horario ajeno | Sin commit nuevo |
-| UAT-10 | manual | PASS | `cbf1bee` | Personal marcado como psicólogo | Sin commit nuevo |
-| UAT-11 | manual | PASS | `cbf1bee` | Usuario sin rol | Sin commit nuevo |
-| UAT-12 | manual | PASS | `cbf1bee` | Guardado desactualizado | Sin commit nuevo |
-| UAT-13 | manual | PASS | `cbf1bee` | Historial en `availability_changes` (consulta de solo lectura, 8 filas) | Sin commit nuevo |
+| UAT-01 | manual | PASS | `cbf1bee` | Psicólogo guarda y recarga su horario | «ajena → PASS vigente» (ver «Impacto de commits nuevos») |
+| UAT-02 | manual | PASS | `cbf1bee` | Fin anterior al inicio | «ajena → PASS vigente» (ver «Impacto de commits nuevos») |
+| UAT-03 | manual | PASS | `cbf1bee` | Horarios superpuestos | «ajena → PASS vigente» (ver «Impacto de commits nuevos») |
+| UAT-04 | manual | PASS | `cbf1bee` | Horarios contiguos (repetida con 09:00-12:00 y 12:00-13:00), validada por pantalla | «ajena → PASS vigente» (ver «Impacto de commits nuevos») |
+| UAT-05 | manual | PASS | `cbf1bee` | Quitar todo | «ajena → PASS vigente» (ver «Impacto de commits nuevos») |
+| UAT-06 | manual | PASS | `cbf1bee` | `?professional` ajeno | «ajena → PASS vigente» (ver «Impacto de commits nuevos») |
+| UAT-07 | manual | PASS | `cbf1bee` | Recepción ve solo profesionales | «ajena → PASS vigente» (ver «Impacto de commits nuevos») |
+| UAT-08 | manual | PASS | `cbf1bee` | Recepción guarda horario ajeno | «ajena → PASS vigente» (ver «Impacto de commits nuevos») |
+| UAT-09 | manual | PASS | `cbf1bee` | Admin guarda horario ajeno | «ajena → PASS vigente» (ver «Impacto de commits nuevos») |
+| UAT-10 | manual | PASS | `cbf1bee` | Personal marcado como psicólogo | «ajena → PASS vigente» (ver «Impacto de commits nuevos») |
+| UAT-11 | manual | PASS | `cbf1bee` | Usuario sin rol | «ajena → PASS vigente» (ver «Impacto de commits nuevos») |
+| UAT-12 | manual | PASS | `cbf1bee` | Guardado desactualizado | «ajena → PASS vigente» (ver «Impacto de commits nuevos») |
+| UAT-13 | manual | PASS | `cbf1bee` | Historial en `availability_changes` (consulta de solo lectura, 8 filas) | «ajena → PASS vigente» (ver «Impacto de commits nuevos») |
 
 Estado de ciclo de vida de las pruebas manuales: resultado manual confirmado.
+
+### Impacto de commits nuevos
+
+- Evaluado: `cbf1bee..7475e27` (`git diff --name-status`): `A docs/evidence/availability-schedule-uat.md`, `M docs/evidence/environment.md`.
+- Conclusión para UAT-01 a UAT-13: «ajena → PASS vigente».
+- Justificación: el cambio solo toca `docs/evidence/`; no modifica código, migraciones ni configuración de la aplicación, por lo que no alcanza ninguna área probada ni las de seguridad, integridad, aislamiento o permisos.
+- La misma evaluación vale para el commit que versione esta anotación, siempre que solo toque `docs/evidence/`. Si toca cualquier otro archivo, se evalúa de nuevo.
 
 ### Aclaraciones
 
