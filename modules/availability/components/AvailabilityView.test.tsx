@@ -43,8 +43,23 @@ const press = async (name: string) => {
 };
 const send = () => press("Enviar horario");
 const pressed = (name: string) => button(name).getAttribute("aria-pressed");
-const START = "Inicio lunes 11 ene, intervalo 1";
-const END = "Fin lunes 11 ene, intervalo 1";
+const BLOCK = "lunes 11 ene, de 09:00 a 10:00";
+const UNTIL_NOON = "lunes 11 ene, de 09:00 a 12:00";
+const block = (name: string) => screen.queryByRole("button", { name });
+// A click without a pointer is a keyboard activation: it opens the editor of the block.
+const edit = (name: string, bound: "Inicio" | "Fin", value: string) => {
+  fireEvent.click(button(name));
+  type(bound, value);
+};
+const keys = (name: string, key: string, options: { shiftKey?: boolean } = {}) =>
+  fireEvent.keyDown(button(name), { key, ...options });
+const editor = () => screen.queryByRole("region", { name: "Editar bloque" });
+const undoButton = () => screen.queryByRole("button", { name: "Deshacer" });
+const copyTo = async (trigger: string, day: string) => {
+  await press(trigger);
+  await press(day);
+  await press("Copiar");
+};
 
 afterEach(cleanup);
 
@@ -78,7 +93,7 @@ describe("AvailabilityView", () => {
 
     expect(pressed("Mi horario habitual")).toBe("true");
     expect(screen.getByText("Tu horario habitual registrado. Aún no enviado.")).toBeTruthy();
-    expect(field(START).value).toBe("09:00");
+    expect(block(BLOCK)).toBeTruthy();
     await send();
 
     expect(mocks.save).toHaveBeenCalledWith({
@@ -98,7 +113,7 @@ describe("AvailabilityView", () => {
     await send();
     await send();
     expect(mocks.save.mock.lastCall?.[0].weeks).toEqual([{ weekStart: "2027-01-11", revision: 1 }]);
-    type(END, "11:00");
+    edit(BLOCK, "Fin", "11:00");
     await send();
     await send();
     expect(mocks.save.mock.lastCall?.[0].weeks).toEqual([{ weekStart: "2027-01-11", revision: 2 }]);
@@ -153,7 +168,7 @@ describe("AvailabilityView", () => {
     expect(pressed("Armar manualmente")).toBe("true");
     expect(button("Mi horario habitual").disabled).toBe(true);
     expect(button("Semana anterior").disabled).toBe(true);
-    expect(screen.queryByLabelText(START)).toBeNull();
+    expect(screen.queryByRole("button", { name: / de \d\d:\d\d a / })).toBeNull();
   });
 
   it("AC-04: says which week the usual schedule comes from", () => {
@@ -169,26 +184,26 @@ describe("AvailabilityView", () => {
 
     await press("Semana anterior");
     expect(screen.getByText("Copiado de la semana del 4 al 10 ene. Aún no enviado.")).toBeTruthy();
-    expect(field("Inicio viernes 15 ene, intervalo 1").value).toBe("15:00");
+    expect(block("viernes 15 ene, de 15:00 a 16:00")).toBeTruthy();
 
     await press("Armar manualmente");
-    expect(screen.queryByLabelText("Inicio viernes 15 ene, intervalo 1")).toBeNull();
+    expect(block("viernes 15 ene, de 15:00 a 16:00")).toBeNull();
     expect(screen.queryByRole("button", { name: "Deshacer" })).toBeNull();
 
     await press("Mi horario habitual");
-    expect(field(START).value).toBe("09:00");
+    expect(block(BLOCK)).toBeTruthy();
     expect(mocks.save).not.toHaveBeenCalled();
   });
 
   it("AC-05: «Deshacer» brings back the edits and the option", async () => {
     show(weeks({ "2027-01-11": { previous: { intervals: [friday], from: "2027-01-04" } } }));
-    type(END, "12:00");
+    edit(BLOCK, "Fin", "12:00");
 
     await press("Semana anterior");
     await press("Armar manualmente");
     await press("Deshacer");
 
-    expect(field(END).value).toBe("12:00");
+    expect(block(UNTIL_NOON)).toBeTruthy();
     expect(pressed("Mi horario habitual")).toBe("true");
     expect(screen.queryByRole("button", { name: "Deshacer" })).toBeNull();
   });
@@ -202,7 +217,7 @@ describe("AvailabilityView", () => {
     await press("Mi horario habitual");
     await press("Deshacer");
 
-    expect(field(START).value).toBe("07:00");
+    expect(block("lunes 11 ene, de 07:00 a 08:00")).toBeTruthy();
     expect(pressed("Mi horario habitual")).toBe("false");
   });
 
@@ -230,8 +245,18 @@ describe("AvailabilityView", () => {
     expect(
       screen.getByText("El plazo de la semana del 4 al 10 ene venció. Pide a recepción que lo cargue."),
     ).toBeTruthy();
-    expect(screen.queryByLabelText(/^(Inicio|Fin) /)).toBeNull();
-    for (const name of ["Enviar horario", "Guardar borrador", "Armar manualmente", "Agregar intervalo el lunes 4 ene"]) {
+    expect(screen.getByText("lunes 4 ene, de 07:00 a 08:00")).toBeTruthy();
+    fireEvent.click(screen.getByText("07:00 a 08:00"));
+    expect(editor()).toBeNull();
+    for (const name of [
+      "Enviar horario",
+      "Guardar borrador",
+      "Armar manualmente",
+      "Agregar horario el lunes 4 ene",
+      "Copiar a… el horario del lunes 4 ene",
+      "lunes 4 ene, de 07:00 a 08:00",
+      "Deshacer",
+    ]) {
       expect(screen.queryByRole("button", { name })).toBeNull();
     }
   });
@@ -254,11 +279,11 @@ describe("AvailabilityView", () => {
       mocks.save.mockResolvedValue({ ok: false, error });
       show();
 
-      type(END, "11:00");
+      edit(BLOCK, "Fin", "11:00");
       await send();
 
       expect(screen.getByRole("alert").textContent).toBe(error);
-      expect(field(END).value).toBe("11:00");
+      expect(block("lunes 11 ene, de 09:00 a 11:00")).toBeTruthy();
       expect(pressed("Semana del 11 al 17 ene, Sin enviar")).toBe("true");
     },
   );
@@ -272,19 +297,21 @@ describe("AvailabilityView", () => {
     expect(screen.getByRole("alert").textContent).toBe("No se pudo completar la acción. Inténtalo de nuevo.");
   });
 
-  it("AC-03: does not send an incomplete interval", async () => {
+  it("AC-03: the editor does not apply an incomplete interval", async () => {
     show();
-    await press("Agregar intervalo el lunes 11 ene");
+    edit(BLOCK, "Fin", "");
+    expect(screen.getByRole("alert").textContent).toBe("Completa la hora de inicio y de fin.");
 
     await send();
 
-    expect(mocks.save).not.toHaveBeenCalled();
+    expect(mocks.save.mock.lastCall?.[0].intervals).toEqual([monday]);
   });
 
   it("AC-12: warns before sending an empty week", async () => {
     show();
 
-    await press("Quitar intervalo 1 del lunes 11 ene");
+    await press(BLOCK);
+    await press("Quitar");
     expect(screen.getByText("Enviarás la semana sin horarios.")).toBeTruthy();
     await send();
 
@@ -303,17 +330,18 @@ describe("AvailabilityView", () => {
 
   it("AC-13: changing week with edits asks; cancelling keeps them", async () => {
     show();
-    type(END, "12:00");
+    edit(BLOCK, "Fin", "12:00");
 
     await press("Semana del 18 al 24 ene, Sin enviar");
     await press("Cancelar");
-    expect(field(END).value).toBe("12:00");
+    expect(block(UNTIL_NOON)).toBeTruthy();
 
     await press("Semana del 18 al 24 ene, Sin enviar");
     fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cambiar de semana" }));
     await flush();
 
-    expect(field("Fin lunes 18 ene, intervalo 1").value).toBe("10:00");
+    expect(block("lunes 18 ene, de 09:00 a 10:00")).toBeTruthy();
+    expect(editor()).toBeNull();
   });
 
   it("asks to choose a professional before editing", () => {
@@ -346,12 +374,239 @@ describe("AvailabilityView", () => {
 
   it("starts over when the professional changes and saves for that one", async () => {
     const view = show(weeks({}, true), { professionals: [ANA, LUIS] });
-    type(END, "12:00");
+    edit(BLOCK, "Fin", "12:00");
 
     view.rerender(<AvailabilityView professionals={[ANA, LUIS]} professional={LUIS} weeks={weeks({}, true)} />);
-    expect(field(END).value).toBe("10:00");
+    expect(block(BLOCK)).toBeTruthy();
     await send();
 
     expect(mocks.save.mock.lastCall?.[0].professionalId).toBe("luis");
+  });
+});
+
+describe("AvailabilityView calendar", () => {
+  it.each([
+    ["adding", () => fireEvent.click(button("Agregar horario el lunes 11 ene")), "lunes 11 ene, de 10:00 a 11:00"],
+    ["moving", () => keys(BLOCK, "ArrowDown"), "lunes 11 ene, de 09:30 a 10:30"],
+    ["moving to another day", () => keys(BLOCK, "ArrowRight"), "martes 12 ene, de 09:00 a 10:00"],
+    ["resizing", () => keys(BLOCK, "ArrowDown", { shiftKey: true }), "lunes 11 ene, de 09:00 a 10:30"],
+  ])("AC-38: undoes %s", async (_, change, result) => {
+    show();
+    expect(undoButton()).toBeNull();
+
+    change();
+    await flush();
+    expect(block(result)).toBeTruthy();
+    await press("Deshacer");
+
+    expect(block(result)).toBeNull();
+    expect(block(BLOCK)).toBeTruthy();
+    expect(undoButton()).toBeNull();
+    expect(document.activeElement?.textContent).toBe("Cambio deshecho.");
+  });
+
+  it("AC-38: undoes removing with the keyboard", async () => {
+    show();
+    keys(BLOCK, "Delete");
+    await press("Deshacer");
+
+    expect(block(BLOCK)).toBeTruthy();
+  });
+
+  it("AC-38: undoes «Quitar» of the editor, which leaves the focus on «Agregar»", async () => {
+    show();
+    await press(BLOCK);
+    await press("Quitar");
+
+    expect(editor()).toBeNull();
+    expect(document.activeElement).toBe(button("Agregar horario el lunes 11 ene"));
+    await press("Deshacer");
+    expect(block(BLOCK)).toBeTruthy();
+  });
+
+  it("AC-38: consecutive edits of one block in the editor are undone at once", async () => {
+    show();
+    edit(BLOCK, "Fin", "11:00");
+    type("Fin", "12:00");
+    type("Inicio", "08:00");
+
+    await press("Deshacer");
+
+    expect(block(BLOCK)).toBeTruthy();
+    expect(editor()).toBeNull();
+  });
+
+  it("AC-38: reopening the editor starts another change", async () => {
+    show();
+    edit(BLOCK, "Fin", "11:00");
+    await press("Cerrar");
+    edit("lunes 11 ene, de 09:00 a 11:00", "Fin", "12:00");
+
+    await press("Deshacer");
+
+    expect(block("lunes 11 ene, de 09:00 a 11:00")).toBeTruthy();
+  });
+
+  it("AC-38: typing back the original value leaves nothing to undo", () => {
+    show();
+    edit(BLOCK, "Fin", "11:00");
+    type("Fin", "10:00");
+
+    expect(undoButton()).toBeNull();
+  });
+
+  it("AC-38: copies a block from the editor, and undoes it", async () => {
+    show();
+    await press(BLOCK);
+
+    await copyTo("Copiar a…", "Martes 12 ene");
+    expect(block("martes 12 ene, de 09:00 a 10:00")).toBeTruthy();
+    await press("Deshacer");
+
+    expect(block("martes 12 ene, de 09:00 a 10:00")).toBeNull();
+    expect(block(BLOCK)).toBeTruthy();
+  });
+
+  it("AC-38: copies a day, and undoes it", async () => {
+    show();
+    await copyTo("Copiar a… el horario del lunes 11 ene", "Miércoles 13 ene");
+
+    expect(block("miércoles 13 ene, de 09:00 a 10:00")).toBeTruthy();
+    await press("Deshacer");
+    expect(block("miércoles 13 ene, de 09:00 a 10:00")).toBeNull();
+  });
+
+  it("closes the editor when a copy replaces the selected block", async () => {
+    const tuesday = { weekday: 2, start: "15:00", end: "16:00" };
+    show(weeks({ "2027-01-11": { usual: { intervals: [monday, tuesday], from: "recurring" } } }));
+    await press("martes 12 ene, de 15:00 a 16:00");
+
+    await copyTo("Copiar a… el horario del lunes 11 ene", "Martes 12 ene");
+
+    expect(editor()).toBeNull();
+  });
+
+  it("AC-38: a copy that changes nothing offers nothing to undo", async () => {
+    show(weeks({ "2027-01-11": { usual: { intervals: [monday, { ...monday, weekday: 2 }], from: "recurring" } } }));
+
+    await copyTo("Copiar a… el horario del lunes 11 ene", "Martes 12 ene");
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(undoButton()).toBeNull();
+  });
+
+  it.each(["Enviar horario", "Guardar borrador"])("AC-38: not offered after «%s»", async (name) => {
+    show();
+    keys(BLOCK, "ArrowDown");
+
+    await press(name);
+
+    expect(undoButton()).toBeNull();
+  });
+
+  it("AC-38: not offered after changing week", async () => {
+    show();
+    keys(BLOCK, "ArrowDown");
+
+    await press("Semana del 18 al 24 ene, Sin enviar");
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cambiar de semana" }));
+    await flush();
+
+    expect(undoButton()).toBeNull();
+  });
+
+  it("AC-34: opening a block focuses «Inicio», and Escape returns to the block", async () => {
+    show();
+    await press(BLOCK);
+    expect(document.activeElement).toBe(field("Inicio"));
+
+    fireEvent.keyDown(field("Inicio"), { key: "Escape" });
+
+    expect(editor()).toBeNull();
+    expect(document.activeElement).toBe(button(BLOCK));
+  });
+
+  it.each([
+    ["Copiar a… el horario del lunes 11 ene", false],
+    ["Copiar a…", true],
+  ])("AC-34: cancelling the copy opened with «%s» returns the focus to it", async (name, fromBlock) => {
+    show();
+    if (fromBlock) await press(BLOCK);
+    button(name).focus();
+    await press(name);
+
+    await press("Cancelar");
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(button(name));
+  });
+
+  const announced = () => document.querySelector('p[aria-live="polite"]')!.textContent;
+  const OVERLAP = "Ese horario se superpone con otro del lunes 11 ene.";
+  const noon = { weekday: 1, start: "10:00", end: "11:00" };
+  const crowded = () => show(weeks({ "2027-01-11": { usual: { intervals: [monday, noon], from: "recurring" } } }));
+
+  it("AC-34: announces the changes of the editor, over a previous error", async () => {
+    crowded();
+    keys(BLOCK, "ArrowDown");
+    expect(announced()).toBe(OVERLAP);
+
+    edit(BLOCK, "Inicio", "08:00");
+
+    expect(announced()).toBe("lunes 11 ene, de 08:00 a 10:00.");
+  });
+
+  it("AC-34: announces «Quitar»", async () => {
+    show();
+    await press(BLOCK);
+    await press("Quitar");
+
+    expect(announced()).toBe(`Quitado: ${BLOCK}.`);
+  });
+
+  it("AC-34: announces every copy", async () => {
+    show();
+    await press(BLOCK);
+    await press("Copiar a…");
+    await press("Martes 12 ene");
+    await press("Jueves 14 ene");
+    await press("Copiar");
+
+    expect(announced()).toBe("martes 12 ene, de 09:00 a 10:00; jueves 14 ene, de 09:00 a 10:00.");
+  });
+
+  it.each(["Deshacer", "Armar manualmente"])("AC-34: «%s» clears an old error", async (name) => {
+    crowded();
+    edit(BLOCK, "Inicio", "08:00");
+    keys("lunes 11 ene, de 08:00 a 10:00", "ArrowDown");
+    expect(announced()).toBe(OVERLAP);
+
+    await press(name);
+
+    expect(announced()).toBe("");
+  });
+
+  it("keeps the selected block in view under the editor", async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    show();
+
+    await press(BLOCK);
+
+    expect(scroll).toHaveBeenCalledWith({ block: "nearest", inline: "nearest" });
+    expect(scroll.mock.contexts.at(-1)).toBe(button(BLOCK));
+    Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+  });
+
+  it("AC-40: nothing can be edited while saving", async () => {
+    mocks.save.mockReturnValue(new Promise(() => {}));
+    show();
+    await press(BLOCK);
+
+    await send();
+
+    expect(editor()).toBeNull();
+    expect(block(BLOCK)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Agregar horario el lunes 11 ene" })).toBeNull();
   });
 });

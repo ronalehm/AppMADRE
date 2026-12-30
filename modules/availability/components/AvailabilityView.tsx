@@ -1,8 +1,7 @@
 "use client";
 
-import { Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useId, useRef, useState, useTransition, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, useTransition, type FormEvent } from "react";
 
 import {
   AlertDialog,
@@ -16,8 +15,6 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -25,10 +22,12 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { saveWeeksAction } from "../actions/availability.actions";
 import { scheduleSchema } from "../schemas/availability.schema";
 import type { Interval, Professional, Schedule, WeekState, WeekStatus } from "../types/availability.types";
-import { addDays, dayLabel, OPEN_WEEKS, scheduleKey, weekRange } from "../utils/weeks";
+import { sameBlock } from "../utils/calendar";
+import { addDays, OPEN_WEEKS, scheduleKey, weekRange } from "../utils/weeks";
+import { BlockEditor } from "./BlockEditor";
+import { CopyDialog, type CopySource } from "./CopyDialog";
+import { WeekCalendar, type WeekCalendarHandle } from "./WeekCalendar";
 
-// Monday is 1.
-const WEEKDAYS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
 const STATUS_LABELS: Record<WeekStatus, string> = { none: "Sin enviar", draft: "Borrador", submitted: "Enviada" };
 const MAX_WEEKS = 4;
 
@@ -42,19 +41,22 @@ function deadlineDay(weekStart: string) {
   return `${Number(friday.slice(8))} de ${longMonth.format(toDate(friday)).toLowerCase()}`;
 }
 
-// A stable key per row, so removing one does not move what was typed to another.
-type Row = Interval & { key: number };
 type Option = "usual" | "previous" | "manual";
-// What is on screen. `edited` is true while it holds something typed by hand.
-type Draft = { rows: Row[]; option: Option | null; edited: boolean };
+// What is on screen. `edited` is true while it holds changes made by hand.
+type Draft = { schedule: Schedule; option: Option | null; edited: boolean };
+// What «Deshacer» brings back. `editorBlock` is what the last change left, when it came from the editor.
+type Undo = { draft: Draft; editorBlock?: Interval };
 
-const toRows = (schedule: Schedule): Row[] => schedule.map((interval, key) => ({ ...interval, key }));
-const toIntervals = (rows: Row[]) => rows.map(({ weekday, start, end }) => ({ weekday, start, end }));
+// Selecting a block scrolls it clear of the sticky day names above and of the editor below.
+const CALENDAR_AREA =
+  "isolate [&_[data-block]_button]:scroll-mt-28 [&_[data-block]_button]:scroll-mb-64 lg:[&_[data-block]_button]:scroll-mb-32";
+
+const focusOnMount = (node: HTMLElement | null) => node?.focus();
 
 // RN-10: a week without a record opens with the usual schedule, if there is one.
 function initialDraft({ locked, status, intervals, usual }: WeekState): Draft {
-  if (locked || status !== "none") return { rows: toRows(intervals), option: null, edited: false };
-  return { rows: toRows(usual?.intervals ?? []), option: usual ? "usual" : "manual", edited: false };
+  if (locked || status !== "none") return { schedule: intervals, option: null, edited: false };
+  return { schedule: usual?.intervals ?? [], option: usual ? "usual" : "manual", edited: false };
 }
 
 function originText({ usual, previous }: WeekState, option: Option | null, isOwn: boolean) {
@@ -91,12 +93,17 @@ function WeekPlanner({ professionalId, weeks: loaded, initialWeek, isOwn }: Week
   const week = weeks.find((other) => other.weekStart === selected) ?? weeks[0];
   const [draft, setDraft] = useState(() => initialDraft(week));
   const [applyTo, setApplyTo] = useState([week.weekStart]);
-  const [undo, setUndo] = useState<Draft>();
+  const [undo, setUndo] = useState<Undo>();
+  const [undone, setUndone] = useState(false);
+  const [block, setBlock] = useState<Interval | null>(null);
+  const [copying, setCopying] = useState<CopySource>();
   const [result, setResult] = useState<{ ok: boolean; message: string }>();
   const [requested, setRequested] = useState<string>();
   const [pending, startSave] = useTransition();
-  // Above anything a loaded schedule can use (500 intervals at most).
-  const nextKey = useRef(500);
+  const calendar = useRef<WeekCalendarHandle>(null);
+  const calendarArea = useRef<HTMLDivElement>(null);
+  const startInput = useRef<HTMLInputElement>(null);
+  const focusStart = useRef(false);
 
   // Saving revalidates the page: what the server sends replaces the weeks, not what is on screen.
   if (loaded !== synced) {
@@ -104,16 +111,38 @@ function WeekPlanner({ professionalId, weeks: loaded, initialWeek, isOwn }: Week
     setWeeks(loaded);
   }
 
-  const { rows, option } = draft;
+  const { schedule, option } = draft;
   const editable = !week.locked;
+  const canEdit = editable && !pending;
   const expired = weeks.indexOf(week) < weeks.length - OPEN_WEEKS;
   const range = weekRange(week.weekStart);
   const origin = originText(week, option, isOwn);
   const targets = weeks.filter((other) => !other.locked && applyTo.includes(other.weekStart));
   const replaced = targets.filter(
-    (other) => other.status !== "none" && scheduleKey(other.intervals) !== scheduleKey(rows),
+    (other) => other.status !== "none" && scheduleKey(other.intervals) !== scheduleKey(schedule),
   );
   const validTargets = targets.length >= 1 && targets.length <= MAX_WEEKS;
+
+  useEffect(() => {
+    // The editor may not be on screen yet when a block is opened with the keyboard.
+    if (!focusStart.current || !startInput.current) return;
+    focusStart.current = false;
+    startInput.current.focus();
+  });
+
+  useEffect(() => {
+    const button = calendarArea.current?.querySelector('[data-block] button[aria-pressed="true"]');
+    button?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [block]);
+
+  // Whatever was selected, offered to undo or said belongs to the content being left.
+  function settle() {
+    setBlock(null);
+    setCopying(undefined);
+    setUndone(false);
+    setResult(undefined);
+    calendar.current?.clearMessage();
+  }
 
   function open(weekStart: string) {
     const next = weeks.find((other) => other.weekStart === weekStart);
@@ -122,27 +151,57 @@ function WeekPlanner({ professionalId, weeks: loaded, initialWeek, isOwn }: Week
     setDraft(initialDraft(next));
     setApplyTo([weekStart]);
     setUndo(undefined);
-    setResult(undefined);
+    settle();
   }
 
   function choose(weekStart: string) {
     if (weekStart === week.weekStart) return;
-    if (scheduleKey(rows) !== scheduleKey(initialDraft(week).rows)) return setRequested(weekStart);
+    if (scheduleKey(schedule) !== scheduleKey(initialDraft(week).schedule)) return setRequested(weekStart);
     open(weekStart);
   }
 
-  function edit(next: Row[]) {
-    setDraft({ rows: next, option, edited: true });
-    setUndo(undefined);
+  // Every change made on the calendar. Consecutive ones of a block in the editor are undone at once (RN-17).
+  function change(next: Schedule, editorBlock?: Interval) {
+    if (scheduleKey(next) === scheduleKey(schedule)) return;
+    const grouped = editorBlock && block && undo?.editorBlock && sameBlock(undo.editorBlock, block);
+    const before = grouped ? undo.draft : draft;
+    // Typing the previous value back leaves nothing to undo.
+    setUndo(scheduleKey(before.schedule) === scheduleKey(next) ? undefined : { draft: before, editorBlock });
+    setDraft({ schedule: next, option, edited: true });
+    // A copy of a day may replace the selected block; whoever moves it selects its new value afterwards.
+    setBlock((current) => (current && next.some((other) => sameBlock(other, current)) ? current : null));
+    setUndone(false);
     setResult(undefined);
   }
 
+  // The grid announces its own edits; the editor and the copy dialog go through here.
+  function changeOutside(next: Schedule, editorBlock?: Interval) {
+    calendar.current?.announce(next);
+    change(next, editorBlock);
+  }
+
+  function select(next: Interval | null, options?: { focusEditor: boolean }) {
+    setBlock(next);
+    // Selecting again starts another change.
+    setUndo((current) => current && { draft: current.draft });
+    if (!options?.focusEditor) return;
+    if (startInput.current) startInput.current.focus();
+    else focusStart.current = true;
+  }
+
   function startFrom(next: Option) {
-    const schedule = next === "manual" ? [] : (week[next]?.intervals ?? []);
+    const suggested = next === "manual" ? [] : (week[next]?.intervals ?? []);
     // Only what was typed or stored is worth bringing back; a suggestion is one press away.
-    if (draft.edited || (option === null && week.status !== "none")) setUndo(draft);
-    setDraft({ rows: toRows(schedule), option: next, edited: false });
-    setResult(undefined);
+    if (draft.edited || (option === null && week.status !== "none")) setUndo({ draft });
+    setDraft({ schedule: suggested, option: next, edited: false });
+    settle();
+  }
+
+  function restore(previous: Draft) {
+    setDraft(previous);
+    setUndo(undefined);
+    settle();
+    setUndone(true);
   }
 
   function save(event: FormEvent<HTMLFormElement>) {
@@ -150,7 +209,9 @@ function WeekPlanner({ professionalId, weeks: loaded, initialWeek, isOwn }: Week
     const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
     const intent = submitter?.value === "draft" ? "draft" : "submit";
     const sent = intent === "draft" ? [week] : targets;
-    const intervals = toIntervals(rows);
+    const intervals = schedule;
+    setBlock(null);
+    setUndone(false);
     setResult(undefined);
     startSave(async () => {
       try {
@@ -175,9 +236,9 @@ function WeekPlanner({ professionalId, weeks: loaded, initialWeek, isOwn }: Week
           }),
         );
         if (sent.some((other) => other.weekStart === week.weekStart)) {
-          setDraft({ rows: toRows(saved), option: null, edited: false });
-          setUndo(undefined);
+          setDraft({ schedule: saved, option: null, edited: false });
         }
+        setUndo(undefined);
         setResult({
           ok: true,
           message:
@@ -254,93 +315,69 @@ function WeekPlanner({ professionalId, weeks: loaded, initialWeek, isOwn }: Week
               </ToggleGroupItem>
             </ToggleGroup>
             {origin && <p className="text-sm text-muted-foreground">{origin}</p>}
-            {undo && (
-              <Button
-                type="button"
-                variant="outline"
-                className="h-11 self-start"
-                onClick={() => {
-                  setDraft(undo);
-                  setUndo(undefined);
-                  setResult(undefined);
-                }}
-              >
-                Deshacer
-              </Button>
-            )}
           </div>
         )}
 
-        {WEEKDAYS.map((name, index) => {
-          const weekday = index + 1;
-          const date = dayLabel(addDays(week.weekStart, index));
-          const day = `${name.toLowerCase()} ${date}`;
-          const ofDay = rows.filter((row) => row.weekday === weekday);
-
-          return (
-            <Card key={weekday}>
-              <CardHeader>
-                <CardTitle>
-                  <h2>{`${name} ${date}`}</h2>
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-3">
-                {ofDay.length === 0 && <p className="text-sm text-muted-foreground">Sin horario</p>}
-                {ofDay.map((row, position) =>
-                  editable ? (
-                    <div key={row.key} className="flex flex-wrap items-end gap-2">
-                      {(["start", "end"] as const).map((bound) => (
-                        <div key={bound} className="flex flex-col gap-1">
-                          <Label htmlFor={`${id}-${row.key}-${bound}`}>
-                            {bound === "start" ? "Inicio" : "Fin"}
-                            <span className="sr-only">{` ${day}, intervalo ${position + 1}`}</span>
-                          </Label>
-                          <Input
-                            id={`${id}-${row.key}-${bound}`}
-                            type="time"
-                            required
-                            className="h-11 w-32"
-                            value={row[bound]}
-                            onChange={(event) =>
-                              edit(
-                                rows.map((other) =>
-                                  other.key === row.key ? { ...other, [bound]: event.target.value } : other,
-                                ),
-                              )
-                            }
-                          />
-                        </div>
-                      ))}
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        className="size-11"
-                        aria-label={`Quitar intervalo ${position + 1} del ${day}`}
-                        onClick={() => edit(rows.filter((other) => other.key !== row.key))}
-                      >
-                        <Trash2 aria-hidden />
-                      </Button>
-                    </div>
-                  ) : (
-                    <p key={row.key} className="text-sm">{`${row.start} a ${row.end}`}</p>
-                  ),
+        <div ref={calendarArea} className={CALENDAR_AREA}>
+          <WeekCalendar
+            ref={calendar}
+            weekStart={week.weekStart}
+            schedule={schedule}
+            selected={block}
+            onChange={change}
+            onSelect={select}
+            onCopyDay={(weekday) => setCopying({ weekday })}
+            readOnly={!editable}
+            disabled={pending}
+            actions={
+              <>
+                {undone && (
+                  <p ref={focusOnMount} tabIndex={-1} className="rounded-md px-1 text-sm focus-visible:ring-3">
+                    Cambio deshecho.
+                  </p>
                 )}
-                {editable && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="h-11 self-start"
-                    aria-label={`Agregar intervalo el ${day}`}
-                    onClick={() => edit([...rows, { key: nextKey.current++, weekday, start: "", end: "" }])}
-                  >
-                    <Plus aria-hidden />
-                    Agregar intervalo
+                {undo && (
+                  <Button type="button" variant="outline" className="h-11" onClick={() => restore(undo.draft)}>
+                    Deshacer
                   </Button>
                 )}
-              </CardContent>
-            </Card>
-          );
-        })}
+              </>
+            }
+          />
+        </div>
+
+        {canEdit && block && (
+          <BlockEditor
+            schedule={schedule}
+            block={block}
+            weekStart={week.weekStart}
+            startRef={startInput}
+            onChange={(next, edited) => {
+              changeOutside(next, edited);
+              setBlock(edited);
+            }}
+            onRemove={(next) => {
+              changeOutside(next);
+              setBlock(null);
+              calendar.current?.focusAdd(block.weekday);
+            }}
+            onCopy={() => setCopying({ block })}
+            onClose={() => {
+              select(null);
+              calendar.current?.focusBlock(block);
+            }}
+          />
+        )}
+
+        {canEdit && copying && (
+          <CopyDialog
+            schedule={schedule}
+            weekStart={week.weekStart}
+            source={copying}
+            onCopy={(next) => changeOutside(next)}
+            onClose={() => setCopying(undefined)}
+          />
+        )}
 
         {editable && (
           <div className="flex flex-col gap-2">
@@ -388,7 +425,7 @@ function WeekPlanner({ professionalId, weeks: loaded, initialWeek, isOwn }: Week
                 {`Se reemplazará el horario de: ${replaced.map((other) => weekRange(other.weekStart)).join(", ")}.`}
               </p>
             )}
-            {rows.length === 0 && <p className="text-sm">Enviarás la semana sin horarios.</p>}
+            {schedule.length === 0 && <p className="text-sm">Enviarás la semana sin horarios.</p>}
           </div>
         )}
       </fieldset>

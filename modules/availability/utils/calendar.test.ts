@@ -1,0 +1,277 @@
+import { describe, expect, it } from "vitest";
+
+import type { Interval, Schedule } from "../types/availability.types";
+import {
+  addDefaultBlock,
+  copyBlock,
+  copyDay,
+  createBlock,
+  moveBlock,
+  moveTarget,
+  overlappingDays,
+  removeBlock,
+  resizeBlock,
+  sameBlock,
+  shortDay,
+  toClock,
+  toMinutes,
+  updateBlock,
+  visibleRange,
+  WEEKDAYS,
+} from "./calendar";
+
+const at = toMinutes;
+const block = (weekday: number, start: string, end: string): Interval => ({ weekday, start, end });
+
+describe("day names", () => {
+  it("names the days from Monday (1) to Sunday (7) and derives the short ones", () => {
+    expect(WEEKDAYS).toEqual(["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]);
+    expect(WEEKDAYS.map(shortDay)).toEqual(["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"]);
+  });
+});
+
+describe("sameBlock", () => {
+  it("compares day, start and end", () => {
+    const source = block(1, "09:00", "10:00");
+    expect(sameBlock(source, { ...source })).toBe(true);
+    for (const other of [block(2, "09:00", "10:00"), block(1, "09:30", "10:00"), block(1, "09:00", "10:30")]) {
+      expect(sameBlock(source, other)).toBe(false);
+    }
+  });
+});
+
+describe("time conversion", () => {
+  it("converts both ways", () => {
+    expect(toMinutes("09:50")).toBe(590);
+    expect(toClock(590)).toBe("09:50");
+    expect(toClock(0)).toBe("00:00");
+    expect(toClock(1439)).toBe("23:59");
+  });
+});
+
+describe("createBlock", () => {
+  it("covers the half hours dragged over, in both directions (AC-28)", () => {
+    const expected = [block(1, "09:00", "12:00")];
+    expect(createBlock([], 1, at("09:00"), at("12:00"))).toEqual(expected);
+    expect(createBlock([], 1, at("12:00"), at("09:00"))).toEqual(expected);
+    expect(createBlock([], 1, at("09:10"), at("11:40"))).toEqual(expected);
+  });
+
+  it("creates 60 minutes from the half hour clicked (AC-28)", () => {
+    expect(createBlock([], 2, at("15:10"), at("15:10"))).toEqual([block(2, "15:00", "16:00")]);
+  });
+
+  it("creates 30 minutes when dragged inside one half hour", () => {
+    expect(createBlock([], 1, at("09:05"), at("09:20"))).toEqual([block(1, "09:00", "09:30")]);
+  });
+
+  it("stays within 00:00 and 23:59", () => {
+    expect(createBlock([], 1, at("00:40"), -50)).toEqual([block(1, "00:00", "01:00")]);
+    expect(createBlock([], 1, at("23:00"), 1600)).toEqual([block(1, "23:00", "23:59")]);
+    expect(createBlock([], 1, at("23:40"), at("23:40"))).toEqual([block(1, "23:30", "23:59")]);
+  });
+
+  it("stops at the neighbours, leaving them contiguous (RN-15)", () => {
+    const schedule = [block(1, "08:00", "09:10"), block(1, "11:00", "12:00")];
+    expect(createBlock(schedule, 1, at("10:00"), at("14:00"))).toEqual([
+      schedule[0],
+      block(1, "10:00", "11:00"),
+      schedule[1],
+    ]);
+    expect(createBlock(schedule, 1, at("10:00"), at("07:00"))?.[1]).toEqual(block(1, "09:10", "10:00"));
+    expect(createBlock(schedule, 1, at("09:15"), at("09:15"))?.[1]).toEqual(block(1, "09:10", "10:00"));
+    expect(createBlock(schedule, 1, at("10:45"), at("10:45"))?.[1]).toEqual(block(1, "10:30", "11:00"));
+  });
+
+  it("returns null over a block or in a gap under 30 minutes", () => {
+    const schedule = [block(1, "09:00", "10:00"), block(1, "10:15", "11:00")];
+    expect(createBlock(schedule, 1, at("09:30"), at("12:00"))).toBeNull();
+    expect(createBlock(schedule, 1, at("10:05"), at("10:05"))).toBeNull();
+  });
+});
+
+describe("moveBlock", () => {
+  const source = block(1, "09:10", "10:00");
+
+  it("keeps the duration, snaps the start and changes the day (AC-30)", () => {
+    expect(moveBlock([source], source, 3, 120)).toEqual([block(3, "11:00", "11:50")]);
+    expect(moveBlock([source], source, 1, 125)).toEqual([block(1, "11:00", "11:50")]);
+  });
+
+  it("changes nothing without movement (AC-30)", () => {
+    const schedule = [source];
+    expect(moveBlock(schedule, source, 1, 0)).toBe(schedule);
+    expect(moveBlock(schedule, source, 1, 10)).toBe(schedule);
+  });
+
+  it("keeps the minutes when only the day changes", () => {
+    expect(moveBlock([source], source, 2, 0)).toEqual([block(2, "09:10", "10:00")]);
+  });
+
+  it("stays within the day and the week", () => {
+    const hour = block(1, "09:00", "10:00");
+    expect(moveBlock([hour], hour, 1, -1000)).toEqual([block(1, "00:00", "01:00")]);
+    expect(moveBlock([hour], hour, 1, 1000)).toEqual([block(1, "22:59", "23:59")]);
+    const schedule = [hour];
+    expect(moveBlock(schedule, hour, 0, 0)).toBe(schedule);
+    expect(moveBlock([hour], hour, 9, 0)).toEqual([block(7, "09:00", "10:00")]);
+  });
+
+  it("rejects an occupied time and accepts a contiguous one (AC-31)", () => {
+    const first = block(1, "09:00", "10:00");
+    const schedule = [first, block(1, "11:00", "12:00")];
+    expect(moveBlock(schedule, first, 1, 90)).toBeNull();
+    expect(moveBlock(schedule, first, 1, 60)).toEqual([block(1, "10:00", "11:00"), schedule[1]]);
+  });
+
+  it("exposes the target even when it overlaps, for the preview", () => {
+    expect(moveTarget(block(1, "09:00", "10:00"), 2, 90)).toEqual(block(2, "10:30", "11:30"));
+  });
+});
+
+describe("resizeBlock", () => {
+  const source = block(1, "09:00", "10:00");
+
+  it("changes the end or the start (AC-29)", () => {
+    expect(resizeBlock([source], source, "end", 180)).toEqual([block(1, "09:00", "13:00")]);
+    expect(resizeBlock([source], source, "start", -65)).toEqual([block(1, "08:00", "10:00")]);
+  });
+
+  it("snaps only the edge that moves", () => {
+    const odd = block(1, "09:10", "10:05");
+    expect(resizeBlock([odd], odd, "end", 30)).toEqual([block(1, "09:10", "10:30")]);
+    expect(resizeBlock([odd], odd, "start", -30)).toEqual([block(1, "08:30", "10:05")]);
+  });
+
+  it("does not go under 30 minutes nor past the day (AC-29)", () => {
+    expect(resizeBlock([source], source, "end", -600)).toEqual([block(1, "09:00", "09:30")]);
+    expect(resizeBlock([source], source, "start", 600)).toEqual([block(1, "09:30", "10:00")]);
+    expect(resizeBlock([source], source, "end", 2000)).toEqual([block(1, "09:00", "23:59")]);
+    expect(resizeBlock([source], source, "start", -2000)).toEqual([block(1, "00:00", "10:00")]);
+  });
+
+  it("stops at the neighbour (AC-31)", () => {
+    const schedule = [source, block(1, "11:00", "12:00")];
+    expect(resizeBlock(schedule, source, "end", 90)).toEqual([block(1, "09:00", "11:00"), schedule[1]]);
+    expect(resizeBlock(schedule, schedule[1], "start", -120)).toEqual([source, block(1, "10:00", "12:00")]);
+  });
+
+  it("changes nothing without movement or room, and never grows a short block while shrinking it", () => {
+    const short = block(1, "09:00", "09:10");
+    const schedule = [short, block(1, "09:10", "10:00")];
+    expect(resizeBlock(schedule, short, "end", 10)).toBe(schedule);
+    expect(resizeBlock(schedule, short, "end", -30)).toBe(schedule);
+    expect(resizeBlock(schedule, short, "end", 30)).toBe(schedule);
+  });
+});
+
+describe("addDefaultBlock (AC-35)", () => {
+  it.each([
+    ["an empty day", [], "09:00", "10:00"],
+    ["after the latest one, same duration", [block(1, "09:00", "10:30")], "10:30", "12:00"],
+    ["cut at 23:59", [block(1, "22:00", "23:30")], "23:30", "23:59"],
+  ])("adds on %s", (_, schedule: Schedule, start, end) => {
+    expect(addDefaultBlock(schedule, 1)).toEqual([...schedule, block(1, start, end)]);
+  });
+
+  it("returns null when the day ends at 23:59", () => {
+    expect(addDefaultBlock([block(1, "23:00", "23:59")], 1)).toBeNull();
+  });
+
+  it("ignores other days", () => {
+    expect(addDefaultBlock([block(1, "14:00", "15:00")], 2)?.[1]).toEqual(block(2, "09:00", "10:00"));
+  });
+});
+
+describe("copyDay (AC-36)", () => {
+  const monday = [block(1, "09:00", "10:00"), block(1, "11:00", "12:00")];
+  const friday = block(5, "08:00", "09:00");
+  const schedule = [...monday, block(2, "15:00", "16:00"), friday];
+
+  it("replaces the target days and leaves the rest", () => {
+    expect(copyDay(schedule, 1, [2, 4])).toEqual([
+      ...monday,
+      block(2, "09:00", "10:00"),
+      block(2, "11:00", "12:00"),
+      block(4, "09:00", "10:00"),
+      block(4, "11:00", "12:00"),
+      friday,
+    ]);
+  });
+
+  it("does not copy an empty day nor onto itself", () => {
+    expect(copyDay(schedule, 3, [1, 2])).toBe(schedule);
+    expect(copyDay(schedule, 1, [1])).toBe(schedule);
+  });
+});
+
+describe("copyBlock (AC-37)", () => {
+  const source = block(1, "09:00", "10:00");
+  const schedule = [source, block(2, "10:00", "11:00"), block(3, "09:30", "10:30"), block(5, "08:00", "09:30")];
+
+  it("adds to every target without removing theirs", () => {
+    expect(copyBlock(schedule, source, [1, 2, 4])).toEqual([
+      source,
+      block(2, "09:00", "10:00"),
+      schedule[1],
+      schedule[2],
+      block(4, "09:00", "10:00"),
+      schedule[3],
+    ]);
+  });
+
+  it("copies to no day when one overlaps, and names them", () => {
+    expect(copyBlock(schedule, source, [2, 3, 5])).toBeNull();
+    expect(overlappingDays(schedule, source, [1, 2, 3, 5])).toEqual([3, 5]);
+  });
+});
+
+describe("updateBlock (AC-33)", () => {
+  const source = block(1, "09:00", "10:00");
+  const schedule = [source, block(2, "10:00", "11:00")];
+
+  it("applies day and exact minutes, sorted", () => {
+    expect(updateBlock(schedule, source, block(2, "09:00", "09:50"))).toEqual({
+      schedule: [block(2, "09:00", "09:50"), schedule[1]],
+    });
+  });
+
+  it.each([
+    [block(1, "", "10:00"), "incomplete"],
+    [block(1, "09:00", ""), "incomplete"],
+    [block(1, "10:00", "10:00"), "order"],
+    [block(2, "09:00", "10:30"), "overlap"],
+  ])("rejects %o", (next, error) => {
+    expect(updateBlock(schedule, source, next)).toEqual({ error });
+  });
+
+  it("keeps the same schedule when nothing changes", () => {
+    expect(updateBlock(schedule, source, { ...source })).toHaveProperty("schedule", schedule);
+  });
+});
+
+describe("removeBlock", () => {
+  it("removes it by value, not by reference", () => {
+    const schedule = [block(1, "09:00", "10:00"), block(2, "09:00", "10:00")];
+    expect(removeBlock(schedule, { ...schedule[0] })).toEqual([schedule[1]]);
+  });
+});
+
+describe("visibleRange (AC-39)", () => {
+  it("shows 07:00 to 21:00 by default", () => {
+    expect(visibleRange([], false)).toEqual({ from: 420, to: 1260 });
+    expect(visibleRange([block(1, "09:00", "10:00")], false)).toEqual({ from: 420, to: 1260 });
+  });
+
+  it("widens to whole hours so every block is seen", () => {
+    expect(visibleRange([block(1, "05:30", "06:30"), block(3, "22:00", "22:30")], false)).toEqual({
+      from: 300,
+      to: 1380,
+    });
+    expect(visibleRange([block(1, "22:00", "23:59")], false)).toEqual({ from: 420, to: 1440 });
+  });
+
+  it("shows the whole day when asked", () => {
+    expect(visibleRange([], true)).toEqual({ from: 0, to: 1440 });
+  });
+});
