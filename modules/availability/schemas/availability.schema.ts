@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isMonday } from "../utils/weeks";
 
 // Local time of the center, 00:00 to 23:59. Zero padded, so comparing the strings compares the times.
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
@@ -25,8 +26,18 @@ export const scheduleSchema = z
   .refine((intervals) => !hasOverlap(intervals), "Hay horarios que se superponen.")
   .transform((intervals) => intervals.toSorted(byDayAndStart));
 
-export const saveScheduleSchema = z.strictObject({
-  professionalId: z.uuid(),
-  intervals: scheduleSchema,
-  expected: scheduleSchema, // what the screen loaded
-});
+export const weekStartSchema = z.iso.date().refine(isMonday, "La semana debe empezar en lunes.");
+
+// revision 0 means the week had no record when the screen loaded it.
+export const saveWeeksSchema = z
+  .strictObject({
+    professionalId: z.uuid(),
+    intent: z.enum(["draft", "submit"]),
+    intervals: scheduleSchema,
+    weeks: z
+      .array(z.strictObject({ weekStart: weekStartSchema, revision: z.number().int().min(0) }))
+      .min(1)
+      .max(4),
+  })
+  .refine(({ weeks }) => new Set(weeks.map((week) => week.weekStart)).size === weeks.length, "Hay semanas repetidas.")
+  .refine(({ intent, weeks }) => intent !== "draft" || weeks.length === 1, "Un borrador admite una sola semana.");

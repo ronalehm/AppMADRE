@@ -6,7 +6,14 @@ const sqlMock = vi.hoisted(() => Object.assign(vi.fn(), { unsafe: (text: string)
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ getDb: () => sqlMock }));
 
-import { AvailabilityError, getProfessional, getSchedule, listProfessionals, saveSchedule } from "./availability.service";
+import {
+  AvailabilityError,
+  getPlanningWeeks,
+  getProfessional,
+  getSchedule,
+  listProfessionals,
+  saveWeeks,
+} from "./availability.service";
 
 const ID = "11111111-1111-4111-8111-111111111111";
 const ACTOR = "22222222-2222-4222-8222-222222222222";
@@ -99,73 +106,203 @@ describe("getSchedule", () => {
   });
 });
 
-describe("saveSchedule", () => {
-  const input = { professionalId: ID, intervals: after, expected: before };
-  const result = (row: object) => sqlMock.mockResolvedValue([{ professional: true, saved: false, unchanged: false, ...row }]);
+describe("getPlanningWeeks", () => {
+  // Friday before the deadline: the current week and the 4 open ones.
+  const now = new Date("2027-01-01T17:59:59-05:00");
+  const stored = (week_start: string, status: string, intervals: unknown = before, revision = 1) => ({
+    week_start,
+    status,
+    intervals,
+    revision,
+  });
+  const database = (weeks: object[], recurring?: unknown) =>
+    sqlMock.mockResolvedValueOnce(weeks).mockResolvedValueOnce(recurring ? [{ intervals: recurring }] : []);
 
-  it("AC-08: writes the week and its history in one statement", async () => {
-    result({ saved: true });
+  it("reads the weeks of that professional up to the last shown one, with dates as text", async () => {
+    database([]);
 
-    await expect(saveSchedule(input, ACTOR)).resolves.toBeUndefined();
+    await getPlanningWeeks(ID, now, false);
+
+    const { text, values } = statement();
+    expect(text).toContain("select week_start::text as week_start, intervals, status, revision from availability_weeks");
+    expect(text).toContain("where professional_id = $ and week_start <= $");
+    expect(values).toEqual([ID, "2027-01-25"]);
+  });
+
+  it("returns every shown week, empty and unsent without records", async () => {
+    database([]);
+
+    const weeks = await getPlanningWeeks(ID, now, false);
+
+    expect(weeks.map((week) => week.weekStart)).toEqual([
+      "2026-12-28",
+      "2027-01-04",
+      "2027-01-11",
+      "2027-01-18",
+      "2027-01-25",
+    ]);
+    expect(weeks[1]).toEqual({
+      weekStart: "2027-01-04",
+      deadline: "2027-01-01T23:00:00.000Z",
+      status: "none",
+      revision: 0,
+      intervals: [],
+      usual: null,
+      previous: null,
+      locked: false,
+    });
+  });
+
+  it("returns what is stored and suggests from the submitted weeks, older ones included", async () => {
+    database([stored("2027-01-04", "draft", after, 3), stored("2026-12-21", "submitted")], after);
+
+    const [current, draft] = await getPlanningWeeks(ID, now, false);
+
+    expect(draft).toMatchObject({
+      status: "draft",
+      revision: 3,
+      intervals: after,
+      usual: { intervals: before, from: "2026-12-21" },
+      previous: { intervals: before, from: "2026-12-21" },
+    });
+    expect(current.previous).toEqual({ intervals: before, from: "2026-12-21" });
+  });
+
+  it("AC-04: uses the recurring schedule without submitted weeks", async () => {
+    database([], before);
+
+    const [first] = await getPlanningWeeks(ID, now, false);
+
+    expect(first.usual).toEqual({ intervals: before, from: "recurring" });
+    expect(first.previous).toBeNull();
+  });
+
+  it("AC-07, AC-08: locks the expired week unless the actor can load late", async () => {
+    database([]);
+    const own = await getPlanningWeeks(ID, now, false);
+    database([]);
+    const staff = await getPlanningWeeks(ID, now, true);
+
+    expect(own.map((week) => week.locked)).toEqual([true, false, false, false, false]);
+    expect(staff.every((week) => !week.locked)).toBe(true);
+  });
+
+  it("rejects stored data that is not a valid week", async () => {
+    database([stored("2027-01-04", "draft", [{ weekday: 9, start: "09:00", end: "10:00" }])]);
+
+    await expect(getPlanningWeeks(ID, now, false)).rejects.toThrow();
+  });
+});
+
+describe("saveWeeks", () => {
+  const weeks = [
+    { weekStart: "2027-01-04", revision: 0 },
+    { weekStart: "2027-01-11", revision: 2 },
+  ];
+  const input = { professionalId: ID, intent: "submit" as const, intervals: after, weeks };
+  const result = (row: object = {}) =>
+    sqlMock.mockResolvedValue([{ professional: true, fresh: true, allowed: true, complete: 1, ...row }]);
+
+  async function saved(overrides: object = {}) {
+    result();
+    await saveWeeks({ ...input, ...overrides }, ACTOR);
+    return statement();
+  }
+
+  it("AC-01, AC-02: writes all the weeks and their history in one statement", async () => {
+    const { text, values } = await saved();
 
     expect(sqlMock).toHaveBeenCalledTimes(1);
-    const { text, values } = statement();
-    expect(text).toContain("insert into availability_schedules (professional_id, intervals)");
-    expect(text).toContain("insert into availability_changes (professional_id, entity, actor_id, before, after)");
-    expect(text).toContain("select saved.professional_id, 'schedule', $, $::jsonb, $::jsonb from saved");
-    const actor = values.indexOf(ACTOR);
-    expect(values.slice(actor, actor + 3)).toEqual([ACTOR, JSON.stringify(before), JSON.stringify(after)]);
+    expect(text).toContain("insert into availability_weeks");
+    expect(text).toContain("insert into availability_week_changes");
+    expect(values).toContain(JSON.stringify(weeks));
+    expect(values).toContain(JSON.stringify(after));
+    expect(values).toContain("submitted");
   });
 
-  it("AC-05: writes only for a professional", async () => {
-    result({ saved: true });
+  it("AC-06: saves a draft as draft, never over a submitted week", async () => {
+    const { text, values } = await saved({ intent: "draft", weeks: [weeks[0]] });
 
-    await saveSchedule(input, ACTOR);
+    expect(values).toContain("draft");
+    expect(values).not.toContain("submitted");
+    expect(text).toContain("not ($::text = 'draft' and exists (select 1 from previous where status = 'submitted')) as allowed");
+    expect(text).toContain("where checked.fresh and checked.allowed");
+  });
 
-    const { text } = statement();
+  it("writes only for a professional", async () => {
+    const { text } = await saved();
+
     expect(text).toContain(`from app_users where id = $ and ${PROFESSIONAL}`);
-    expect(text).toContain("select professional.id, $::jsonb from professional");
+    expect(text).toContain("from professional, requested, checked");
   });
 
-  it("AC-07: conditions both the insert and the update on the week the screen loaded", async () => {
-    result({ saved: true });
+  it("AC-09: writes nothing if a week is not at the loaded revision", async () => {
+    const { text } = await saved();
 
-    await saveSchedule(input, ACTOR);
-
-    const { text } = statement();
-    expect(text).toContain("where coalesce((select intervals from previous), '[]'::jsonb) = $::jsonb");
-    expect(text).toContain("do update set intervals = excluded.intervals, updated_at = now()");
-    expect(text).toContain("where availability_schedules.intervals = $::jsonb");
+    expect(text).toContain("where coalesce(previous.revision, 0) <> requested.revision) as fresh");
+    expect(text).toContain("where availability_weeks.revision = excluded.revision - 1");
   });
 
-  it("AC-08: an unchanged save is excluded from the write and succeeds", async () => {
-    result({ unchanged: true });
+  it("AC-09: aborts the whole statement if a simultaneous save left a week out", async () => {
+    const { text } = await saved();
 
-    await expect(saveSchedule({ ...input, intervals: before }, ACTOR)).resolves.toBeUndefined();
-    expect(statement().text).toContain("and $::jsonb <> $::jsonb");
+    expect(text).toContain(
+      "1 / (not (professional and fresh and allowed) or (select count(*) from saved) = (select count(*) from requested))::int",
+    );
   });
 
-  it("AC-07: rejects a week that changed after it was loaded", async () => {
-    result({});
+  it("AC-11: logs who, action, before and after, only for weeks that change", async () => {
+    const { text, values } = await saved();
 
-    await expect(saveSchedule(input, ACTOR)).rejects.toThrow(new AvailabilityError(STALE));
+    expect(values).toContain(ACTOR);
+    expect(values).toContain("submit");
+    expect(text).toContain("jsonb_build_object('status', previous.status, 'intervals', previous.intervals)");
+    expect(text).toContain("jsonb_build_object('status', saved.status, 'intervals', saved.intervals)");
+    expect(text).toContain(
+      "where previous.week_start is null or previous.intervals <> saved.intervals or previous.status <> saved.status",
+    );
   });
 
-  it("AC-05: rejects an account that is not a professional", async () => {
-    result({ professional: false });
+  it("AC-11: keeps revision and author of a week that does not change", async () => {
+    const { text } = await saved();
+    const changed =
+      "case when (availability_weeks.intervals, availability_weeks.status) is distinct from (excluded.intervals, excluded.status)";
 
-    await expect(saveSchedule(input, ACTOR)).rejects.toThrow(new AvailabilityError(GENERIC));
+    for (const column of ["revision", "updated_at", "submitted_at", "submitted_by"]) {
+      expect(text).toContain(`${column} = ${changed}`);
+    }
+  });
+
+  it("AC-09: reports a stale week", async () => {
+    result({ fresh: false });
+
+    await expect(saveWeeks(input, ACTOR)).rejects.toThrow(new AvailabilityError(STALE));
+  });
+
+  it("AC-09: reports the abort of a simultaneous save as stale", async () => {
+    sqlMock.mockRejectedValue(Object.assign(new Error("division by zero"), { code: "22012" }));
+
+    await expect(saveWeeks(input, ACTOR)).rejects.toThrow(new AvailabilityError(STALE));
+  });
+
+  it.each([
+    ["not a professional", { professional: false }],
+    ["a draft over a submitted week", { allowed: false }],
+  ])("rejects %s", async (_, row) => {
+    result(row);
+
+    await expect(saveWeeks(input, ACTOR)).rejects.toThrow(new AvailabilityError(GENERIC));
   });
 
   it("rejects when the database returns no rows", async () => {
     sqlMock.mockResolvedValue([]);
 
-    await expect(saveSchedule(input, ACTOR)).rejects.toThrow(GENERIC);
+    await expect(saveWeeks(input, ACTOR)).rejects.toThrow(GENERIC);
   });
 
-  it("lets a database error through", async () => {
+  it("lets another database error through", async () => {
     sqlMock.mockRejectedValue(new Error("boom"));
 
-    await expect(saveSchedule(input, ACTOR)).rejects.toThrow("boom");
+    await expect(saveWeeks(input, ACTOR)).rejects.toThrow("boom");
   });
 });
