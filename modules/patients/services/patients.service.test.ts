@@ -19,7 +19,7 @@ type Row = {
   doc_number: string;
   first_names: string;
   last_names: string;
-  birth_date: string;
+  birth_date: string | null;
 };
 
 // In-memory stand-in for persons + patients: one row per (doc_type, doc_number).
@@ -93,6 +93,18 @@ describe("findPatient", () => {
     expect(calls().some(isWrite)).toBe(false);
   });
 
+  it("leaves age and classification empty without a birth date (AC-07)", async () => {
+    sqlMock.mockResolvedValue([
+      { id: "person-1", doc_type: "DNI", doc_number: "00000002", first_names: "Prueba", last_names: "Ejemplo", birth_date: null },
+    ]);
+
+    await expect(findPatient({ docType: "DNI", docNumber: "00000002" })).resolves.toMatchObject({
+      birthDate: null,
+      age: null,
+      classification: null,
+    });
+  });
+
   it("returns null when the document has no patient (AC-02)", async () => {
     await expect(findPatient({ docType: "DNI", docNumber: "00000009" })).resolves.toBeNull();
   });
@@ -118,6 +130,13 @@ describe("registerPatient", () => {
     expect(text).toContain("from new_person");
     expect(text).toContain("birth_date::text");
     expect(params(calls()[0])).toEqual(["DNI", "00000002", "Prueba Dos", "Ejemplo", "1990-05-10", ACTOR_ID]);
+  });
+
+  it.each([undefined, null, ""])("rejects a registration with birth date %j (AC-08)", (birthDate) => {
+    const result = registerPatientSchema.safeParse({ ...input(), birthDate });
+
+    expect(result.success).toBe(false);
+    expect(result.error?.issues.map((issue) => issue.path[0])).toEqual(["birthDate"]);
   });
 
   it("classifies a child as minor", async () => {
@@ -281,6 +300,14 @@ describe("listPatients", () => {
       age: 6,
       classification: "minor",
     });
+  });
+
+  it("lists a patient without a birth date (AC-07)", async () => {
+    sqlMock.mockResolvedValue([listed(1, { birth_date: null })]);
+
+    const { rows } = await listPatients({ q: "", page: 1 });
+
+    expect(rows[0]).toMatchObject({ birthDate: null, age: null, classification: null });
   });
 
   it("returns the last valid page when the requested one is out of range", async () => {

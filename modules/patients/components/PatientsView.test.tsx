@@ -64,6 +64,11 @@ describe("PatientsView list", () => {
     expect(listPatientsAction).not.toHaveBeenCalled();
   });
 
+  it("AC-07: shows Por completar as the age of a patient without a birth date", () => {
+    render(<PatientsView initialPage={pageOf([patient({ birthDate: null, age: null, classification: null })])} />);
+    expect(screen.getByRole("cell", { name: "Por completar" })).toBeTruthy();
+  });
+
   it("AC-15/AC-20: searches once after a pause and keeps the URL unchanged", async () => {
     listPatientsAction.mockResolvedValue(ok([DOS]));
     const url = window.location.href;
@@ -198,5 +203,15 @@ describe("PatientsView detail sheet", () => {
     await flush();
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(document.activeElement).toBe(opener);
+  });
+
+  it("AC-07: shows Por completar for birth date and age, without classification", async () => {
+    render(<PatientsView initialPage={pageOf([patient({ birthDate: null, age: null, classification: null })])} />);
+    fireEvent.click(screen.getByRole("button", { name: "Ver ficha de Prueba Uno Ejemplo" }));
+    await flush();
+
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getAllByText("Por completar")).toHaveLength(2);
+    expect(screen.getByRole("dialog").textContent).not.toMatch(/Adulto|Niño o adolescente|años?\b|null|NaN/);
   });
 });

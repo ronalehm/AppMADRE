@@ -13,9 +13,9 @@ export type Patient = {
   docNumber: string;
   firstNames: string;
   lastNames: string;
-  birthDate: string; // YYYY-MM-DD
-  age: number; // derived
-  classification: "minor" | "adult"; // derived
+  birthDate: string | null; // YYYY-MM-DD; only an imported patient may lack it
+  age: number | null; // derived
+  classification: "minor" | "adult" | null; // derived
 };
 
 export type Failure = {

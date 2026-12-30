@@ -18,13 +18,13 @@ type PatientRow = {
   doc_number: string;
   first_names: string;
   last_names: string;
-  birth_date: string; // read as text, so no time zone shifts it
+  birth_date: string | null; // read as text, so no time zone shifts it
 };
 
 const PAGE_SIZE = 8;
 
 function toPatient(row: PatientRow): Patient {
-  const age = patientAge(row.birth_date);
+  const age = row.birth_date === null ? null : patientAge(row.birth_date);
   return {
     id: row.id,
     docType: row.doc_type,
@@ -33,7 +33,7 @@ function toPatient(row: PatientRow): Patient {
     lastNames: row.last_names,
     birthDate: row.birth_date,
     age,
-    classification: classifyAge(age),
+    classification: age === null ? null : classifyAge(age),
   };
 }
 

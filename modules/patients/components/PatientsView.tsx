@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { listPatientsAction } from "../actions/patients.actions";
 import type { Patient, PatientsPage } from "../types/patients.types";
 import { PatientDetailSheet } from "./PatientDetailSheet";
+import { MISSING_VALUE } from "./PatientSummary";
 
 const SEARCH_DELAY_MS = 300;
 const PAGE_SIZE = 8;
@@ -122,7 +123,7 @@ export function PatientsView({ initialPage }: { initialPage: PatientsPage }) {
                     {`${row.lastNames}, ${row.firstNames}`}
                   </TableCell>
                   <TableCell className={cn(CELL_CLASS, "whitespace-normal")}>{`${row.docType} ${row.docNumber}`}</TableCell>
-                  <TableCell className={cn(CELL_CLASS, "text-muted-foreground")}>{row.age}</TableCell>
+                  <TableCell className={cn(CELL_CLASS, "text-muted-foreground")}>{row.age ?? MISSING_VALUE}</TableCell>
                   <TableCell className={cn(CELL_CLASS, "text-right")}>
                     <Button
                       variant="ghost"
