@@ -1,5 +1,6 @@
 "use client";
 
+import { Check } from "lucide-react";
 import { useId, useState, useTransition } from "react";
 import type { z } from "zod";
 import { Button } from "@/components/ui/button";
@@ -61,7 +62,14 @@ function Field({
 
 // UI-02: search by document and, only when there is no record, register (RN-02).
 // Inputs carry no `name` and nothing is put in the URL (RN-11).
-export function PatientIdentification() {
+type Props = {
+  /** The identified patient, or null as soon as it stops being the one on screen. */
+  onPatientChange?: (patient: Patient | null) => void;
+  /** False when the host page already has its own heading. */
+  showHeading?: boolean;
+};
+
+export function PatientIdentification({ onPatientChange, showHeading = true }: Props) {
   const [docType, setDocType] = useState<DocumentType>("DNI");
   const [docNumber, setDocNumber] = useState("");
   const [person, setPerson] = useState(EMPTY_PERSON);
@@ -71,8 +79,13 @@ export function PatientIdentification() {
   const [isPending, startTransition] = useTransition();
   const docTypeId = useId();
 
+  function show(next: Result | null) {
+    setResult(next);
+    onPatientChange?.(next?.patient ?? null);
+  }
+
   function clearOutcome() {
-    setResult(null);
+    show(null);
     setErrors({});
     setFormError(null);
   }
@@ -102,16 +115,18 @@ export function PatientIdentification() {
   }
 
   function search() {
-    setResult(null);
+    show(null);
     send(findPatientSchema, { docType, docNumber }, findPatientAction, ({ patient }, searched) => {
       setPerson(EMPTY_PERSON);
-      setResult(patient ? { patient, message: ALREADY_REGISTERED } : { patient: null, searched });
+      // A miss reports nothing: `search` already sent null.
+      if (patient) show({ patient, message: ALREADY_REGISTERED });
+      else setResult({ patient: null, searched });
     });
   }
 
   function register(searched: FindPatientInput) {
     send(registerPatientSchema, { ...searched, ...person }, registerPatientAction, ({ patient, existed }) => {
-      setResult({ patient, message: existed ? ALREADY_REGISTERED : NEW_PATIENT });
+      show({ patient, message: existed ? ALREADY_REGISTERED : NEW_PATIENT });
     });
   }
 
@@ -126,10 +141,12 @@ export function PatientIdentification() {
 
   return (
     <div className="flex w-full max-w-180 flex-col gap-6">
-      <header className="grid gap-1">
-        <h1 className="text-[22px] leading-7 font-bold tracking-[-0.005em]">Nueva atención: paciente</h1>
-        <p className="text-sm text-muted-foreground">Busca por documento a la persona que será atendida.</p>
-      </header>
+      {showHeading ? (
+        <header className="grid gap-1">
+          <h1 className="text-[22px] leading-7 font-bold tracking-[-0.005em]">Nueva atención: paciente</h1>
+          <p className="text-sm text-muted-foreground">Busca por documento a la persona que será atendida.</p>
+        </header>
+      ) : null}
 
       <form
         noValidate
@@ -147,7 +164,6 @@ export function PatientIdentification() {
             aria-labelledby={docTypeId}
             variant="outline"
             size="lg"
-            spacing={0}
             disabled={isPending}
             value={[docType]}
             onValueChange={([value]) => {
@@ -158,7 +174,13 @@ export function PatientIdentification() {
             }}
           >
             {DOC_TYPES.map((type) => (
-              <ToggleGroupItem key={type} value={type}>
+              // The pressed background alone is barely visible: mark, border and weight say it too.
+              <ToggleGroupItem
+                key={type}
+                value={type}
+                className="min-w-18 aria-pressed:border-foreground aria-pressed:font-semibold"
+              >
+                {docType === type ? <Check aria-hidden="true" /> : null}
                 {type}
               </ToggleGroupItem>
             ))}
@@ -167,6 +189,7 @@ export function PatientIdentification() {
         <div className="min-w-0 flex-1 basis-48">
           <Field
             label="Número de documento"
+            autoFocus
             value={docNumber}
             error={errors.docNumber}
             disabled={isPending}

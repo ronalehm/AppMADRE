@@ -54,7 +54,10 @@ function therapyErrors(therapy: AdmissionTherapy, { previouslyRegistered, today 
 }
 
 // RN-09: a new patient has neither active treatment nor last attention.
-function isTherapyEnabled(therapy: AdmissionTherapy, { previouslyRegistered, today }: AdmissionContext): boolean {
+export function isTherapyEnabled(
+  therapy: AdmissionTherapy,
+  { previouslyRegistered, today }: Pick<AdmissionContext, "previouslyRegistered" | "today">,
+): boolean {
   if (!therapy.hasSupport || !therapy.indicationValid) return false;
   if (!previouslyRegistered || therapy.activeTreatment) return true;
   return therapy.lastAttention?.known === true && isWithinLastYear(therapy.lastAttention.date, today);

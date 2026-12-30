@@ -5,7 +5,7 @@
 - ID: SPEC-admissions-reception
 - Riesgo: alto (datos personales y de salud, incluidos menores; esquema y migración)
 - Ruta: SDD-ADVANCED (disparadores: datos personales y de salud, esquema de base de datos)
-- Fase actual: Fase 1
+- Fase actual: Fase 2
 - Depende de: INC-02 (`docs/specs/patients-identification.md`) e INC-03 (`catalog-services.md`, `catalog-services-admin.md`, `catalog-codes.md`), ya en `main`. No depende de INC-04A ni de la migración 0011.
 
 ## Objetivo
@@ -35,6 +35,7 @@ Requisito del usuario: «Trazabilidad obligatoria en servicios y atenciones: qui
   - Profesionales, horarios o cualquier cosa de INC-04A.
   - Importar pacientes o atenciones históricas.
   - Cambios en `lib/navigation.ts`, `lib/roles.ts`, `lib/auth.ts` y `lib/db.ts`: no hace falta ninguno (misma ruta y mismo permiso).
+  - Fuera de la Fase 2, como propuestas aparte: servicios frecuentes o recientes (pide datos y contratos nuevos); motivos sugeridos o precargados (decisión de negocio y dato de salud); conservar un borrador al recargar (guardaría datos personales en el navegador); deducir DNI o CE por el número (cambia UI-02); otro servicio para el mismo paciente sin volver a buscarlo; atajos de teclado globales.
 
 Reglas:
 
@@ -74,19 +75,58 @@ Módulo nuevo `modules/admissions/`: la admisión (D03) es un dominio propio que
 | `modules/catalog/schemas/catalog.schema.ts`, `services/catalog.service.ts`, `server.ts` | existentes: se añade `admissionRowSchema` y `listAdmissionCatalog()` (misma fila y código visible más `admissionRoute` y `participants`); las lecturas actuales no cambian | 1 |
 | `modules/patients/server.ts` | existente: exporta también `todayInLima` | 1 |
 | `modules/admissions/{schemas/admissions.schema.ts, types/admissions.types.ts, utils/admissionRules.ts, services/admissions.service.ts, actions/admissions.actions.ts}` | nuevos, con el patrón de `modules/patients` | 1 |
-| `modules/patients/components/PatientIdentification.tsx` | existente: props opcionales `onPatientChange(patient \| null)` y `showHeading` (un solo `h1` y reutilización para miembros); sin props se comporta igual | 2 |
+| `modules/patients/components/PatientIdentification.tsx` | existente: props opcionales `onPatientChange(patient \| null)` y `showHeading` (un solo `h1` y reutilización para miembros); sin props solo cambia que el número de documento recibe el foco al abrir | 2 |
 | `modules/patients/index.ts` | existente: exporta `type Patient` y `todayInLima` | 2 |
-| `modules/admissions/components/NewAttention.tsx` | nuevo: compone identificación y admisión; el paciente y la selección quedan visibles | 2 |
-| `modules/admissions/components/AdmissionForm.tsx` | nuevo: servicio, preguntas de la rama y resultado; reutilizado para corregir | 2 |
-| `modules/admissions/index.ts`; `app/dashboard/attention/new/page.tsx` | nuevo; existente (carga `listAdmissionCatalog()` y renderiza `<NewAttention />`) | 2 |
-| `Select` (categoría y servicio), `ToggleGroup` (sí/no), `Input`, `Label`, `Button`, `Card`, `Badge`, `Sheet`, `Skeleton` | shadcn (instalado) | 2 y 3 |
+| `modules/admissions/components/NewAttention.tsx` | nuevo: compone identificación y admisión; pide `getAdmissionContextAction` al cambiar de paciente; el paciente y la selección quedan visibles | 2 |
+| `modules/admissions/components/AdmissionForm.tsx` | nuevo: preguntas de la rama, pendientes, errores y resultado; reutilizado para corregir. Tipa los servicios con `CatalogService` (de `@/modules/catalog`) más `admissionRoute` y `participants` (de `admissions.types.ts`) | 2 |
+| `modules/admissions/components/ServiceSearch.tsx` | nuevo: búsqueda única de servicio sobre `Combobox`, agrupada por categoría; se usa para el servicio pedido y para la consulta previa. No hay un buscador de servicios seleccionable en el proyecto (el de `CatalogView` filtra una tabla) | 2 |
+| `filterServices` de `modules/catalog/utils/catalogRules.ts`; `modules/catalog/index.ts` | existente: se exporta en la API pública (nombre, categoría o código, sin distinguir tildes y con tolerancia a erratas) | 2 |
+| `admissionSchema` y `evaluateAdmission` | existentes: la pantalla los usa antes de enviar para mostrar errores y el resultado previsto; el servidor sigue siendo la autoridad (RN-12) | 2 |
+| `modules/admissions/utils/admissionRules.ts` | existente: exporta `isTherapyEnabled` (hoy interna) para que la pantalla decida si muestra la consulta previa sin duplicar RN-09; solo necesita `previouslyRegistered` y `today` | 2 |
+| `modules/admissions/index.ts`; `app/dashboard/attention/new/page.tsx` | nuevo; existente (carga `listAdmissionCatalog()` de `@/modules/catalog/server` y renderiza `<NewAttention />` con los servicios y el correo del usuario en sesión) | 2 |
+| `Check` de `lucide-react` (marca de la opción seleccionada) | existente, mismo patrón de `AgendaView` y `CatalogView` | 2 |
+| `ToggleGroup` (sí/no, «No consta»), `Input`, `Label`, `Button`, `Card`, `Badge`, `Sheet`, `Skeleton` | shadcn (instalado) | 2 y 3 |
 | `Textarea` (motivo y sustento) | shadcn (instalar: `npx shadcn@latest add textarea`) | 2 |
+| `Combobox` (servicio) | shadcn (instalar: `npx shadcn@latest add combobox`; añade `combobox.tsx` e `input-group.tsx` sobre `@base-ui/react` y `cn`, ya instalados; sin paquetes nuevos según `--dry-run`) | 2 |
 | Fecha de última atención | `<input type="date">` dentro de `Input`, más opción «No consta» | 2 |
 | `modules/admissions/components/AdmissionHistory.tsx` | nuevo: admisiones del paciente e historial en `Sheet`, siguiendo `CatalogHistorySheet` (que es interno de otro módulo y solo de catálogo) | 3 |
 
 Historial existente revisado: `catalog_changes` cubre solo servicios y categorías (su `check` de `entity` y su presentación son del catálogo); pacientes solo tiene `created_by`. Por eso se crea `admission_changes` con la misma forma que `catalog_changes`.
 
-Pantalla (Fase 2): debajo del paciente identificado aparece «Servicio y admisión»: categoría, servicio (con su código visible, sin precio), y solo las preguntas de su ruta. En rama terapéutica se indica «Paciente ya registrado» o «Paciente nuevo» según RN-05. Cambiar de documento o de servicio limpia las respuestas. Acción principal «Guardar admisión»; el resultado dice «Admisión registrada», «Terapia habilitada», «Consulta previa registrada» o «Finalizado sin contratación», con autor y hora, sin avanzar a condiciones ni crear citas.
+Pantalla (Fase 2): debajo del paciente identificado aparece «Servicio y admisión»: un buscador de servicio (agrupado por categoría, con su código visible, sin precio), y solo las preguntas de su ruta. En rama terapéutica se indica «Se evalúa como paciente previo» o «Se evalúa como paciente nuevo (ficha creada hoy)» según RN-05, para no contradecir el mensaje de la identificación. Cambiar de documento o de servicio limpia las respuestas. Acción principal «Guardar admisión»; el resultado dice «Admisión registrada», «Terapia habilitada», «Consulta previa registrada» o «Finalizado sin contratación», con autor y hora, sin avanzar a condiciones ni crear citas. `registerAdmissionAction` no devuelve el autor: es el usuario en sesión, cuyo correo pasa la página. `requestId` se conserva al reintentar el mismo envío y se renueva al cambiar de paciente o de servicio y tras guardar (el servidor devuelve la admisión ya guardada para un `requestId` repetido). `onPatientChange` avisa `null` al cambiar tipo o número de documento y al iniciar una búsqueda, y el paciente al encontrarlo o registrarlo.
+
+### Diseño de interacción (Fase 2)
+
+Pedido del usuario: «hacerlo mas facil e interactivo y la funcionalidad mas intuitiva /impeccable para hacerlo mas util y rapido». Guía: skill `impeccable`, modo Operate (controles conocidos, sin decoración ni animaciones propias). No se ejecutaron sus scripts y el proyecto no tiene `PRODUCT.md` ni `DESIGN.md`: el diseño sigue las pantallas existentes y los tokens de `app/globals.css`.
+
+Recorrido habitual (paciente previo, servicio directo), sin ratón: número de documento, Enter; escribir parte del servicio, Enter; Tab al motivo; Ctrl+Enter; Enter en «Nueva atención».
+
+- **Foco:** al abrir, en el número de documento (DNI por defecto). Al identificar o registrar al paciente, en el buscador de servicio. Tras elegir, sigue el orden de la pantalla con Tab. El foco no salta solo mientras se responde.
+- **Servicio:** un solo campo sustituye a categoría y servicio. Busca con `filterServices`; los de pareja y familia se ven deshabilitados con «Disponible más adelante».
+- **Qué falta:** junto a «Guardar admisión», una línea «Falta: …» con las preguntas visibles sin responder, en orden de pantalla; cada nombre lleva a su campo. Sin pendientes dice «Listo para guardar». El botón no se deshabilita por pendientes.
+- **Antes de guardar:** con las respuestas completas se muestra «Al guardar:» y el resultado que calcula `evaluateAdmission`. Si la terapia no se habilita, la oferta de consulta previa dice por qué: «sin sustento», «indicación no válida» o «sin tratamiento vigente ni atención en los últimos 12 meses».
+- **Errores:** junto a su campo (`aria-invalid` y `aria-describedby`), con foco en el primero; corregir un campo quita su error. Los errores generales van junto al botón. Mientras se guarda, el botón dice «Guardando…» y no admite un segundo envío. Mientras llega el contexto hay `Skeleton`; si falla, «Reintentar».
+- **Teclado:** Enter en la fecha o en la referencia de una línea envía; en `Textarea`, Enter hace salto de línea y Ctrl+Enter (Cmd+Enter) guarda, con la indicación escrita junto al botón.
+- **Resultado y siguiente:** el resultado reemplaza al formulario (lo guardado no se edita aquí): resultado, paciente, servicio, autor y hora de Lima. «Nueva atención» recibe el foco y deja la pantalla como al abrirla.
+- **Escritorio y 390 px:** una columna con el mismo ancho que la identificación (`max-w-180`); el pie con pendientes y botón se apila en móvil.
+
+### Selección visible DNI/CE (Fase 2, T2)
+
+Pedido del usuario: «Incluí en T2 revisar que la selección DNI/CE se vea claramente».
+
+Verificado en el código (`PatientIdentification.tsx`, `components/ui/toggle-group.tsx`, `components/ui/toggle.tsx`, `app/globals.css`):
+
+- `ToggleGroup` con `variant="outline"`, `size="lg"`, `spacing={0}`, sin clases propias en sus ítems.
+- El ítem seleccionado solo cambia el fondo (`aria-pressed:bg-muted`). Texto, peso, borde e icono son iguales en los dos.
+- `--muted` frente a `--background`: `#f5f5f7` sobre `#ffffff` en claro y `#121214` sobre `#1c1c1e` en oscuro; contraste calculado de 1,1:1 en ambos.
+- El ítem no seleccionado con el puntero encima usa el mismo fondo (`hover:bg-muted`).
+- La selección sí se expone con `aria-pressed`: el problema es solo visual.
+
+Por confirmar mirando la pantalla (no se verificó; jsdom no dibuja): cuánto se percibe esa diferencia en el monitor de recepción, en ambos temas, y el aspecto final del cambio.
+
+Debe verse: el tipo seleccionado se reconoce sin depender del color de fondo, igual que en el día de la Agenda y la categoría del Catálogo: icono `Check` (`aria-hidden`) solo en el seleccionado, borde `aria-pressed:border-foreground` y texto `aria-pressed:font-semibold`. Los dos ítems quedan separados (se quita `spacing={0}`, que además deja el segundo sin borde izquierdo) y con ancho mínimo para que la marca no mueva el control; se conservan la altura de 36 px y los nombres accesibles «DNI» y «CE».
+
+El cambio va en `PatientIdentification.tsx`, por `className`. `components/ui/toggle.tsx` y `toggle-group.tsx` no se tocan, así que no cambia la apariencia de sus otros usos (`SettingsView`, `UsersView`, `AgendaView`, `CatalogView`). Las preguntas sí/no de `AdmissionForm`, que son nuevas, usan la misma marca para no repetir el defecto.
 
 ## Contratos y datos
 
@@ -168,12 +208,22 @@ Fase 1 (verificables con tests y lectura de la migración):
 
 Fase 2:
 
-- [ ] AC-11 (RN-01) Dado un paciente identificado, cuando se muestra UI-03, entonces se ven paciente, categoría y servicio, sin precio, condiciones, contacto, Cliente/Tutor ni pago; sin paciente no aparece.
-- [ ] AC-12 (RN-03, RN-04) Dado cada tipo de ruta, entonces solo se muestran sus controles; en online aparece la pregunta de terapia.
-- [ ] AC-13 (RN-06, RN-07, RN-14) Dado un servicio terapéutico, entonces el paciente previo ve las tres preguntas y el nuevo solo la de sustento, sin preguntas de requisitos genéricos.
-- [ ] AC-14 (RN-10, RN-11) Dada una terapia habilitada no se pide motivo; no habilitada, se muestra la oferta de consulta previa con aceptar y no aceptar.
-- [ ] AC-15 (RN-16) Los servicios de pareja y familia aparecen deshabilitados.
-- [ ] AC-16 Dado un error de guardado, entonces se conservan las respuestas; dado el éxito, se ve el resultado sin crear citas ni contratación.
+- [x] AC-11 (RN-01) Dado un paciente identificado, cuando se muestra UI-03, entonces se ven paciente, servicio y su categoría, sin precio, condiciones, contacto, Cliente/Tutor ni pago; sin paciente no aparece.
+- [x] AC-12 (RN-03, RN-04) Dado cada tipo de ruta, entonces solo se muestran sus controles; en online aparece la pregunta de terapia.
+- [x] AC-13 (RN-06, RN-07, RN-14) Dado un servicio terapéutico, entonces el paciente previo ve las tres preguntas y el nuevo solo la de sustento, sin preguntas de requisitos genéricos.
+- [x] AC-14 (RN-10, RN-11) Dada una terapia habilitada no se pide motivo; no habilitada, se muestra la oferta de consulta previa con aceptar y no aceptar.
+- [x] AC-15 (RN-16) Los servicios de pareja y familia aparecen deshabilitados.
+- [x] AC-16 Dado un error de guardado, entonces se conservan las respuestas; dado el éxito, se ve el resultado sin crear citas ni contratación.
+- [ ] AC-24 Dada la identificación del paciente, cuando se elige DNI o CE (DNI por defecto), entonces solo ese ítem tiene `aria-pressed="true"` y muestra la marca `Check`, con borde oscuro y texto en negrita; el otro no, ni siquiera con el puntero encima. Se comprueba con test (marca y `aria-pressed`) y en pantalla, en tema claro y oscuro.
+- [x] AC-25 Dada una pregunta de sí/no de la admisión, cuando no está respondida ninguna opción muestra la marca; al responder, solo la elegida.
+- [ ] AC-26 (foco) Dada «Nueva atención», al abrirla el foco está en el número de documento; al encontrar o registrar al paciente pasa al buscador de servicio; tras «Nueva atención» vuelve al número, vacío y con DNI. Se comprueba con test (`document.activeElement`) y, en pantalla, completando el recorrido habitual solo con teclado.
+- [x] AC-27 (servicio en un campo) Dado el buscador, cuando se escribe parte del nombre, la categoría o el código, con o sin tildes, entonces quedan solo las coincidencias agrupadas por categoría y se elige con flechas y Enter; sin coincidencias dice «No hay servicios con ese texto»; los de pareja y familia no se pueden elegir.
+- [x] AC-28 (qué falta) Dado un servicio elegido, entonces «Falta: …» nombra exactamente las preguntas visibles sin responder, en orden, y se actualiza al responder o cambiar de rama; pulsar un nombre lleva el foco a su campo; sin pendientes dice «Listo para guardar».
+- [x] AC-29 (claridad antes de guardar) Dadas las respuestas completas, entonces «Al guardar:» coincide con el resultado que devuelve el guardado; con terapia no habilitada se muestra el motivo que corresponde; con respuestas incompletas no se muestra resultado ni oferta de consulta. En rama terapéutica se dice si se evalúa como paciente previo o nuevo (ficha creada hoy).
+- [x] AC-30 (errores en el campo) Dado un envío con datos faltantes o inválidos (también una fecha futura) o `fieldErrors` del servidor, entonces cada mensaje queda junto a su campo, el foco va al primero y lo respondido se conserva; en el caso local no se llama a la acción; corregir el campo quita su error.
+- [x] AC-31 (teclado y envío) Dado el formulario, cuando se pulsa Ctrl+Enter o Cmd+Enter en un `Textarea` o Enter en un campo de una línea, entonces guarda una sola vez; Enter solo en `Textarea` no guarda; mientras guarda, el botón dice «Guardando…» y repetir no envía de nuevo.
+- [x] AC-32 (resultado y siguiente) Dado un guardado correcto, entonces el formulario se reemplaza por un resultado con `role="status"` (resultado, paciente, servicio, autor y hora) y un botón «Nueva atención» enfocado que limpia paciente y respuestas sin recargar.
+- [x] AC-33 (carga del contexto) Dado un paciente identificado, mientras se obtiene su contexto se ve el `Skeleton`; si falla, el error y «Reintentar», sin preguntas.
 
 Fase 3:
 
@@ -203,12 +253,15 @@ Fase 4:
 | RN-14 | `listPatientAdmissionsAction` | AC-13, AC-17 | `AdmissionHistory.test.tsx` |
 | RN-15 | `admission_patients`, `participants` | AC-01, AC-21 a AC-23 | `admissionRules.test.ts`, `NewAttention.test.tsx` |
 | RN-16 | `participants` | AC-10, AC-15 | `admissions.service.test.ts`, `AdmissionForm.test.tsx` |
+| Selección visible (pedido de Fase 2) | `ToggleGroup` | AC-24, AC-25 | `PatientIdentification.test.tsx`, `AdmissionForm.test.tsx`, UAT en pantalla |
+| Interacción UI-03 (pedido de Fase 2) | `Combobox`, `filterServices`, `evaluateAdmission` | AC-26 a AC-33 | `PatientIdentification.test.tsx`, `AdmissionForm.test.tsx`, `NewAttention.test.tsx`, UAT en pantalla |
 
 ## Matriz de pruebas
 
 | Cambio | Unit | Integración | E2E / manual | Seguridad | Migración / rollback |
 |---|---|---|---|---|---|
 | Admisión (formulario y acciones) | Sí | DB local o desechable si hay | UAT con datos de prueba: CA-03 a CA-07, feliz y negativo | Acciones sin permiso y campos manipulados | — |
+| Selección DNI/CE (Fase 2) | Sí (marca y `aria-pressed`) | — | UAT en pantalla, abajo | — | — |
 | Esquema 0012 | Lectura del SQL (como `0007` y `0008`) | Constraints en base local o desechable | — | — | Aplicar y revertir solo en base local o desechable; si no hay, NO EJECUTADO |
 
 ## Tests
@@ -218,8 +271,12 @@ Fase 4:
 - `modules/admissions/services/admissions.service.test.ts` (base mockeada): una sola sentencia con auditoría, contexto «previo», `request_id` repetido, servicio inactivo, versión desactualizada (Fase 3).
 - `modules/admissions/actions/admissions.actions.test.ts`: permisos, errores genéricos y logs sin datos.
 - `modules/catalog/services/catalog.service.test.ts`: `listAdmissionCatalog` y la asignación de rutas en la 0012; las pruebas actuales siguen pasando.
-- `modules/patients/components/PatientIdentification.test.tsx`: aviso de cambio de paciente y sin encabezado; comportamiento actual intacto.
-- `AdmissionForm.test.tsx`, `NewAttention.test.tsx`, `AdmissionHistory.test.tsx` y `app/dashboard/attention/new/page.test.tsx` (mockea acciones y catálogo).
+- `modules/patients/components/PatientIdentification.test.tsx`: aviso de cambio de paciente y sin encabezado; marca y `aria-pressed` en DNI al inicio, que pasan a CE al elegirlo y se mantienen al pulsarlo otra vez (AC-24); foco inicial en el número (AC-26); resto del comportamiento intacto.
+- Fase 2: `AdmissionForm.test.tsx` (controles por ruta, preguntas de paciente previo y nuevo, habilitada y no habilitada, pareja y familia deshabilitados, sí/no sin marca y con marca, error que conserva respuestas, éxito, `requestId` al reintentar y al cambiar de servicio); `admissionRules.test.ts` (sigue pasando con `isTherapyEnabled` exportada); `NewAttention.test.tsx` (sin paciente no hay admisión, contexto del servidor, cambio de documento limpia, autor y hora); `app/dashboard/attention/new/page.test.tsx` (mockea acciones y catálogo; permiso y un solo `h1`).
+- Fase 2, interacción (con `fireEvent`; no se añade `user-event`): en `AdmissionForm.test.tsx`, búsqueda por nombre, categoría y código sin tildes, sin coincidencias y opción deshabilitada (AC-27); lista «Falta» por ruta y foco desde ella (AC-28); resultado previsto y los tres motivos (AC-29); errores locales y del servidor, foco y limpieza (AC-30); Ctrl/Cmd+Enter, Enter y doble envío (AC-31). En `NewAttention.test.tsx`, foco, resultado, «Nueva atención», `Skeleton` y «Reintentar» (AC-26, AC-32, AC-33).
+- Fase 3: `AdmissionHistory.test.tsx`.
+- UAT en pantalla de la Fase 2 (datos de prueba): además de CA-03 a CA-07, abrir «Nueva atención», comprobar que DNI se ve marcado; elegir CE y ver que la marca pasa a CE; pasar el puntero sobre DNI y confirmar que no parece seleccionado. Repetir en tema claro y oscuro, en escritorio y a 390 px.
+- UAT de interacción de la Fase 2: registrar dos atenciones seguidas solo con teclado (directa y terapéutica no habilitada con consulta previa), comprobando foco visible, orden de Tab, lista del buscador sin recortes (también a 390 px), «Falta», «Al guardar» y el resultado.
 
 ## Reutilización
 
@@ -227,7 +284,7 @@ Fase 4:
 
 ## Archivos sensibles
 
-- `db/migrations/0012_admissions.sql`
+Ninguno en la Fase 2, y tampoco hay cambios de gobierno. La migración 0012 fue de la Fase 1 y esta fase no autoriza modificarla.
 
 ## Plan de tareas
 
@@ -241,12 +298,12 @@ datos, reglas y servidor (sin cambio visible; 15 archivos)
 - [x] T5 — Server Actions · archivos: `modules/admissions/actions/admissions.actions.ts` y `.test.ts` · depende de: T4 · secuencial
 
 ### Fase 2
-pantalla UI-03 (un paciente; ~11 archivos)
+pantalla UI-03 (un paciente; 16 archivos)
 
-- [ ] T1 — Instalar `textarea` · archivos: `components/ui/textarea.tsx` · depende de: Fase 1 · secuencial (base)
-- [ ] T2 — Identificación reutilizable · archivos: `modules/patients/components/PatientIdentification.tsx` y `.test.tsx`, `modules/patients/index.ts` · depende de: — · paralelo
-- [ ] T3 — Formulario de admisión · archivos: `modules/admissions/components/AdmissionForm.tsx` y `.test.tsx` · depende de: T1 · paralelo
-- [ ] T4 — Composición y ruta · archivos: `modules/admissions/components/NewAttention.tsx` y `.test.tsx`, `modules/admissions/index.ts`, `app/dashboard/attention/new/page.tsx` y `page.test.tsx` · depende de: T2, T3 · secuencial
+- [x] T1 — Base compartida: instalar `textarea` y `combobox`; exportar `type Patient`, `todayInLima` y `filterServices` · archivos: `components/ui/textarea.tsx`, `components/ui/combobox.tsx`, `components/ui/input-group.tsx`, `modules/patients/index.ts`, `modules/catalog/index.ts` · depende de: Fase 1 · secuencial (base)
+- [x] T2 — Identificación reutilizable, foco inicial (AC-26) y selección DNI/CE visible (AC-24) · archivos: `modules/patients/components/PatientIdentification.tsx`, `modules/patients/components/PatientIdentification.test.tsx` · depende de: — · paralelo
+- [x] T3 — Buscador y formulario de admisión (AC-25, AC-27 a AC-31) · archivos: `modules/admissions/components/ServiceSearch.tsx`, `modules/admissions/components/AdmissionForm.tsx`, `modules/admissions/components/AdmissionForm.test.tsx`, `modules/admissions/utils/admissionRules.ts` · depende de: T1 · paralelo
+- [x] T4 — Composición, ruta, foco, resultado y siguiente atención (AC-26, AC-32, AC-33) · archivos: `modules/admissions/components/NewAttention.tsx`, `modules/admissions/components/NewAttention.test.tsx`, `modules/admissions/index.ts`, `app/dashboard/attention/new/page.tsx`, `app/dashboard/attention/new/page.test.tsx` · depende de: T2, T3 · secuencial
 
 ### Fase 3
 antecedentes, corrección e historial (~13 archivos)
@@ -272,6 +329,7 @@ Cada una tiene un comportamiento provisional ya escrito arriba; aprobar la spec 
 5. ¿En servicios no terapéuticos también debe declararse la última atención y el sustento? Provisional: no se preguntan (CA-03); desde la Fase 3 sí se ven los antecedentes registrados.
 6. Pareja o familia con miembros nuevos y previos: provisional, rama de «nuevo» (RN-15). ¿Es correcto? ¿Familia tiene un máximo de miembros?
 7. ¿Puede corregir una admisión cualquier persona de recepción, sin motivo de la corrección ni plazo? Provisional: sí.
+8. Estilo de la opción seleccionada en DNI/CE y sí/no: provisional, marca, borde oscuro y negrita (como Agenda y Catálogo). ¿Se prefiere relleno con el color primario?
 
 ## Definition of Done
 

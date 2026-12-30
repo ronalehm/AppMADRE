@@ -127,9 +127,83 @@ describe("PatientIdentification", () => {
     );
   });
 
-  it("keeps one document type selected", () => {
-    click("DNI");
-    expect(screen.getByRole("button", { name: "DNI" }).getAttribute("aria-pressed")).toBe("true");
+  it("AC-24: marks only the selected document type, DNI by default", () => {
+    const state = (name: string) => {
+      const item = screen.getByRole("button", { name });
+      return [item.getAttribute("aria-pressed"), item.querySelector("svg.lucide-check") !== null];
+    };
+
+    expect(state("DNI")).toEqual(["true", true]);
+    expect(state("CE")).toEqual(["false", false]);
+
+    click("CE");
+    expect(state("CE")).toEqual(["true", true]);
+    expect(state("DNI")).toEqual(["false", false]);
+
+    // Pressing the selected item again keeps it selected.
+    click("CE");
+    expect(state("CE")).toEqual(["true", true]);
+  });
+
+  it("AC-26: opens with the focus on the document number", () => {
+    expect(document.activeElement).toBe(input("Número de documento"));
+  });
+
+  it("shows its heading by default and omits it with showHeading={false}", () => {
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+
+    cleanup();
+    render(<PatientIdentification showHeading={false} />);
+
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+    expect(screen.queryByText("Busca por documento a la persona que será atendida.")).toBeNull();
+    expect(input("Número de documento")).toBeTruthy();
+  });
+
+  describe("onPatientChange", () => {
+    const onPatientChange = vi.fn();
+
+    beforeEach(() => {
+      onPatientChange.mockReset();
+      cleanup();
+      render(<PatientIdentification onPatientChange={onPatientChange} />);
+    });
+
+    it("sends null when a search starts and then the patient found", async () => {
+      actions.findPatientAction.mockResolvedValue({ ok: true, patient: PATIENT });
+      type("Número de documento", "00000001");
+      onPatientChange.mockClear();
+      click("Buscar");
+
+      expect(onPatientChange.mock.calls).toEqual([[null]]);
+      await waitFor(() => expect(onPatientChange).toHaveBeenLastCalledWith(PATIENT));
+      expect(onPatientChange).toHaveBeenCalledTimes(2);
+    });
+
+    it("sends null when the document number or type changes", async () => {
+      actions.findPatientAction.mockResolvedValue({ ok: true, patient: PATIENT });
+      search("00000001");
+      await waitFor(() => expect(onPatientChange).toHaveBeenLastCalledWith(PATIENT));
+      await waitFor(() => expect(input("Número de documento").disabled).toBe(false));
+
+      onPatientChange.mockClear();
+      type("Número de documento", "00000002");
+      expect(onPatientChange.mock.calls).toEqual([[null]]);
+
+      click("CE");
+      expect(onPatientChange.mock.calls).toEqual([[null], [null]]);
+    });
+
+    it("sends the patient once registered and never one for an empty search", async () => {
+      await searchNotFound();
+      expect(onPatientChange.mock.calls.every(([patient]) => patient === null)).toBe(true);
+
+      actions.registerPatientAction.mockResolvedValue({ ok: true, patient: PATIENT, existed: false });
+      fill();
+      click("Registrar paciente");
+
+      await waitFor(() => expect(onPatientChange).toHaveBeenLastCalledWith(PATIENT));
+    });
   });
 
   it.each([

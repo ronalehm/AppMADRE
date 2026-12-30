@@ -1,8 +1,9 @@
 import { requirePermission } from "@/lib/auth";
-import { PatientIdentification } from "@/modules/patients";
+import { NewAttention } from "@/modules/admissions";
+import { listAdmissionCatalog } from "@/modules/catalog/server";
 
 export default async function NewAttentionPage() {
-  await requirePermission("patients:manage");
+  const { email } = await requirePermission("patients:manage");
 
-  return <PatientIdentification />;
+  return <NewAttention services={await listAdmissionCatalog()} actorEmail={email} />;
 }
