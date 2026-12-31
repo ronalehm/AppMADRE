@@ -24,6 +24,10 @@ export function getSecurityHeaders() {
 const nextConfig: NextConfig = {
   // RN-11: Next logs Server Action arguments in development (personal data).
   logging: { serverFunctions: false },
+  async redirects() {
+    // Temporary: bookmarks of the removed "Nueva atención" screen, now part of Inicio.
+    return [{ source: "/dashboard/attention/new", destination: "/dashboard", permanent: false }];
+  },
   async headers() {
     return [{ source: "/(.*)", headers: getSecurityHeaders() }];
   },

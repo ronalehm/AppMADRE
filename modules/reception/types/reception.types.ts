@@ -18,6 +18,4 @@ export type Appointment = {
   confirmed: boolean;
 };
 
-export type Balance = { id: string; patientId: string; service: string; amount: number };
-
 export type PatientMatch = { patient: Patient; client: Client };

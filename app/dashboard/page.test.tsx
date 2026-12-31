@@ -1,18 +1,28 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { requirePermissionMock } = vi.hoisted(() => ({ requirePermissionMock: vi.fn() }));
+const { requirePermissionMock, listAdmissionCatalogMock } = vi.hoisted(() => ({
+  requirePermissionMock: vi.fn(),
+  listAdmissionCatalogMock: vi.fn(),
+}));
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/auth", () => ({ requirePermission: requirePermissionMock }));
+vi.mock("@/modules/catalog/server", () => ({ listAdmissionCatalog: listAdmissionCatalogMock }));
+// Only the pure search: the public API also carries the catalog screen and its actions.
+vi.mock("@/modules/catalog", () => vi.importActual("@/modules/catalog/utils/catalogRules"));
+vi.mock("@/modules/patients/actions/patients.actions", () => ({
+  findPatientAction: vi.fn(),
+  registerPatientAction: vi.fn(),
+}));
+vi.mock("@/modules/admissions/actions/admissions.actions", () => ({
+  getAdmissionContextAction: vi.fn(),
+  registerAdmissionAction: vi.fn(),
+}));
 // Stand-in for the replaced account summary: it must not appear on Inicio.
 vi.mock("@/modules/account", () => ({ AccountSummary: () => <p>Hola, Ana</p> }));
 
-import {
-  SAMPLE_BALANCES,
-  SAMPLE_CLIENTS,
-  SAMPLE_PATIENTS,
-} from "@/modules/reception/data/sample";
+import { SAMPLE_CLIENTS, SAMPLE_PATIENTS } from "@/modules/reception/data/sample";
 
 import DashboardPage from "./page";
 
@@ -22,8 +32,9 @@ const NO_ACCESS =
 const SAMPLE_VALUES = [
   ...SAMPLE_CLIENTS.flatMap(({ fullName, phone }) => [fullName, phone]),
   ...SAMPLE_PATIENTS.flatMap(({ fullName, docNumber }) => [fullName, docNumber]),
-  ...SAMPLE_BALANCES.map(({ amount }) => amount.toFixed(2)),
 ];
+
+const REMOVED_TEXTS = ["Por hacer", "Por llamar", "Por cobrar", "Datos de prueba"];
 
 const actor = {
   id: "row-1",
@@ -33,71 +44,84 @@ const actor = {
   isPsychologist: false,
 };
 
+const expectNoSampleContent = (container: HTMLElement) => {
+  for (const value of [...REMOVED_TEXTS, ...SAMPLE_VALUES]) expect(container.innerHTML).not.toContain(value);
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
   requirePermissionMock.mockResolvedValue(actor);
+  listAdmissionCatalogMock.mockResolvedValue([]);
 });
 
 afterEach(cleanup);
 
 describe("DashboardPage", () => {
-  it("AC-13: requires dashboard:view", async () => {
+  it("requires dashboard:view", async () => {
     await DashboardPage();
     expect(requirePermissionMock).toHaveBeenCalledWith("dashboard:view");
   });
 
-  it.each(["reception", "admin", "superadmin"])(
-    "AC-21: shows %s Inicio, the patient links, the sample data notice and Por hacer, in that order",
-    async (role) => {
-      requirePermissionMock.mockResolvedValue({ ...actor, role });
-      render(await DashboardPage());
-      const newAttention = screen.getByRole("link", { name: "Nueva atención" });
-      const patients = screen.getByRole("link", { name: "Pacientes" });
-      const blocks = [
-        screen.getByRole("heading", { level: 1, name: "Inicio" }),
-        newAttention,
-        patients,
-        screen.getByText("Datos de prueba"),
-        screen.getByRole("heading", { level: 2, name: "Por hacer" }),
-      ];
+  it.each([
+    ["reception", false],
+    ["admin", false],
+    ["superadmin", false],
+    ["reception", true],
+  ])("AC-01: shows %s (psychologist: %s) Inicio with the document search first", async (role, isPsychologist) => {
+    requirePermissionMock.mockResolvedValue({ ...actor, role, isPsychologist });
+    const { container } = render(await DashboardPage());
 
-      blocks.slice(1).forEach((block, index) => {
-        expect(blocks[index].compareDocumentPosition(block)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-      });
-      expect(newAttention.getAttribute("href")).toBe("/dashboard/attention/new");
-      expect(patients.getAttribute("href")).toBe("/dashboard/patients");
-      expect(screen.queryByRole("searchbox")).toBeNull();
-      expect(screen.getByRole("region", { name: "Por llamar" })).toBeTruthy();
-      expect(screen.getByRole("region", { name: "Por cobrar" })).toBeTruthy();
-      expect(screen.queryByText(NO_ACCESS)).toBeNull();
-    },
-  );
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    const title = screen.getByRole("heading", { level: 1, name: "Inicio" });
+    const section = screen.getByRole("heading", { level: 2, name: "Nueva atención" });
+    expect(title.compareDocumentPosition(section)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(document.activeElement).toBe(screen.getByLabelText("Número de documento"));
+    // Filled is the default button variant.
+    const filled = screen.getAllByRole("button").filter((button) => button.classList.contains("bg-primary"));
+    expect(filled).toEqual([screen.getByRole("button", { name: "Buscar" })]);
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.queryByText(NO_ACCESS)).toBeNull();
+    expectNoSampleContent(container);
+  });
+
+  it("AC-01: reads the catalog and passes it with the session email to the admission", async () => {
+    const services = [{ id: 1 }];
+    listAdmissionCatalogMock.mockResolvedValue(services);
+
+    const element = await DashboardPage();
+    const admission = element.props.children.at(-1);
+
+    expect(listAdmissionCatalogMock).toHaveBeenCalledTimes(1);
+    expect(admission.props).toEqual({ services, actorEmail: actor.email });
+  });
 
   it.each(["user", "psychologist"])(
-    "AC-22: shows %s only Inicio and the no-access message, without links",
+    "AC-03, AC-07: shows %s only Inicio and the no-access message, reading nothing",
     async (role) => {
       requirePermissionMock.mockResolvedValue({ ...actor, role });
       const { container } = render(await DashboardPage());
 
       expect(screen.getByRole("heading", { level: 1, name: "Inicio" })).toBeTruthy();
-      expect(screen.getByText(NO_ACCESS)).toBeTruthy();
       expect(container.textContent).toBe(`Inicio${NO_ACCESS}`);
-      expect(screen.queryByRole("searchbox")).toBeNull();
       expect(screen.queryByRole("link")).toBeNull();
-      for (const value of SAMPLE_VALUES) expect(container.innerHTML).not.toContain(value);
+      expect(screen.queryByRole("button")).toBeNull();
+      expect(container.querySelector("input")).toBeNull();
+      expect(listAdmissionCatalogMock).not.toHaveBeenCalled();
+      expectNoSampleContent(container);
     },
   );
 
-  it("AC-01: does not show the account summary", async () => {
+  it("does not show the account summary", async () => {
     render(await DashboardPage());
     expect(screen.queryByText(/^Hola,/)).toBeNull();
   });
 
   it.each([
-    ["AC-06: without a session", "/sign-in"],
-    ["AC-06: without active access", "/"],
-  ])("%s does not render Inicio and redirects to %s", async (_case, url) => {
+    ["without a session", "/sign-in"],
+    ["without active access", "/"],
+  ])("AC-04: %s reads nothing and redirects to %s", async (_case, url) => {
     requirePermissionMock.mockRejectedValue(new Error(`REDIRECT ${url}`));
     await expect(DashboardPage()).rejects.toThrow(`REDIRECT ${url}`);
+    expect(listAdmissionCatalogMock).not.toHaveBeenCalled();
   });
 });

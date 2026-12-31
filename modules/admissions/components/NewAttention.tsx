@@ -112,7 +112,7 @@ export function NewAttention({ services, actorEmail }: NewAttentionProps) {
   return (
     <div className="flex flex-col gap-6">
       <header className="grid gap-1">
-        <h1 className="text-[22px] leading-7 font-bold tracking-[-0.005em]">Nueva atención</h1>
+        <h2 className="text-[22px] leading-7 font-bold tracking-[-0.005em]">Nueva atención</h2>
         <p className="text-sm text-muted-foreground">Identifica a la persona que será atendida y registra su admisión.</p>
       </header>
 

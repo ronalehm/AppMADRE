@@ -102,11 +102,12 @@ async function saveDirectService() {
 }
 
 describe("NewAttention", () => {
-  it("AC-11: without a patient there is no admission, under a single title", () => {
+  it("AC-11: without a patient there is no admission, under a section title", () => {
     setup();
 
-    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
-    expect(screen.getByRole("heading", { level: 1, name: "Nueva atención" })).toBeTruthy();
+    // The host page owns the h1.
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+    expect(screen.getByRole("heading", { level: 2, name: "Nueva atención" })).toBeTruthy();
     expect(admission()).toBeNull();
     expect(skeleton()).toBeNull();
     expect(getContext).not.toHaveBeenCalled();
