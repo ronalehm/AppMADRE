@@ -3,11 +3,19 @@
 import type { z } from "zod";
 import { type Actor, getActor } from "@/lib/auth";
 import { can } from "@/lib/roles";
-import { findPatientSchema, listPatientsSchema, registerPatientSchema } from "../schemas/patients.schema";
-import { findPatient, listPatients, registerPatient } from "../services/patients.service";
-import type { Failure, Patient, PatientsPage } from "../types/patients.types";
+import {
+  completeBirthDateSchema,
+  findPatientSchema,
+  listPatientsSchema,
+  patientScheduleSchema,
+  registerPatientSchema,
+} from "../schemas/patients.schema";
+import { getPatientSchedule } from "../services/packages.service";
+import { completeBirthDate, findPatient, listPatients, registerPatient } from "../services/patients.service";
+import type { Failure, Patient, PatientListRow, PatientsPage, SchedulePackage } from "../types/patients.types";
 
 const GENERIC_ERROR = "No se pudo completar la acción. Inténtalo de nuevo.";
+const BIRTH_DATE_TAKEN = "El paciente ya tiene fecha de nacimiento. Vuelve a cargar el listado.";
 const SQLSTATE = /^[0-9A-Z]{5}$/i;
 
 // Zod messages are fixed texts, so they never carry what was typed. First message per field.
@@ -53,6 +61,25 @@ export async function registerPatientAction(
   );
 }
 
-export async function listPatientsAction(input: unknown): Promise<({ ok: true } & PatientsPage) | Failure> {
+export async function listPatientsAction(input: unknown): Promise<({ ok: true } & PatientsPage<PatientListRow>) | Failure> {
   return handle("listPatientsAction", listPatientsSchema, input, (_actor, data) => listPatients(data));
+}
+
+// RN-39: an actor who also works as a psychologist never receives the notes.
+export async function getPatientScheduleAction(
+  input: unknown,
+): Promise<{ ok: true; packages: SchedulePackage[]; notesHidden: boolean } | Failure> {
+  return handle("getPatientScheduleAction", patientScheduleSchema, input, async (actor, { patientId }) => ({
+    packages: await getPatientSchedule({ patientId, includeNotes: !actor.isPsychologist }),
+    notesHidden: actor.isPsychologist,
+  }));
+}
+
+export async function completeBirthDateAction(input: unknown): Promise<{ ok: true; patient: Patient } | Failure> {
+  const result = await handle("completeBirthDateAction", completeBirthDateSchema, input, async (actor, data) => ({
+    patient: await completeBirthDate(data, actor.id),
+  }));
+  if (!result.ok) return result;
+
+  return result.patient ? { ok: true, patient: result.patient } : { ok: false, error: BIRTH_DATE_TAKEN };
 }

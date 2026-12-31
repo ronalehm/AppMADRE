@@ -2,16 +2,17 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { sqlMock } = vi.hoisted(() => ({ sqlMock: vi.fn() }));
+const { sqlMock } = vi.hoisted(() => ({ sqlMock: Object.assign(vi.fn(), { transaction: vi.fn() }) }));
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ getDb: () => sqlMock }));
 
 import { listPatientsSchema, registerPatientSchema } from "../schemas/patients.schema";
 import type { DocumentType, RegisterPatientInput } from "../types/patients.types";
-import { findPatient, listPatients, registerPatient } from "./patients.service";
+import { completeBirthDate, findPatient, listPatients, registerPatient } from "./patients.service";
 
 const ACTOR_ID = "11111111-1111-4111-8111-111111111111";
+const PATIENT_ID = "22222222-2222-4222-8222-222222222222";
 
 type Row = {
   id: string;
@@ -67,6 +68,8 @@ beforeEach(() => {
   stored = new Map();
   sqlMock.mockReset();
   sqlMock.mockImplementation(fakeSql);
+  sqlMock.transaction.mockReset();
+  sqlMock.transaction.mockImplementation((queries: Promise<unknown>[]) => Promise.all(queries));
 });
 
 afterEach(() => vi.useRealTimers());
@@ -204,6 +207,82 @@ describe("registerPatient", () => {
   });
 });
 
+describe("completeBirthDate", () => {
+  const patientRow = (birthDate: string | null): Row => ({
+    id: PATIENT_ID,
+    doc_type: "DNI",
+    doc_number: "00000002",
+    first_names: "Prueba Dos",
+    last_names: "Ejemplo",
+    birth_date: birthDate,
+  });
+
+  // The batch is [lock, write, read].
+  const respond = (written: object[], read: Row[]) =>
+    sqlMock.mockResolvedValueOnce([]).mockResolvedValueOnce(written).mockResolvedValueOnce(read);
+
+  const complete = (birthDate = "2015-03-02") => completeBirthDate({ patientId: PATIENT_ID, birthDate }, ACTOR_ID);
+
+  it("returns the patient with the derived age (AC-11)", async () => {
+    respond([{ person_id: PATIENT_ID }], [patientRow("2015-03-02")]);
+
+    await expect(complete()).resolves.toMatchObject({
+      id: PATIENT_ID,
+      birthDate: "2015-03-02",
+      age: 11,
+      classification: "minor",
+    });
+  });
+
+  it("locks the patient first and runs everything in one ReadCommitted transaction (RN-30)", async () => {
+    respond([{ person_id: PATIENT_ID }], [patientRow("2015-03-02")]);
+
+    await complete();
+
+    expect(sqlMock.transaction).toHaveBeenCalledOnce();
+    expect(sqlMock.transaction.mock.calls[0][0]).toHaveLength(3);
+    expect(sqlMock.transaction.mock.calls[0][1]).toEqual({ isolationLevel: "ReadCommitted" });
+    expect(calls()).toHaveLength(3);
+    expect(sqlText(calls()[0])).toContain("pg_advisory_xact_lock");
+    expect(params(calls()[0])).toEqual([PATIENT_ID]);
+    expect(calls().map(isWrite)).toEqual([false, true, false]);
+  });
+
+  it("writes only an empty date, with its history row in the same statement (AC-11, AC-34)", async () => {
+    respond([{ person_id: PATIENT_ID }], [patientRow("2015-03-02")]);
+
+    await complete();
+
+    const text = sqlText(calls()[1]);
+    expect(text).toContain("where person_id = $::uuid and birth_date is null");
+    expect(text).toContain("update patients pa set birth_date = $::date");
+    expect(text).toContain("insert into patient_changes (patient_id, actor_id, before, after)");
+    // The history comes from the updated row, so without a change there is no history.
+    expect(text).toMatch(/from updated u join previous b on b\.person_id = u\.person_id/);
+    expect(text).toContain("jsonb_build_object('entity', 'patient', 'row', to_jsonb(b))");
+    expect(text).toContain("jsonb_build_object('entity', 'patient', 'row', to_jsonb(u))");
+    expect(params(calls()[1])).toEqual([PATIENT_ID, "2015-03-02", ACTOR_ID]);
+  });
+
+  it("returns null when the patient already has a date (AC-34)", async () => {
+    respond([], [patientRow("1990-05-10")]);
+
+    await expect(complete()).resolves.toBeNull();
+  });
+
+  it("fails for an unknown patient", async () => {
+    respond([], []);
+
+    await expect(complete()).rejects.toThrow("Patient not found");
+  });
+
+  it("propagates database errors, such as a failed history insert", async () => {
+    sqlMock.transaction.mockRejectedValue(new Error("boom"));
+
+    await expect(complete()).rejects.toThrow("boom");
+  });
+});
+
 describe("listPatients", () => {
   const listed = (n: number, overrides: Record<string, unknown> = {}) => ({
     total: 1,
@@ -299,7 +378,38 @@ describe("listPatients", () => {
       birthDate: "2020-01-01",
       age: 6,
       classification: "minor",
+      packages: [],
+      hasPackages: false,
     });
+  });
+
+  it("adds the packages in progress of every row with a single extra query (AC-09)", async () => {
+    const packageRow = (id: string, patientId: string, ...statuses: string[]) => ({
+      id,
+      patient_id: patientId,
+      billing: "package",
+      total_sessions: 8,
+      sessions: statuses.map((status) => ({ status, therapy: "Terapia inventada" })),
+    });
+    sqlMock
+      .mockResolvedValueOnce([listed(1, { total: 3 }), listed(2, { total: 3 }), listed(3, { total: 3 })])
+      .mockResolvedValueOnce([
+        packageRow("one", "person-1", "attended", "attended", "missed", "rescheduled", "pending"),
+        packageRow("two", "person-1", "pending"),
+        packageRow("old", "person-2", "attended"),
+        packageRow("last", "person-2", "attended"),
+      ]);
+
+    const { rows } = await listPatients({ q: "", page: 1 });
+
+    expect(calls()).toHaveLength(2);
+    expect(params(calls()[1])).toEqual([["person-1", "person-2", "person-3"]]);
+    expect(rows[0].packages).toEqual([
+      { id: "one", billing: "package", totalSessions: 8, used: 3, therapies: ["Terapia inventada"] },
+      { id: "two", billing: "package", totalSessions: 8, used: 0, therapies: ["Terapia inventada"] },
+    ]);
+    expect(rows[1].packages.map(({ id }) => id)).toEqual(["last"]);
+    expect(rows.map(({ hasPackages }) => hasPackages)).toEqual([true, true, false]);
   });
 
   it("lists a patient without a birth date (AC-07)", async () => {
