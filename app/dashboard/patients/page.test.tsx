@@ -12,6 +12,8 @@ vi.mock("@/modules/patients/actions/patients.actions", () => ({
   findPatientAction: vi.fn(),
   registerPatientAction: vi.fn(),
   listPatientsAction: vi.fn(),
+  getPatientScheduleAction: vi.fn(),
+  completeBirthDateAction: vi.fn(),
 }));
 
 import PatientsPage from "./page";
@@ -26,6 +28,8 @@ const patient = {
   birthDate: "1990-01-01",
   age: 36,
   classification: "adult",
+  packages: [{ id: "package-1", billing: "package", totalSessions: 8, used: 3, therapies: ["LENGUAJE"] }],
+  hasPackages: true,
 };
 
 beforeEach(() => {
@@ -48,6 +52,8 @@ describe("PatientsPage", () => {
     expect(listPatientsMock).toHaveBeenCalledWith({ q: "", page: 1 });
     expect(screen.getByRole("heading", { level: 1, name: "Pacientes" })).toBeTruthy();
     expect(screen.getByText("Ejemplo, Prueba Dos")).toBeTruthy();
+    expect(screen.getByText("3 / 8 usadas")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Ver cronograma de Prueba Dos Ejemplo" })).toBeTruthy();
   });
 
   it.each([

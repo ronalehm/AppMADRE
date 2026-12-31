@@ -2,7 +2,10 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import type { Patient } from "../types/patients.types";
 
-const CLASSIFICATION_LABELS: Record<Patient["classification"], string> = {
+// Shown for an imported patient without a birth date: nothing is derived from it.
+export const MISSING_VALUE = "Por completar";
+
+const CLASSIFICATION_LABELS: Record<NonNullable<Patient["classification"]>, string> = {
   adult: "Adulto",
   minor: "Niño o adolescente",
 };
@@ -16,14 +19,16 @@ export function PatientSummary({ patient }: { patient: Patient }) {
     ["Documento", `${patient.docType} ${patient.docNumber}`],
     ["Nombres", patient.firstNames],
     ["Apellidos", patient.lastNames],
-    ["Fecha de nacimiento", formatDate(patient.birthDate)],
-    ["Edad", `${patient.age} ${patient.age === 1 ? "año" : "años"}`],
+    ["Fecha de nacimiento", patient.birthDate === null ? MISSING_VALUE : formatDate(patient.birthDate)],
+    ["Edad", patient.age === null ? MISSING_VALUE : `${patient.age} ${patient.age === 1 ? "año" : "años"}`],
   ];
 
   return (
     <Card>
       <CardContent className="grid gap-3">
-        <Badge variant="secondary">{CLASSIFICATION_LABELS[patient.classification]}</Badge>
+        {patient.classification ? (
+          <Badge variant="secondary">{CLASSIFICATION_LABELS[patient.classification]}</Badge>
+        ) : null}
         <dl className="grid gap-3 sm:grid-cols-2">
           {rows.map(([label, value]) => (
             <div key={label} className="min-w-0">

@@ -1,25 +1,64 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Eye, Search } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Eye, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { listPatientsAction } from "../actions/patients.actions";
-import type { Patient, PatientsPage } from "../types/patients.types";
+import type { PackageSummary, Patient, PatientListRow, PatientsPage } from "../types/patients.types";
 import { PatientDetailSheet } from "./PatientDetailSheet";
+import { PatientSchedule } from "./PatientSchedule";
+import { MISSING_VALUE } from "./PatientSummary";
 
 const SEARCH_DELAY_MS = 300;
 const PAGE_SIZE = 8;
 const GENERIC_ERROR = "No se pudo completar la acción. Inténtalo de nuevo.";
 const HEAD_CLASS = "h-9 px-3 text-xs font-normal text-muted-foreground sm:px-4";
-const CELL_CLASS = "px-3 py-3 sm:px-4";
+// In a narrow card each row stacks as a labelled list. Changing `display` drops the native table
+// semantics, so the roles are explicit.
+const CELL_CLASS = cn(
+  "px-3 py-3 whitespace-normal sm:px-4",
+  "@max-2xl:grid @max-2xl:grid-cols-[6rem_minmax(0,1fr)] @max-2xl:items-start @max-2xl:gap-2 @max-2xl:py-1",
+  "@max-2xl:before:text-[13px] @max-2xl:before:text-muted-foreground @max-2xl:before:content-[attr(data-label)]",
+);
+
+// Only a package billed per session has no total (check in migration 0014).
+function billingText({ totalSessions }: PackageSummary): string {
+  if (totalSessions === null) return "Por sesión";
+  return `Paquete de ${totalSessions} ${totalSessions === 1 ? "sesión" : "sesiones"}`;
+}
+
+function usageText({ totalSessions, used }: PackageSummary): string {
+  if (totalSessions === null) return `${used} ${used === 1 ? "usada" : "usadas"}`;
+  return `${used} / ${totalSessions} usadas`;
+}
+
+// Fills the Paquete and Sesiones columns, so each package stays next to its own sessions (RN-09).
+// The second column is as wide as the Sesiones heading without its padding.
+function PackageList({ packages }: { packages: PackageSummary[] }) {
+  return (
+    <ul role="list" className="grid gap-2">
+      {packages.map((item) => (
+        <li key={item.id} className="grid grid-cols-[minmax(0,1fr)_6rem] gap-x-4 @max-2xl:grid-cols-1">
+          <div>
+            <p>{billingText(item)}</p>
+            <p className="text-[13px] wrap-anywhere text-muted-foreground">
+              {item.therapies.join(", ") || MISSING_VALUE}
+            </p>
+          </div>
+          <span className="tabular-nums">{usageText(item)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 // UI-09. Same pattern as the users list, but the term, the page and the open record live only in state:
 // nothing about a patient goes to the URL (RN-11). The action checks permissions on the server.
-export function PatientsView({ initialPage }: { initialPage: PatientsPage }) {
+export function PatientsView({ initialPage }: { initialPage: PatientsPage<PatientListRow> }) {
   const [search, setSearch] = useState("");
   // The page on screen and the term that produced it.
   const [shown, setShown] = useState({ ...initialPage, q: "" });
@@ -27,6 +66,8 @@ export function PatientsView({ initialPage }: { initialPage: PatientsPage }) {
   const [error, setError] = useState<string | null>(null);
   const [detail, setDetail] = useState<Patient | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
+  const [scheduled, setScheduled] = useState<Patient | null>(null);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
   const opener = useRef<HTMLElement | null>(null);
   const searchTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   // Only the answer to the latest request or keystroke is applied.
@@ -57,6 +98,15 @@ export function PatientsView({ initialPage }: { initialPage: PatientsPage }) {
     latest.current++;
     clearTimeout(searchTimer.current);
     searchTimer.current = setTimeout(() => load(value, 1), SEARCH_DELAY_MS);
+  }
+
+  // It may arrive after the sheet closed or changed patient. The answer has no packages: the row keeps its own.
+  function onBirthDateSaved(patient: Patient) {
+    setShown((current) => ({
+      ...current,
+      rows: current.rows.map((row) => (row.id === patient.id ? { ...row, ...patient } : row)),
+    }));
+    setDetail((current) => (current?.id === patient.id ? patient : current));
   }
 
   // A term that is not on screen yet always starts at page 1.
@@ -91,7 +141,7 @@ export function PatientsView({ initialPage }: { initialPage: PatientsPage }) {
 
       <Card
         aria-busy={isBusy}
-        className={cn("gap-0 rounded-xl py-0 shadow-card ring-0 transition-opacity", isBusy && "opacity-70")}
+        className={cn("@container gap-0 rounded-xl py-0 shadow-card ring-0 transition-opacity", isBusy && "opacity-70")}
       >
         {shown.rows.length === 0 ? (
           <div className="flex min-h-110 flex-col items-center justify-center gap-2 px-6 py-12 text-center">
@@ -104,26 +154,56 @@ export function PatientsView({ initialPage }: { initialPage: PatientsPage }) {
             ) : null}
           </div>
         ) : (
-          <Table>
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <TableHead className={HEAD_CLASS}>Paciente</TableHead>
-                <TableHead className={HEAD_CLASS}>Documento</TableHead>
-                <TableHead className={HEAD_CLASS}>Edad</TableHead>
-                <TableHead className={HEAD_CLASS}>
-                  <span className="sr-only">Acciones</span>
+          <Table role="table" className="@max-2xl:block">
+            <TableHeader role="rowgroup" className="@max-2xl:sr-only">
+              <TableRow role="row" className="hover:bg-transparent">
+                <TableHead role="columnheader" className={HEAD_CLASS}>Paciente</TableHead>
+                <TableHead role="columnheader" className={HEAD_CLASS}>Documento</TableHead>
+                <TableHead role="columnheader" className={HEAD_CLASS}>Edad</TableHead>
+                <TableHead role="columnheader" className={cn(HEAD_CLASS, "min-w-40")}>Paquete</TableHead>
+                <TableHead role="columnheader" className={cn(HEAD_CLASS, "w-32 min-w-32")}>Sesiones</TableHead>
+                <TableHead role="columnheader" className={HEAD_CLASS}>Cronograma</TableHead>
+                <TableHead role="columnheader" className={HEAD_CLASS}>
+                  <span className="sr-only">Ficha</span>
                 </TableHead>
               </TableRow>
             </TableHeader>
-            <TableBody>
+            <TableBody role="rowgroup" className="@max-2xl:block">
               {shown.rows.map((row) => (
-                <TableRow key={row.id} className="hover:bg-accent">
-                  <TableCell className={cn(CELL_CLASS, "font-semibold wrap-anywhere whitespace-normal")}>
+                <TableRow key={row.id} role="row" className="hover:bg-accent @max-2xl:block @max-2xl:py-2">
+                  <TableCell role="cell" data-label="Paciente" className={cn(CELL_CLASS, "font-semibold wrap-anywhere")}>
                     {`${row.lastNames}, ${row.firstNames}`}
                   </TableCell>
-                  <TableCell className={cn(CELL_CLASS, "whitespace-normal")}>{`${row.docType} ${row.docNumber}`}</TableCell>
-                  <TableCell className={cn(CELL_CLASS, "text-muted-foreground")}>{row.age}</TableCell>
-                  <TableCell className={cn(CELL_CLASS, "text-right")}>
+                  <TableCell role="cell" data-label="Documento" className={CELL_CLASS}>
+                    {`${row.docType} ${row.docNumber}`}
+                  </TableCell>
+                  <TableCell role="cell" data-label="Edad" className={cn(CELL_CLASS, "text-muted-foreground")}>
+                    {row.age ?? MISSING_VALUE}
+                  </TableCell>
+                  <TableCell role="cell" colSpan={2} data-label="Paquete" className={CELL_CLASS}>
+                    {row.packages.length > 0 ? <PackageList packages={row.packages} /> : "—"}
+                  </TableCell>
+                  <TableCell role="cell" data-label="Cronograma" className={cn(CELL_CLASS, "text-muted-foreground")}>
+                    {row.hasPackages ? (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="justify-self-start text-foreground"
+                        aria-label={`Ver cronograma de ${row.firstNames} ${row.lastNames}`}
+                        onClick={(event) => {
+                          opener.current = event.currentTarget;
+                          setScheduled(row);
+                          setScheduleOpen(true);
+                        }}
+                      >
+                        <CalendarDays aria-hidden />
+                        Ver
+                      </Button>
+                    ) : (
+                      "Sin cronograma"
+                    )}
+                  </TableCell>
+                  <TableCell role="cell" data-label="Ficha" className={cn(CELL_CLASS, "@2xl:text-right")}>
                     <Button
                       variant="ghost"
                       size="icon-sm"
@@ -176,7 +256,19 @@ export function PatientsView({ initialPage }: { initialPage: PatientsPage }) {
       </Card>
 
       {/* Closing only changes `open`: the record stays while the panel animates out. */}
-      <PatientDetailSheet open={detailOpen} onOpenChange={setDetailOpen} patient={detail} finalFocus={finalFocus} />
+      <PatientDetailSheet
+        open={detailOpen}
+        onOpenChange={setDetailOpen}
+        patient={detail}
+        finalFocus={finalFocus}
+        onSaved={onBirthDateSaved}
+      />
+      <PatientSchedule
+        open={scheduleOpen}
+        onOpenChange={setScheduleOpen}
+        patient={scheduled}
+        finalFocus={finalFocus}
+      />
     </div>
   );
 }

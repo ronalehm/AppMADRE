@@ -52,6 +52,12 @@ export const registerPatientSchema = z
   })
   .superRefine(checkDocNumber);
 
+const patientIdField = z.uuid("El paciente no es válido.");
+
+export const patientScheduleSchema = z.strictObject({ patientId: patientIdField });
+
+export const completeBirthDateSchema = z.strictObject({ patientId: patientIdField, birthDate: birthDateField });
+
 // RN-12: NFC first, then single spaces and trim; the limit counts the normalized term.
 export const listPatientsSchema = z.strictObject({
   q: z

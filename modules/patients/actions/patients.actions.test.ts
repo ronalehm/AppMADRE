@@ -7,9 +7,11 @@ const mocks = vi.hoisted(() => ({
   find: vi.fn(),
   register: vi.fn(),
   list: vi.fn(),
+  complete: vi.fn(),
+  schedule: vi.fn(),
 }));
 
-// Real getActor and `can` over mocked Clerk and database; real schemas; mocked service.
+// Real getActor and `can` over mocked Clerk and database; real schemas; mocked services.
 vi.mock("server-only", () => ({}));
 vi.mock("@clerk/nextjs/server", () => ({ auth: mocks.auth, currentUser: mocks.currentUser }));
 vi.mock("@/lib/db", () => ({ getDb: () => mocks.sql }));
@@ -17,9 +19,17 @@ vi.mock("../services/patients.service", () => ({
   findPatient: mocks.find,
   registerPatient: mocks.register,
   listPatients: mocks.list,
+  completeBirthDate: mocks.complete,
 }));
+vi.mock("../services/packages.service", () => ({ getPatientSchedule: mocks.schedule }));
 
-import { findPatientAction, listPatientsAction, registerPatientAction } from "./patients.actions";
+import {
+  completeBirthDateAction,
+  findPatientAction,
+  getPatientScheduleAction,
+  listPatientsAction,
+  registerPatientAction,
+} from "./patients.actions";
 
 const GENERIC = "No se pudo completar la acción. Inténtalo de nuevo.";
 const ACTOR_ID = "actor-1";
@@ -28,6 +38,12 @@ const REGISTRATION = { ...DOCUMENT, firstNames: "Prueba Uno", lastNames: "Ejempl
 const PATIENT = { id: "person-1", ...REGISTRATION, age: 11, classification: "minor" };
 
 const PAGE = { rows: [PATIENT], total: 1, page: 1, pageCount: 1 };
+
+const PATIENT_ID = "22222222-2222-4222-8222-222222222222";
+const COMPLETION = { patientId: PATIENT_ID, birthDate: "2015-03-02" };
+const SCHEDULE = [
+  { id: "package-1", imported: true, billing: "package", totalSessions: 8, frequencyPerWeek: null, sessions: [] },
+];
 
 const DOCUMENT_ERROR = { docNumber: "El DNI tiene 8 dígitos." };
 
@@ -56,6 +72,22 @@ const ACTIONS = [
     invalid: { q: "a".repeat(101), page: 1 },
     fieldErrors: { q: "Máximo 100 caracteres." },
   },
+  {
+    name: "getPatientScheduleAction",
+    action: getPatientScheduleAction,
+    input: { patientId: PATIENT_ID },
+    service: mocks.schedule,
+    invalid: { patientId: "1" },
+    fieldErrors: { patientId: "El paciente no es válido." },
+  },
+  {
+    name: "completeBirthDateAction",
+    action: completeBirthDateAction,
+    input: COMPLETION,
+    service: mocks.complete,
+    invalid: { ...COMPLETION, birthDate: "2999-01-01" },
+    fieldErrors: { birthDate: "La fecha no puede ser futura." },
+  },
 ];
 
 function signInAs(role: string, { status = "active", isPsychologist = false } = {}) {
@@ -74,6 +106,8 @@ beforeEach(() => {
   mocks.find.mockResolvedValue(PATIENT);
   mocks.register.mockResolvedValue({ patient: PATIENT, existed: false });
   mocks.list.mockResolvedValue(PAGE);
+  mocks.complete.mockResolvedValue(PATIENT);
+  mocks.schedule.mockResolvedValue(SCHEDULE);
 });
 
 afterEach(() => logged.mockRestore());
@@ -214,6 +248,73 @@ describe("listPatientsAction", () => {
       expect(spy).not.toHaveBeenCalled();
       spy.mockRestore();
     }
+  });
+});
+
+describe("getPatientScheduleAction", () => {
+  it.each(["reception", "admin", "superadmin"])("returns the packages with notes to %s", async (role) => {
+    signInAs(role);
+
+    expect(await getPatientScheduleAction({ patientId: PATIENT_ID })).toEqual({
+      ok: true,
+      packages: SCHEDULE,
+      notesHidden: false,
+    });
+    expect(mocks.schedule).toHaveBeenCalledWith({ patientId: PATIENT_ID, includeNotes: true });
+  });
+
+  it.each(["reception", "admin", "superadmin"])(
+    "never asks for the notes when %s has the psychologist mark (AC-35)",
+    async (role) => {
+      signInAs(role, { isPsychologist: true });
+
+      expect(await getPatientScheduleAction({ patientId: PATIENT_ID })).toEqual({
+        ok: true,
+        packages: SCHEDULE,
+        notesHidden: true,
+      });
+      expect(mocks.schedule).toHaveBeenCalledWith({ patientId: PATIENT_ID, includeNotes: false });
+    },
+  );
+
+  it.each(["includeNotes", "notesHidden"])("does not let the client send %s (AC-35)", async (key) => {
+    signInAs("reception", { isPsychologist: true });
+
+    expect(await getPatientScheduleAction({ patientId: PATIENT_ID, [key]: true })).toEqual({ ok: false, error: GENERIC });
+    expect(mocks.schedule).not.toHaveBeenCalled();
+  });
+});
+
+describe("completeBirthDateAction", () => {
+  it("takes the actor from the session and returns the patient (AC-11)", async () => {
+    expect(await completeBirthDateAction(COMPLETION)).toEqual({ ok: true, patient: PATIENT });
+    expect(mocks.complete).toHaveBeenCalledWith(COMPLETION, ACTOR_ID);
+  });
+
+  it.each([
+    ["", "Escribe una fecha válida."],
+    [null, "Escribe una fecha válida."],
+    ["02/03/2015", "Escribe una fecha válida."],
+    ["2015-02-30", "Escribe una fecha válida."],
+    ["1899-12-31", "La fecha no puede ser anterior a 1900."],
+    ["2999-01-01", "La fecha no puede ser futura."],
+  ])("rejects the date %j without calling the service (AC-34)", async (birthDate, message) => {
+    expect(await completeBirthDateAction({ ...COMPLETION, birthDate })).toEqual({
+      ok: false,
+      error: GENERIC,
+      fieldErrors: { birthDate: message },
+    });
+    expect(mocks.complete).not.toHaveBeenCalled();
+  });
+
+  it("tells that someone else already completed the date (AC-34)", async () => {
+    mocks.complete.mockResolvedValue(null);
+
+    expect(await completeBirthDateAction(COMPLETION)).toEqual({
+      ok: false,
+      error: "El paciente ya tiene fecha de nacimiento. Vuelve a cargar el listado.",
+    });
+    expect(logged).not.toHaveBeenCalled();
   });
 });
 

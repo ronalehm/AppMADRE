@@ -1,11 +1,15 @@
 import "server-only";
+import type { z } from "zod";
 import { getDb } from "@/lib/db";
+import type { completeBirthDateSchema } from "../schemas/patients.schema";
 import { classifyAge, patientAge } from "../utils/patientRules";
+import { listPatientPackages } from "./packages.service";
 import type {
   DocumentType,
   FindPatientInput,
   ListPatientsInput,
   Patient,
+  PatientListRow,
   PatientsPage,
   RegisterPatientInput,
 } from "../types/patients.types";
@@ -18,13 +22,13 @@ type PatientRow = {
   doc_number: string;
   first_names: string;
   last_names: string;
-  birth_date: string; // read as text, so no time zone shifts it
+  birth_date: string | null; // read as text, so no time zone shifts it
 };
 
 const PAGE_SIZE = 8;
 
 function toPatient(row: PatientRow): Patient {
-  const age = patientAge(row.birth_date);
+  const age = row.birth_date === null ? null : patientAge(row.birth_date);
   return {
     id: row.id,
     docType: row.doc_type,
@@ -33,7 +37,7 @@ function toPatient(row: PatientRow): Patient {
     lastNames: row.last_names,
     birthDate: row.birth_date,
     age,
-    classification: classifyAge(age),
+    classification: age === null ? null : classifyAge(age),
   };
 }
 
@@ -82,8 +86,53 @@ export async function registerPatient(
   return { patient: existing, existed: true };
 }
 
+// Writes the date only while it is empty; null means the patient already has one and nothing changed.
+export async function completeBirthDate(
+  { patientId, birthDate }: z.output<typeof completeBirthDateSchema>,
+  actorId: string,
+): Promise<Patient | null> {
+  const sql = getDb();
+  // The date and its history row go in one statement, so neither exists without the other (RN-30).
+  // ReadCommitted lets that statement see what the previous holder of the lock committed.
+  const [, written, current] = (await sql.transaction(
+    [
+      sql`select pg_advisory_xact_lock(hashtextextended(${patientId}::uuid::text, 0))`,
+      sql`
+        with previous as (
+          select * from patients
+          where person_id = ${patientId}::uuid and birth_date is null
+          for update
+        ), updated as (
+          update patients pa set birth_date = ${birthDate}::date
+          from previous b
+          where pa.person_id = b.person_id
+          returning pa.*
+        )
+        insert into patient_changes (patient_id, actor_id, before, after)
+        select u.person_id, ${actorId},
+          jsonb_build_object('entity', 'patient', 'row', to_jsonb(b)),
+          jsonb_build_object('entity', 'patient', 'row', to_jsonb(u))
+        from updated u
+        join previous b on b.person_id = u.person_id
+        returning patient_id
+      `,
+      sql`
+        select p.id, p.doc_type, p.doc_number, p.first_names, p.last_names, pa.birth_date::text as birth_date
+        from persons p
+        join patients pa on pa.person_id = p.id
+        where p.id = ${patientId}::uuid
+      `,
+    ],
+    { isolationLevel: "ReadCommitted" },
+  )) as [unknown, unknown[], PatientRow[]];
+
+  if (current.length === 0) throw new Error("Patient not found");
+
+  return written.length > 0 ? toPatient(current[0]) : null;
+}
+
 // RN-12: `input` comes from listPatientsSchema (NFC, single spaces, trimmed).
-export async function listPatients({ q, page }: ListPatientsInput): Promise<PatientsPage> {
+export async function listPatients({ q, page }: ListPatientsInput): Promise<PatientsPage<PatientListRow>> {
   const sql = getDb();
   const docNumber = q.replace(/\s+/g, "").toUpperCase();
   // A term with digits is only a document number; without digits it may also be a name.
@@ -118,10 +167,13 @@ export async function listPatients({ q, page }: ListPatientsInput): Promise<Pati
   `) as (Omit<PatientRow, "id"> & { id: string | null; total: number; page: number })[];
 
   const total = result[0]?.total ?? 0;
+  // Without matches the only row carries the totals and a null id.
+  const patients = result.filter((row): row is typeof row & PatientRow => row.id !== null).map(toPatient);
+  // One more query for the whole page; it has an entry for every id.
+  const packages = await listPatientPackages(patients.map(({ id }) => id));
 
   return {
-    // Without matches the only row carries the totals and a null id.
-    rows: result.filter((row): row is typeof row & PatientRow => row.id !== null).map(toPatient),
+    rows: patients.map((patient) => ({ ...patient, ...packages.get(patient.id)! })),
     total,
     page: result[0]?.page ?? 1,
     pageCount: Math.max(Math.ceil(total / PAGE_SIZE), 1),
