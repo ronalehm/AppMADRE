@@ -37,13 +37,15 @@ function fill(firstNames = "Prueba Uno", lastNames = "Ejemplo", birthDate = "201
   type("Fecha de nacimiento", birthDate);
 }
 
-/** Searches a document with no record, leaving the registration form open. */
+/** Searches a document with no record, leaving the registration form open and ready to use. */
 async function searchNotFound(number = "00000001") {
   actions.findPatientAction.mockResolvedValue({ ok: true, patient: null });
   search(number);
-  await screen.findByRole("button", { name: "Registrar paciente" });
-  // The form shows before the search stops pending, and clicks are ignored until it does.
-  await waitFor(() => expect((screen.getByRole("button", { name: "Buscar" }) as HTMLButtonElement).disabled).toBe(false));
+  // The form can show up while the search is still pending, with every control disabled and clicks ignored.
+  await waitFor(() => {
+    expect(screen.getByRole("button", { name: "Registrar paciente" }).hasAttribute("disabled")).toBe(false);
+    expect(screen.getByRole("button", { name: "Buscar" }).hasAttribute("disabled")).toBe(false);
+  });
 }
 
 /** The error text linked to a field through aria-describedby. */
