@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { Appointment, Balance, Client, Patient } from "../types/reception.types";
+import type { Appointment, Client, Patient } from "../types/reception.types";
 
 // Datos inventados para pruebas (RN-07): el repositorio es público.
 
@@ -33,12 +33,4 @@ export const SAMPLE_APPOINTMENTS: Appointment[] = [
   { id: "appointment-8", day: "tomorrow", time: "12:00", patientId: "patient-4", service: "Terapia familiar", psychologist: "Psic. Raúl Prueba", confirmed: false },
   { id: "appointment-9", day: "tomorrow", time: "10:30", patientId: "patient-1", service: "Terapia de lenguaje", psychologist: "Psic. Elena Ejemplo", confirmed: false },
   { id: "appointment-10", day: "tomorrow", time: "09:30", patientId: "patient-2", service: "Terapia individual", psychologist: "Psic. Raúl Prueba", confirmed: true },
-];
-
-export const SAMPLE_BALANCES: Balance[] = [
-  { id: "balance-1", patientId: "patient-1", service: "Terapia individual", amount: 80 },
-  { id: "balance-2", patientId: "patient-2", service: "Evaluación", amount: 150 },
-  { id: "balance-3", patientId: "patient-3", service: "Terapia de lenguaje", amount: 70.5 },
-  { id: "balance-4", patientId: "patient-4", service: "Terapia familiar", amount: 120 },
-  { id: "balance-5", patientId: "patient-6", service: "Terapia individual", amount: 80 },
 ];

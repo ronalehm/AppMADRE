@@ -27,10 +27,9 @@ describe("visibleNavItems", () => {
 });
 
 describe("NAV_ITEMS (CA-52)", () => {
-  it("has Inicio, Nueva atención, Pacientes, Usuarios, Agenda, Servicios, Mi horario and Disponibilidad, in that order", () => {
+  it("has Inicio, Pacientes, Usuarios, Agenda, Servicios, Mi horario and Disponibilidad, in that order", () => {
     expect(NAV_ITEMS.map(({ title, href, permission }) => ({ title, href, permission }))).toEqual([
       { title: "Inicio", href: "/dashboard", permission: undefined },
-      { title: "Nueva atención", href: "/dashboard/attention/new", permission: "patients:manage" },
       { title: "Pacientes", href: "/dashboard/patients", permission: "patients:manage" },
       { title: "Usuarios", href: "/dashboard/users", permission: "users:manage" },
       { title: "Agenda", href: "/dashboard/agenda", permission: "agenda:read-all" },
@@ -38,14 +37,6 @@ describe("NAV_ITEMS (CA-52)", () => {
       { title: "Mi horario", href: "/dashboard/availability", permission: "availability:submit-own" },
       { title: "Disponibilidad", href: "/dashboard/availability", permission: "availability:submit-any" },
     ]);
-  });
-
-  it.each(["reception", "admin", "superadmin"] as const)("AC-13: shows Nueva atención to %s", (role) => {
-    expect(visibleNavItems(role).map((item) => item.title)).toContain("Nueva atención");
-  });
-
-  it.each(["psychologist", "user"] as const)("AC-13: hides Nueva atención from %s", (role) => {
-    expect(visibleNavItems(role).map((item) => item.title)).not.toContain("Nueva atención");
   });
 
   it.each(["reception", "admin", "superadmin"] as const)("AC-19: shows Pacientes as a link to %s", (role) => {
@@ -59,9 +50,9 @@ describe("NAV_ITEMS (CA-52)", () => {
   it.each([
     ["user", ["Inicio"]],
     ["psychologist", ["Inicio", "Mi horario"]],
-    ["reception", ["Inicio", "Nueva atención", "Pacientes", "Agenda", "Servicios", "Disponibilidad"]],
-    ["admin", ["Inicio", "Nueva atención", "Pacientes", "Usuarios", "Agenda", "Servicios", "Disponibilidad"]],
-    ["superadmin", ["Inicio", "Nueva atención", "Pacientes", "Usuarios", "Agenda", "Servicios", "Disponibilidad"]],
+    ["reception", ["Inicio", "Pacientes", "Agenda", "Servicios", "Disponibilidad"]],
+    ["admin", ["Inicio", "Pacientes", "Usuarios", "Agenda", "Servicios", "Disponibilidad"]],
+    ["superadmin", ["Inicio", "Pacientes", "Usuarios", "Agenda", "Servicios", "Disponibilidad"]],
   ] as const)("shows %s only its items, in order", (role, titles) => {
     expect(visibleNavItems(role).map((item) => item.title)).toEqual(titles);
   });

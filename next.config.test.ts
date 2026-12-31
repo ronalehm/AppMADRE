@@ -22,6 +22,14 @@ describe("next.config logging", () => {
   });
 });
 
+describe("next.config redirects", () => {
+  it("AC-06: sends the old new-attention URL to Inicio, temporarily", async () => {
+    expect(await nextConfig.redirects!()).toEqual([
+      { source: "/dashboard/attention/new", destination: "/dashboard", permanent: false },
+    ]);
+  });
+});
+
 describe("next.config headers", () => {
   afterEach(() => vi.unstubAllEnvs());
 
