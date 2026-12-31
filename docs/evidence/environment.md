@@ -1,5 +1,16 @@
 # Validación del entorno
 
+> **CORRECCIÓN (31/12/2026): `ep-noisy-pond-b6hasb2o` es PRODUCCIÓN, no una base de prueba.** Lo confirmó el usuario en el chat.
+>
+> - La declaración de aislamiento de abajo, en lo que respecta a Neon, era errónea. Donde este documento llama «base de prueba» a ese host, se trata de producción.
+> - El 31/12 (según el registro de abajo, el 30/12) se aplicó allí la migración `0015`, que solo crea tres tablas, creyendo que era la base de prueba.
+> - También constan allí, según lo anotado abajo: `0001` a `0010` (salidas `SKIP`), `0007` y `0011` aplicadas por el usuario, y `0012_admissions.sql` y `0014_patient_packages.sql` registradas en `schema_migrations`. La `0013` no tiene anotación propia: se deduce aplicada porque antes de la `0015` era la única pendiente de la rama.
+> - Puede haber horarios y plantillas inventados en las UAT y pruebas: pendientes de revisar antes de cargar pacientes reales.
+> - No se ha borrado nada.
+> - Desde ahora, las pruebas y las migraciones se hacen en la rama «pruebas» de Neon.
+>
+> El texto original se conserva como historia.
+
 Anotación del entorno según `docs/SETUP.md`, «UAT y cambios solicitados», párrafo «Entorno».
 
 Declaración de Oztacen: «Clerk y Neon validados al montar el proyecto».

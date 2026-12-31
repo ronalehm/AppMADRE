@@ -33,7 +33,7 @@ En este orden:
 - B y C no dependen de las citas.
 - **«Mi día» no sale sin citas:** D es requisito de E.
 - **Fuente de D y E:** `package_sessions`, de la spec `patients-history`. Su RN-17 es el contrato de conexión: no se crea otra tabla de citas.
-- La migración `0014`, que crea `package_sessions`, ya tiene commit (`ac33fe9`, rama `feat/madre-patients-history`) y está lista para integrarse, según la sesión patients-history. Falta probarla en una base descartable, integrarla en `main` y aplicarla. El importador del Excel también tiene commit (`b97ea2e`, misma rama), sin integrar. D sigue bloqueada hasta esa integración y la del contrato de duración y participantes.
+- La migración `0014`, que crea `package_sessions`, ya tiene commit (`ac33fe9`, rama `feat/madre-patients-history`) y está lista para integrarse, según la sesión patients-history. Corrección del 31/12/2026: ya consta aplicada en producción (`ep-noisy-pond-b6hasb2o`, ver `docs/evidence/environment.md`), aunque no está en `db/migrations` de esta rama. Falta integrarla en `main`; las pruebas pendientes van en la rama «pruebas» de Neon. El importador del Excel también tiene commit (`b97ea2e`, misma rama), sin integrar. D sigue bloqueada hasta esa integración y la del contrato de duración y participantes.
 
 **Reparto con `patients-history` (decisión del usuario, 2026-12-30):**
 
@@ -95,9 +95,15 @@ La `0017` es de `patients-history`, depende de la `0014` y **aún no está escri
 - Con varios participantes, la cita queda `attended` si asistió uno; no registra quién faltó.
 - Cada cambio de `status` inserta en `patient_changes`, con `before` y `after`.
 
-**Propuestas aún sin respuesta:**
+**Acordado con patients-history:**
 
 - Con `status` `attended` o `missed`, Pacientes no cambia fecha, hora, duración, profesional, paciente ni participantes, ni borra la cita, sin que recepción la anule antes.
+- Única excepción, en citas importadas del Excel: completar un dato vacío (fecha, hora, terapia o profesional), nunca cambiar uno existente; se registra quién, cuándo, el valor anterior y el nuevo.
+- Las citas importadas llevan el nombre del psicólogo y `professional_id` vacío hasta que existan cuentas reales; mientras tanto no aparecen en «Mi horario» ni en «Mi día».
+- Un `attended` importado no cuenta por sí solo para el pago.
+
+**Propuestas aún sin respuesta:**
+
 - Avisar antes si se anulan citas o paquetes.
 - Aplicar la `0017` sin la `0015` ni la `0016` (ver [Riesgos antes del merge](#riesgos-antes-del-merge)).
 
@@ -110,7 +116,7 @@ La `0017` es de `patients-history`, depende de la `0014` y **aún no está escri
 
 **Orden confirmado:**
 
-1. Probar la migración `0014` en una base descartable.
+1. Probar la migración `0014` en una base descartable (corrección del 31/12/2026: ya consta aplicada en producción; las pruebas van en la rama «pruebas» de Neon).
 2. Construir ambas partes del reparto, la de patients-history y la de horarios, salvo las solicitudes de cambio.
 3. Corregir el Excel.
 4. Copiar el Excel una sola vez.
@@ -246,7 +252,8 @@ Las propuestas no están decididas.
 
 ## Riesgos antes del merge
 
-- Las migraciones `0011` y `0013` no están aplicadas en producción: coordinar su aplicación con el despliegue.
-- La migración `0014` (`package_sessions`) está lista para integrarse según la sesión patients-history (`ac33fe9`, rama `feat/madre-patients-history`), pero falta probarla en una base descartable, integrarla en `main` y aplicarla: hasta la integración puede cambiar, y bloquea D, E y F.
+- Corrección del 31/12/2026: `ep-noisy-pond-b6hasb2o` es producción, no una base de prueba. Allí constan aplicadas `0011`, `0012`, `0014` y `0015`, y la `0013` por deducción (ver `docs/evidence/environment.md`). Pruebas y migraciones van en la rama «pruebas» de Neon.
+- Revisar, antes de cargar pacientes reales, los horarios y plantillas inventados que pueda haber en producción. No se ha borrado nada.
+- La migración `0014` (`package_sessions`) está lista para integrarse según la sesión patients-history (`ac33fe9`, rama `feat/madre-patients-history`), pero falta integrarla en `main`; ya consta aplicada en producción, así que un cambio en ella no se aplicaría solo. Hasta la integración bloquea D, E y F.
 - Por verificar (propuesta): que el runner de migraciones acepte aplicar la `0017` sin la `0015` ni la `0016`.
 - `docs/matriz.xlsx` contiene datos reales: debe quedar fuera de git.

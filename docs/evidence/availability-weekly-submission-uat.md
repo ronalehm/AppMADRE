@@ -2,6 +2,8 @@
 
 Formato según `docs/forms/uat.md`. Reglas en `docs/SETUP.md`, «UAT y cambios solicitados». Spec: `availability-weekly-submission`. Checkpoint de cierre de ronda: resultado general PASS, válido solo para `3982c65`. El commit actual requiere nueva validación («Impacto ante commit nuevo»).
 
+> **CORRECCIÓN (31/12/2026): la UAT de la fase 3B se ejecutó contra producción.** El usuario confirmó que `ep-noisy-pond-b6hasb2o` es la base de producción, no una de prueba. Las afirmaciones de aislamiento de Neon de este registro (condición 4 y «Entorno según la anotación vigente») eran erróneas, y el riesgo de que `0011` y `0013` no estén aplicadas en producción ya no vale (ver `docs/evidence/environment.md`). Puede haber horarios inventados, pendientes de revisar antes de cargar pacientes reales; no se ha borrado nada. Las pruebas siguientes van en la rama «pruebas» de Neon. El texto original se conserva; esta nota no cambia los resultados anotados de los casos.
+
 ## Gate de inicio de ronda
 
 - gate: obligatorio
