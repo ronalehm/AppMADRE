@@ -773,13 +773,20 @@ describe("WeekCalendar first turn in sight (AC-38)", () => {
 
     rerender(inArea({ schedule: [morning, evening] }));
     expect(area().scrollTop).toBe(10);
+    // Not even when the edit leaves the day without turns.
+    rerender(inArea({ schedule: [] }));
+    expect(area().scrollTop).toBe(10);
 
     rerender(inArea({ schedule: [morning, evening], weekStart: "2027-01-18" }));
     expect(area().scrollTop).not.toBe(10);
   });
 
-  it("leaves it alone on a day without turns", () => {
-    render(inArea({ schedule: [] }));
+  it("goes back to the top on a day without turns, so that «Sin horario» is in sight", () => {
+    render(inArea({ schedule: [evening] }));
+    expect(area().scrollTop).toBe(376);
+
+    day("martes 12 ene, sin turnos");
+
     expect(area().scrollTop).toBe(0);
   });
 });

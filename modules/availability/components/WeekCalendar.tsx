@@ -30,7 +30,7 @@ import {
   visibleRange,
   WEEKDAYS,
 } from "../utils/calendar";
-import { addDays, dayLabel } from "../utils/weeks";
+import { addDays, dayLabel, workdays } from "../utils/weeks";
 
 const COLUMNS = "grid grid-cols-[3.25rem_minmax(0,1fr)] lg:grid-cols-[3.25rem_repeat(6,minmax(0,1fr))]";
 
@@ -49,9 +49,8 @@ const lineAt = (minutes: number) => `calc(var(--hour) * ${minutes / 60} + 1px)`;
 const FAINT = "color-mix(in srgb, var(--border) 45%, transparent)";
 const GRID_LINES = `repeating-linear-gradient(to bottom, var(--border) 0 1px, transparent 1px ${heightOf(STEP)}, ${FAINT} ${heightOf(STEP)} ${lineAt(STEP)}, transparent ${lineAt(STEP)} ${heightOf(STEP * 2)}, ${FAINT} ${heightOf(STEP * 2)} ${lineAt(STEP * 2)}, transparent ${lineAt(STEP * 2)} var(--hour))`;
 
-const shownBlocks = (schedule: Schedule) => schedule.filter((block) => block.weekday <= DAYS);
 const firstDay = (schedule: Schedule) => {
-  const shown = shownBlocks(schedule);
+  const shown = workdays(schedule);
   return shown.length ? Math.min(...shown.map((block) => block.weekday)) : 1;
 };
 
@@ -114,7 +113,7 @@ export function WeekCalendar({
   }
 
   const locked = readOnly || disabled;
-  const shown = shownBlocks(schedule);
+  const shown = workdays(schedule);
   const range = visibleRange(shown, fullDay);
   const height = heightOf(range.to - range.from);
   const hours = Array.from({ length: (range.to - range.from) / 60 }, (_, index) => range.from + index * 60);
@@ -142,11 +141,16 @@ export function WeekCalendar({
   }
 
   // On a phone what is around the calendar scrolls, and on a short one the first turn would be out of sight (AC-38):
-  // another week or day starts on it. Editing does not move it. Where nothing around scrolls, this does nothing.
+  // another week or day starts on it, or at the top without turns, where «Sin horario» is. Editing does not move it.
+  // Where nothing around scrolls, this does nothing.
   useLayoutEffect(() => {
     const area = root.current?.parentElement;
     const first = root.current?.querySelector(`[data-day="${view.day}"] [data-block]`);
-    if (!area || !first || !header.current) return;
+    if (!area || !header.current) return;
+    if (!first) {
+      area.scrollTop = 0;
+      return;
+    }
     area.scrollTop += first.getBoundingClientRect().top - header.current.getBoundingClientRect().bottom - FIRST_TURN_GAP;
   }, [view.weekStart, view.day, fullDay]);
 

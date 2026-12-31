@@ -1,11 +1,11 @@
 # Plantillas de horario y semanas que se confirman solas
 
 - Módulo: availability
-- Estado: aprobado
+- Estado: borrador
 - ID: SPEC-availability-templates
-- Riesgo: alto (esquema de base de datos y migraciones; reglas de quién puede cambiar la disponibilidad; aprobaciones de administrador; en fases posteriores, datos de pacientes y citas). La fase 2 es de riesgo bajo: solo pantalla, sin esquema, permisos ni acciones nuevas
+- Riesgo: alto (esquema de base de datos y migraciones; reglas de quién puede cambiar la disponibilidad; aprobaciones de administrador; en fases posteriores, datos de pacientes y citas). La fase 3 (actual) es de riesgo alto: reemplaza el flujo de escritura y la lectura de la disponibilidad, y el psicólogo deja de tener el plazo del viernes como bloqueo (puede cambiar cualquier fecha propia desde hoy, también de semanas confirmadas, RN-06). Sin migraciones ni cambios en `lib/roles.ts`; usa las tablas de `0015`
 - Ruta: SDD-ADVANCED (disparadores: esquema de base de datos, autorización, datos personales)
-- Fase actual: 2
+- Fase actual: 3
 
 ## Camino feliz
 
@@ -103,8 +103,17 @@ AC-100 (tocar espacios crea turnos), AC-152 a AC-157 (deslizar cambia de semana)
 - RN-09: cada cambio de semana o de fecha se guarda directo, sin pasos de envío, con «Deshacer» (que guarda la vuelta atrás y queda también en el historial). La plantilla se guarda con «Listo». Si el dato cambió desde que se cargó, no se escribe y se pide recargar.
 - RN-10: en celular no se arrastra ni se redimensiona: tocar un turno abre «Inicio», «Fin», «Quitar» y «Listo»; tocar un espacio agrega un turno. En escritorio con ratón se conserva el arrastre.
 - RN-11: los turnos se ven en un solo color sólido con su horario, sin ✓, transparencia ni borde punteado. En celular, el selector de día muestra bajo cada fecha su cantidad de turnos. No hay domingo, ni subtítulo con la fecha repetida («Martes 5»), ni «Copiar a…».
-- RN-12: cada semana tiene un estado, que va en el nombre accesible de su ficha (sin ícono ni palabra visibles, RN-21), en este orden de prioridad: «Sin plantilla», «Libre» (ningún turno), «Con cambios» (algún cambio de fecha), «Según plantilla». Una semana que contiene un feriado muestra además «Feriado» (fase 6). Confirmada o proyectada se dice en el aviso, en una línea.
-- RN-13: viernes antes de las 18:00 (desde las 00:00): «Hoy a las 6 pm se confirma tu semana del <rango> con la plantilla <nombre>» con «Revisar». Desde las 18:00 y hasta el domingo: «Semana del <rango> confirmada ✓». El viernes antes de las 18:00 hay además un punto junto a «Mi horario» en el menú. Sin plantilla no se muestran; en su lugar: «Completa tu plantilla».
+- RN-12: cada semana tiene un estado, que va en el nombre accesible de su ficha (sin ícono ni palabra visibles, RN-21), en este orden de prioridad: «Sin plantilla», «Libre» (ningún turno), «Con cambios» (algún cambio de fecha), «Según plantilla». Una semana que contiene un feriado muestra además «Feriado» (fase 6). «Sin plantilla» es una semana sin plantilla ni horario del flujo anterior; una semana del flujo anterior sin cambios de fecha se lee «Horario enviado antes» (si no tiene turnos, «Libre»). Qué semana está proyectada lo dice la línea de RN-25.
+- RN-13: viernes antes de las 18:00 (desde las 00:00): «Hoy a las 6 pm se confirma tu semana del <rango> con la plantilla <nombre>» con «Revisar». Desde las 18:00 no hay aviso ni «confirmada ✓» (pregunta 25). El viernes antes de las 18:00 hay además un punto junto a «Mi horario» en el menú. Sin plantilla no se muestran.
+- RN-25 (fase 3; reemplaza la tabla de RN-22): junto a las acciones de la semana hay como máximo una línea de estado, en `text-muted-foreground` y con `aria-live`. En este orden:
+
+  | Semana en pantalla | Línea |
+  |---|---|
+  | Sin plantilla ni horario anterior, no pasada | «Completa tu plantilla» si es propia; «Sin plantilla» si es ajena |
+  | Posterior a la semana en curso y sin confirmar | «Se confirma el vie <d mmm>, 18:00» (viernes anterior, hora de Lima del servidor) |
+  | Confirmada, en curso o pasada | ninguna |
+
+  Los errores (`role="alert"`) y «Cambio deshecho.» se muestran en el mismo lugar.
 - RN-14: hay selector de fecha. En celular se ve un día, la página no se desplaza y el calendario ocupa todo el alto restante; en escritorio se ve la semana. El aspecto de la tira es el de RN-20.
 
 ### Limpieza visual (fase 2)
@@ -166,11 +175,13 @@ Rutas sin prefijo: `modules/availability/`.
 | `components/WeekStrip.tsx`, `utils/weekStatus.ts`, `utils/weeks.ts` | existentes (3G) | 2 |
 | `components/WeekStatusBanner.tsx` | se elimina | 2 |
 | `components/SendDialog.tsx` | existente; resumen de lunes a sábado. Se elimina en la fase 3 | 2 y 3 |
-| `utils/templates.ts` | nuevo: resolver los turnos de una fecha (RN-03 a RN-06) | 3 |
+| `utils/templates.ts` | nuevo: resolver los turnos de una fecha (RN-03 a RN-06); `utils/` no tiene nada que lea plantillas por versión | 3 |
+| `utils/weeks.ts`, `components/WeekCalendar.tsx`, `hooks/useBlockDrag.ts` | existentes; horizonte de 26 semanas y días pasados de solo lectura | 3 |
+| `components/AvailabilityView.tsx`, `WeekStrip.tsx`, `utils/weekStatus.ts`, `app/dashboard/availability/page.tsx` | existentes; la plantilla de la semana se elige con `Select` dentro de la vista y «Volver a la plantilla» es un `Button`, sin componente nuevo | 3 |
 | `hooks/useWeekSwipe.ts` | existente (3G) | 4 |
 | `components/shared/AppSidebar.tsx`, `app/dashboard/layout.tsx` | existentes; punto del viernes, cambio mínimo | 4 |
 
-La línea de estado vive en `AvailabilityView`; su texto sale de una función pura `getStatusLine` en `utils/weekStatus.ts`, que reemplaza a `getWeekBanner` y `getReminderText`. No hay componente nuevo.
+La línea de estado vive en `AvailabilityView`; su texto sale de una función pura `getStatusLine` en `utils/weekStatus.ts`, que reemplaza a `getWeekBanner` y `getReminderText` (fase 2) y sigue RN-25 desde la fase 3. No hay componente nuevo.
 
 UI: `Button`, `Input`, `Label`, `Dialog`, `AlertDialog`, `ToggleGroup`, `DropdownMenu`, `Select`: shadcn (instalado). Selector de fecha: `Input type="date"`. Íconos: `lucide-react`. Sin instalaciones.
 
@@ -206,24 +217,30 @@ saveTemplatesAction(input: unknown): Promise<ActionResult>;
 
 ```ts
 type DaySource = "day" | "week" | "legacy" | "principal" | "none";
-type WeekState = {
+// Named apart from the current WeekState so both can coexist until the old flow is removed.
+type ResolvedWeek = {
   weekStart: string;
   deadline: string; // ISO
   past: boolean;
-  confirmed: boolean;
+  confirmed: boolean; // deadline passed and source is not "none"
+  source: Exclude<DaySource, "day">; // what the week rests on, day changes apart
   intervals: Schedule; // effective ones, weekday 1..6
-  templateName: string | null;
+  templateName: string | null; // null when source is "legacy" or "none"
   templateId: string | null; // explicit choice for this week
   choiceRevision: number;
   dayRevisions: number[]; // Monday to Saturday
   changedDays: number[];
 };
+// 8 past weeks, the current one and the 26 that follow, oldest first.
+getResolvedWeeks(professionalId: string, now: Date): Promise<ResolvedWeek[]>;
 chooseWeekTemplateAction(input: { professionalId; weekStart; templateId: string | null; revision }): Promise<ActionResult>;
 saveDaysAction(input: {
   professionalId;
   days: { date; intervals: Interval[] | null; revision }[]; // 1..6, atomic; null: back to the template
 }): Promise<ActionResult>;
 ```
+
+Validación en servidor, con la hora de Lima: `saveDaysAction` acepta fechas de lunes a sábado, sin repetir, desde hoy (incluido) hasta el sábado de la semana 26; `chooseWeekTemplateAction` solo semanas posteriores a la semana en curso y hasta la 26 (la semana en curso ya está confirmada; sus días se cambian por fecha), con un `templateId` del conjunto vigente o `null`. `intervals` cumple `scheduleSchema` con el `weekday` de su fecha y admite arreglo vacío. «Deshacer» envía el valor anterior: la elección previa, o por fecha los turnos previos (`null` si no tenía cambio). `saveTemplatesAction` pasa a revalidar también `/dashboard/availability`.
 
 El contenido de la plantilla de una semana se lee de la última versión con `changed_at` no posterior al corte: ahora si el plazo no venció; si venció, el mayor entre el plazo y la última elección explícita de esa semana. Si no había versión al corte, vale la primera solo en los casos de RN-05. Así la confirmación no necesita cron ni escritura a las 18:00.
 
@@ -313,7 +330,7 @@ La aprobación de esta spec no autoriza aplicar migraciones en una base real, co
 
 ### Fase 2: calendario para celular y limpieza visual
 
-- [ ] AC-09 (RN-10) En táctil, tocar un turno abre «Inicio», «Fin», «Quitar» y «Listo»; tocar un espacio agrega un turno; deslizar el dedo nunca mueve ni redimensiona uno. Con ratón el arrastre sigue funcionando. Con teclado, Enter abre el editor y las flechas no llevan un turno al domingo.
+- [x] AC-09 (RN-10) En táctil, tocar un turno abre «Inicio», «Fin», «Quitar» y «Listo»; tocar un espacio agrega un turno; deslizar el dedo nunca mueve ni redimensiona uno. Con ratón el arrastre sigue funcionando. Con teclado, Enter abre el editor y las flechas no llevan un turno al domingo.
 - [x] AC-10 (RN-11) Los turnos son de un solo color sólido con su horario, enviados o no, sin punteado, ✓ ni transparencia; en celular cada día muestra su cantidad y no la repite en una cabecera con la fecha; no hay columna ni selector de domingo, ni «Copiar a…».
 - [x] AC-11 (RN-09) Quitar un turno ofrece «Deshacer», que lo restaura.
 - [x] AC-12 (RN-24, negativo) Una semana guardada con domingo se abre sin error, sin cambios pendientes; el domingo no se muestra, no figura en el diálogo de envío y no se vuelve a enviar.
@@ -327,6 +344,8 @@ La aprobación de esta spec no autoriza aplicar migraciones en una base real, co
 
 ### Fase 3: semana según plantilla, sin «Enviar»
 
+Se verifican en pantalla al cerrar la entrega 3B; la 3A verifica su parte de servidor (AC-13 a AC-15, AC-19, AC-20).
+
 - [ ] AC-13 (RN-03) Con dos plantillas, una semana sin elección muestra la principal; al elegir la otra para esa semana muestra solo sus turnos y las demás semanas no cambian.
 - [ ] AC-14 (RN-04) El viernes a las 17:59:59 la semana siguiente refleja un cambio de principal; a las 18:00:00 figura confirmada y un cambio posterior de principal o de plantilla no la altera.
 - [ ] AC-15 (RN-05) Al crear la primera plantilla un sábado, la semana en curso y la siguiente la toman y figuran confirmadas; las anteriores no.
@@ -336,12 +355,14 @@ La aprobación de esta spec no autoriza aplicar migraciones en una base real, co
 - [ ] AC-19 (RN-06, negativo) Una fecha pasada, un domingo, un id ajeno o una plantilla inexistente se rechazan en servidor sin escribir, aunque se llame la acción directamente.
 - [ ] AC-20 (RN-19) Cada elección de semana y cambio de fecha deja quién, cuándo, anterior y nuevo.
 - [ ] AC-21 (RN-12) No existen «Enviar», «Guardar borrador», «Editar semana», «Repetir», «Vence» ni el punto de «falta enviar»; el nombre accesible de cada ficha dice su estado según RN-12, sin palabra ni ícono visibles.
+- [ ] AC-39 (RN-25) Cada fila de la tabla muestra exactamente su línea; una semana confirmada, en curso o pasada no muestra ninguna.
+- [ ] AC-40 (RN-06, negativo) En la semana en curso, los días anteriores a hoy no se agregan, editan, mueven ni quitan (toque, ratón y teclado); hoy sí.
 
 ### Fase 4: fecha, día y avisos
 
 - [ ] AC-23 (RN-14) Elegir una fecha abre su semana y su día; a 360x800 y 360x640 la página no se desplaza y se ve un día; a 1366x650, la semana.
 - [ ] AC-24 (RN-14) Deslizar de lado sobre el calendario cambia de día sin crear ni abrir turnos (sujeto a la pregunta 9).
-- [ ] AC-25 (RN-13) El viernes a las 00:00 y 17:59 se ve el aviso previo con «Revisar» y el punto del menú; a las 18:00, el de confirmada y ningún punto.
+- [ ] AC-25 (RN-13) El viernes a las 00:00 y 17:59 se ve el aviso previo con «Revisar» y el punto del menú; a las 18:00, ningún aviso ni punto.
 - [ ] AC-26 (RN-13, negativo) De lunes a jueves, sin plantilla o para otro rol no hay aviso ni punto, ni consulta nueva a la base de datos de lunes a jueves.
 
 ### Fase 5: bloquear día
@@ -372,6 +393,8 @@ Las fases 7 a 9 no tienen AC hasta que existan los contratos CT-01 a CT-06.
 | RN-10, RN-11 | `WeekCalendar`, `useBlockDrag`, `BlockEditor` | AC-09 a AC-12 | componentes, teléfono real |
 | RN-12 | `getWeekMark` | AC-21 | weekStatus, tira |
 | RN-13 | `weekStatus`, `AppSidebar` | AC-25, AC-26 | weekStatus, menú, layout |
+| RN-25 | `getStatusLine`, vista | AC-39 | weekStatus, vista |
+| RN-06 (días pasados) | `WeekCalendar`, `useBlockDrag` | AC-40 | calendario |
 | RN-14 | `useWeekSwipe`, vista | AC-23, AC-24 | componentes, verificación visual |
 | RN-20, RN-21 | `WeekStrip`, `getWeekMark` | AC-22, AC-33 | tira, verificación visual |
 | RN-22, RN-23 | `getStatusLine`, vista | AC-34 a AC-36, AC-38 | weekStatus, vista |
@@ -393,7 +416,8 @@ TDD: la prueba de cada AC falla antes del código. Reloj inyectado o `vi.setSyst
 | `utils/templates.test.ts` | precedencia completa, 17:59:59 y 18:00:00 de Lima, primera plantilla pasado el plazo, elección después del plazo, plantilla borrada, semana enviada anterior, cambio de año |
 | `utils/weeks.test.ts`, `utils/weekStatus.test.ts` (fase 2) | rango lunes a sábado con cambio de mes y año; cada fila de RN-22, con hora de Lima; marcas con punto |
 | Componentes | editor (agregar, quitar, copiar, «Listo», sugerencia), grilla táctil y con ratón, sin domingo y sin estado en turnos, editor de turno de 4 controles, tira (solo fechas, punto, nombre accesible), línea de estado y botón por caso, envío sin domingo, «Deshacer», menú con punto |
-| Verificación visual y teléfono real | AC-08 a AC-10, AC-22 a AC-24, AC-38, con capturas. Lo no ejecutado, NO EJECUTADO |
+| Fase 3 | resolución de 27 semanas, `source` de cada caso; fecha de ayer, hoy, domingo y semana 27; elegir la semana en curso se rechaza; guardados en serie y revisión en conflicto; días pasados en el calendario; `page.test.tsx` con la lectura nueva y sin el permiso de carga tardía |
+| Verificación visual y teléfono real | AC-08 a AC-10, AC-16, AC-17, AC-22 a AC-24, AC-38 a AC-40, con capturas. Lo no ejecutado, NO EJECUTADO |
 | SQL en base desechable, con orden expresa | constraints, claves y down de `0015` y `0016` |
 
 Las pruebas de envío que se retiran se eliminan con su código; las que cubren comportamiento que sigue vigente se adaptan sin debilitarlas.
@@ -409,7 +433,7 @@ Las pruebas de envío que se retiran se eliminan con su código; las que cubren 
 
 ## Archivos sensibles
 
-La fase 2 (actual) no tiene archivos sensibles. La migración `0015` se creó en la fase 1 y no se vuelve a tocar. La fase 5 listará `0016` cuando pase a ser la actual. No hay cambios de gobierno ni de `lib/roles.ts`.
+La fase 3 (actual) no tiene archivos sensibles: no toca `db/`, `lib/roles.ts`, `lib/db*` ni rutas con `auth`. La migración `0015` se creó en la fase 1 y no se vuelve a tocar; publicar la 3B requiere que esté aplicada en esa base, con orden expresa. La fase 5 listará `0016` cuando pase a ser la actual. No hay cambios de gobierno ni de `lib/roles.ts`.
 
 ## Plan de tareas
 
@@ -434,22 +458,35 @@ Calendario para celular y limpieza visual (18 archivos: dos se eliminan y en `we
 - [x] T10 — Vista: línea y botón, «Editar semana» secundario, «Mi plantilla» `ghost`, domingo filtrado, «Deshacer», texto de «Ayuda» sin arrastre táctil ni copia; retira la franja y los textos sin uso; capturas y pasadas de calidad · archivos: `components/AvailabilityView.tsx`, `components/AvailabilityView.test.tsx`, `components/WeekStatusBanner.tsx`, `components/WeekStatusBanner.test.tsx`, `utils/weekStatus.ts`, `utils/weekStatus.test.ts` · depende de: T7, T8, T9 · secuencial
 
 ### Fase 3
-Semana según plantilla, sin «Enviar» (17 archivos; requiere fases 1 y 2)
+Semana según plantilla, sin «Enviar» (requiere fases 1 y 2). Son unos 30 archivos distintos con las eliminaciones y la limpieza, así que se hace en tres entregas, una por sesión, cada una dentro del límite de 5 tareas y ~15 archivos. La aprobación de la fase 3 cubre las tres.
 
-- [ ] T11 — Resolución por fecha y tipos · archivos: `utils/templates.ts`, `utils/templates.test.ts`, `types/availability.types.ts` · depende de: — · secuencial (base)
-- [ ] T12 — Lectura de semanas, guardado por fecha y elección de plantilla; retira `saveWeeks` · archivos: `schemas/availability.schema.ts`, `schemas/availability.schema.test.ts`, `services/availability.service.ts`, `services/availability.service.test.ts`, `actions/availability.actions.ts`, `actions/availability.actions.test.ts` · depende de: T11 · secuencial
-- [ ] T13 — Estados de ficha en el nombre accesible, sin punto de envío · archivos: `utils/weekStatus.ts`, `utils/weekStatus.test.ts`, `components/WeekStrip.tsx`, `components/WeekStrip.test.tsx` · depende de: T11 · paralelo (con T12)
-- [ ] T14 — Vista con guardado directo y retiro del envío · archivos: `components/AvailabilityView.tsx`, `components/AvailabilityView.test.tsx`, `components/SendDialog.tsx`, `components/SendDialog.test.tsx` · depende de: T12, T13 · secuencial
+#### Entrega 3A: base nueva, sin cambio visible (15 archivos)
+Solo agrega: la pantalla y el envío actuales siguen igual y nada llama todavía a las acciones nuevas. Puede publicarse sola.
 
-La fase 3 se publica completa: no puede quedar la lectura nueva con el envío antiguo.
+- [ ] T11 — Resolución por fecha, tipos y horizonte · archivos: `utils/templates.ts`, `utils/templates.test.ts`, `types/availability.types.ts`, `utils/weeks.ts`, `utils/weeks.test.ts` · depende de: — · paralelo (con T13)
+- [ ] T12 — Lectura `getResolvedWeeks`, guardado por fecha y elección de plantilla · archivos: `schemas/availability.schema.ts`, `schemas/availability.schema.test.ts`, `services/availability.service.ts`, `services/availability.service.test.ts`, `actions/availability.actions.ts`, `actions/availability.actions.test.ts`, `server.ts` · depende de: T11 · secuencial (paralelo con T13)
+- [ ] T13 — Días pasados de solo lectura en el calendario (prop opcional) · archivos: `components/WeekCalendar.tsx`, `components/WeekCalendar.test.tsx`, `hooks/useBlockDrag.ts` · depende de: — · paralelo (con T11 y T12)
+
+#### Entrega 3B: cambio de pantalla y retiro del envío (12 archivos, dos se eliminan)
+Se publica entera: lectura nueva, guardado directo y retiro de `saveWeeksAction` van juntos, para que ni una pestaña abierta pueda escribir semanas «enviadas», que tienen precedencia sobre la principal.
+
+- [ ] T14 — Estados de ficha sin punto de envío y línea de RN-25 · archivos: `utils/weekStatus.ts`, `utils/weekStatus.test.ts`, `components/WeekStrip.tsx`, `components/WeekStrip.test.tsx` · depende de: entrega 3A · secuencial (base)
+- [ ] T15 — Vista con guardado directo, «Deshacer», elección de plantilla y «Volver a la plantilla»; página con `getResolvedWeeks` y `getTemplateSet`; retira `SendDialog` y `saveWeeksAction`; capturas y pasadas de calidad · archivos: `components/AvailabilityView.tsx`, `components/AvailabilityView.test.tsx`, `components/SendDialog.tsx`, `components/SendDialog.test.tsx`, `app/dashboard/availability/page.tsx`, `app/dashboard/availability/page.test.tsx`, `actions/availability.actions.ts`, `actions/availability.actions.test.ts` · depende de: T14 · secuencial
+
+#### Entrega 3C: limpieza del código sin uso (10 archivos)
+Sin cambio de comportamiento; las tablas y sus datos se conservan.
+
+- [ ] T16 — Retirar `saveWeeks`, `getPlanningWeeks`, `saveWeeksSchema`, `SaveWeeksInput`, `WeekState`, `getWritableWeeks`, `getPreviousWeek` y `diffSchedule`, con sus pruebas · archivos: `services/availability.service.ts`, `services/availability.service.test.ts`, `server.ts`, `schemas/availability.schema.ts`, `schemas/availability.schema.test.ts`, `types/availability.types.ts`, `utils/weeks.ts`, `utils/weeks.test.ts`, `utils/calendar.ts`, `utils/calendar.test.ts` · depende de: entrega 3B · secuencial
+
+`index.ts` no cambia: la vista importa las acciones directamente y no exporta nada de lo retirado.
 
 ### Fase 4
-Fecha, día y avisos (14 archivos)
+Fecha, día y avisos (12 archivos)
 
-- [ ] T15 — Menú con punto · archivos: `components/shared/AppSidebar.tsx`, `components/shared/AppSidebar.test.tsx` · depende de: — · secuencial (base)
-- [ ] T16 — Horizonte, textos del viernes y limpieza de `diffSchedule` · archivos: `utils/weeks.ts`, `utils/weeks.test.ts`, `utils/weekStatus.ts`, `utils/weekStatus.test.ts`, `utils/calendar.ts`, `utils/calendar.test.ts` · depende de: T15 · paralelo (con T17)
-- [ ] T17 — Deslizar por día · archivos: `hooks/useWeekSwipe.ts`, `hooks/useWeekSwipe.test.ts` · depende de: — · paralelo (con T16)
-- [ ] T18 — Vista (selector de fecha, avisos) y layout · archivos: `components/AvailabilityView.tsx`, `components/AvailabilityView.test.tsx`, `server.ts`, `app/dashboard/layout.tsx` · depende de: T15, T16, T17 · secuencial
+- [ ] T17 — Menú con punto · archivos: `components/shared/AppSidebar.tsx`, `components/shared/AppSidebar.test.tsx` · depende de: — · secuencial (base)
+- [ ] T18 — 52 semanas atrás y textos del viernes · archivos: `utils/weeks.ts`, `utils/weeks.test.ts`, `utils/weekStatus.ts`, `utils/weekStatus.test.ts` · depende de: T17 · paralelo (con T19)
+- [ ] T19 — Deslizar por día · archivos: `hooks/useWeekSwipe.ts`, `hooks/useWeekSwipe.test.ts` · depende de: — · paralelo (con T18)
+- [ ] T20 — Vista (selector de fecha, avisos) y layout · archivos: `components/AvailabilityView.tsx`, `components/AvailabilityView.test.tsx`, `server.ts`, `app/dashboard/layout.tsx` · depende de: T17, T18, T19 · secuencial
 
 ### Fase 5
 Bloquear día. Se detalla (archivos exactos y ruta sensible `0016`) antes de ser la actual. Previsión: migración; schema, servicio y acción; resolución por fecha; botón en la vista; lista de decisiones en `app/dashboard/availability/exceptions/`, enlazada desde «Disponibilidad» sin tocar `lib/navigation.ts`.
@@ -470,20 +507,20 @@ Hora de inicio, confirmación de asistencia (CT-05) y sugerencias de plantilla d
 
 Si se aprueba sin cambios, vale lo propuesto en las preguntas de la fase aprobada. «Contradicción» y «hueco» señalan puntos de las decisiones recibidas que no se resuelven en silencio.
 
-1. (Fase 3, contradicción) Las plantillas «se alternan», pero sin hacer nada vale la principal. Quien alterna tendría que elegir semana por medio, y la proyección para recepción usaría la principal en semanas que serán de la otra. ¿Hace falta rotación automática? Propuesta: no en esta entrega; elige la plantilla de las semanas futuras que quiera. Si la rotación es el caso normal, conviene decidirlo antes de la fase 3.
+1. (Fase 3, contradicción) Las plantillas «se alternan», pero sin hacer nada vale la principal. Quien alterna tendría que elegir semana por medio, y la proyección para recepción usaría la principal en semanas que serán de la otra. ¿Hace falta rotación automática? Propuesta: no en esta entrega; elige la plantilla de las semanas futuras que quiera. Aprobar la fase 3 sin cambios fija «sin rotación».
 2. (Fase 3, hueco) Quitar uno a uno todos los turnos de un día, o elegir una plantilla sin ese día, equivale a bloquearlo sin aprobación. Propuesta: desde la fase 5, dejar sin turnos una fecha que los tenía solo se logra con «Bloquear día»; cambiar de plantilla sigue libre. Hasta la fase 5 se permite.
 3. (Fase 8, contradicción) «Cambiar de plantilla no mueve citas» y «un cambio con cita es una solicitud»: ¿qué pasa si la plantilla nueva deja citas fuera? Propuesta: se guarda, las citas quedan «Fuera de tu horario» y se avisa cuántas; no se crea solicitud sola. Lo mismo para semanas proyectadas.
 4. (Fase 5, sin confirmar) Mientras el administrador no responde un bloqueo, ¿recepción no puede reservar ese día? Propuesta: no puede.
 5. (Fase 1, hueco) «Completar la plantilla es su confirmación»: si la edita recepción o administración, ¿queda confirmada igual? Propuesta: sí, con el autor registrado.
 6. (Fase 1) Hoy recepción edita el horario de cualquiera y la spec anterior preveía dejarla solo en consulta. ¿Cuál vale? Con edición puede vaciar un día que no puede bloquear. Propuesta: conservar el permiso actual hasta que se decida; si pasa a solo consulta, se cambia `lib/roles.ts` en una fase con la ruta listada.
 7. (Fase 2) ¿Cuánto dura el turno creado al tocar un espacio? Propuesta: 40 minutos, como hoy. Para turnos largos, 4 horas ahorraría pasos.
-8. (Fase 3) ¿«Cualquier fecha futura» incluye hoy? Propuesta: sí.
+8. (Fase 3) ¿«Cualquier fecha futura» incluye hoy? Propuesta: sí, el día completo, incluidos los turnos cuya hora ya pasó.
 9. (Fase 4) ¿Deslizar sobre el calendario cambia de día, reemplazando el cambio de semana de la 3G? Propuesta: sí; al pasar el sábado sigue con el lunes siguiente.
 10. (Fase 4, contradicción) El texto del viernes no cabe en una línea a 360 px. Propuesta: permitir dos líneas solo en ese aviso, sin acortar el texto.
-11. (Fase 4) «Desde la mañana»: ¿desde qué hora del viernes? Propuesta: 00:00. ¿Hasta cuándo dura «confirmada ✓»? Propuesta: domingo. El punto del menú, solo viernes hasta las 18:00.
-12. (Fase 3) «Libre», «Según plantilla», «Con cambios» y «Feriado» describen días; la ficha es de una semana. ¿Sirve la prioridad de RN-12, con «Feriado» como marca adicional?
+11. (Fase 4) «Desde la mañana»: ¿desde qué hora del viernes? Propuesta: 00:00. El aviso previo y el punto del menú, solo viernes hasta las 18:00.
+12. (Fase 3) «Libre», «Según plantilla», «Con cambios» y «Feriado» describen días; la ficha es de una semana. ¿Sirve la prioridad de RN-12, con «Feriado» como marca adicional? Propuesta: sí, y la semana del flujo anterior sin cambios se lee «Horario enviado antes».
 13. (Fase 5) ¿Un administrador que además es psicólogo puede aprobar su propio bloqueo? Propuesta: no. Si es el único administrador, quedaría sin aprobador.
-14. (Fase 4) ¿Qué alcance tiene el selector de fecha? Propuesta: 52 semanas atrás (pedido anterior) y 26 adelante, suficiente para 24 sesiones semanales.
+14. (Fases 3 y 4) ¿Qué alcance tienen la tira y el selector de fecha? Propuesta: 26 semanas adelante desde la fase 3 (suficiente para 24 sesiones semanales), con las 8 pasadas de hoy; 52 atrás con el selector de la fase 4.
 15. (Fase 3) ¿Se descartan de la pantalla los borradores del flujo anterior? Propuesta: sí; se conservan en la base.
 16. (Fase 5, contradicción) El roadmap asigna `0016` a la marca de asistencia y aquí la usan bloqueos y feriados; además las solicitudes con cita necesitan otra tabla. Propuesta: `0015` y `0016` como dice esta spec y los siguientes números libres para lo demás, avisando a `patients-history`.
 17. (Fase 8, contradicción) Recepción debe reprogramar o reasignar, pero hoy `rescheduled` solo llega importado y el roadmap deja las solicitudes para después de copiar el Excel. Falta acordar con `patients-history` la pantalla de recepción y cómo queda la cita anterior. Propuesta: la mueve recepción en Pacientes; horarios solo registra la solicitud.
@@ -494,7 +531,7 @@ Si se aprueba sin cambios, vale lo propuesto en las preguntas de la fase aprobad
 22. (Fase 2) En una semana enviada, ¿«Editar semana» como botón secundario en el lugar de «Enviar», o dentro de «⋯»? Propuesta: botón secundario, a un toque.
 23. (Fase 2) El diálogo de envío termina diciendo «Recepción ya ve este horario». ¿Cuenta como el mensaje «Enviado» que se pidió quitar? Propuesta: se conserva; es la respuesta a «Confirmar» y desaparece en la fase 3.
 24. (Fase 2) El control «Solo esta semana / Repetir 4 semanas» suma ruido junto a la línea. Propuesta: se conserva hasta la fase 3, porque es parte del envío vigente.
-25. (Fases 3 y 4, contradicción) «Confirmada o proyectada se dice en el aviso, en una línea» (RN-12) y los avisos del viernes, con ✓ (RN-13), chocan con «solo cuando hay algo que hacer». Propuesta: decidirlo antes de la fase 3; línea solo en semanas proyectadas, aviso previo del viernes sí, «confirmada ✓» no.
+25. (Fases 3 y 4, contradicción) La decisión recibida pedía decir «confirmada o proyectada» y un aviso «confirmada ✓», y eso choca con «solo cuando hay algo que hacer». Rige si se aprueba sin cambios: la tabla de RN-25 (línea solo en semanas sin confirmar o sin plantilla), aviso previo del viernes en la fase 4 (RN-13) y ningún «confirmada ✓».
 
 ## Definition of Done
 
