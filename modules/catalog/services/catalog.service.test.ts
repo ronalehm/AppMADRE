@@ -12,6 +12,7 @@ import {
   CatalogError,
   createCategory,
   createService,
+  listAdmissionCatalog,
   listCatalogChanges,
   listCatalogServices,
   listCategories,
@@ -87,6 +88,89 @@ describe("listCatalogServices", () => {
     sqlMock.mockResolvedValue([row, { ...row, ...invalid }]);
 
     await expect(listCatalogServices()).rejects.toThrow();
+  });
+});
+
+describe("listAdmissionCatalog", () => {
+  const admissionRow = { ...row, admission_route: "consultation", participants: "single" };
+
+  it("RN-02: adds the admission route and participants to the public row", async () => {
+    sqlMock.mockResolvedValue([admissionRow]);
+
+    await expect(listAdmissionCatalog()).resolves.toEqual([
+      {
+        id: 1,
+        code: "001-ConNin",
+        abbreviation: "ConNin",
+        categoryCode: "001-Con",
+        category: "Consulta psicológica",
+        name: "Niños y adolescentes",
+        billing: "per_session",
+        priceCents: 5000,
+        includedSessions: null,
+        scope: null,
+        admissionRoute: "consultation",
+        participants: "single",
+      },
+    ]);
+  });
+
+  it("RN-01: reads only the active services of the catalog, in catalog order, without writing", async () => {
+    sqlMock.mockResolvedValue([]);
+
+    await expect(listAdmissionCatalog()).resolves.toEqual([]);
+
+    expect(sqlMock).toHaveBeenCalledTimes(1);
+    expect(queryText()).toContain("category.admission_route");
+    expect(queryText()).toContain("service.participants");
+    expect(queryText()).toContain("where service.active");
+    expect(queryText()).toContain("order by category.sort_order, service.sort_order");
+    expect(queryText()).not.toMatch(/\b(insert|update|delete)\b/);
+  });
+
+  it.each([{ admission_route: "other" }, { admission_route: null }, { participants: "group" }, { participants: null }])(
+    "rejects the whole list on an invalid row: %j",
+    async (invalid) => {
+      sqlMock.mockResolvedValue([admissionRow, { ...admissionRow, ...invalid }]);
+
+      await expect(listAdmissionCatalog()).rejects.toThrow();
+    },
+  );
+});
+
+describe("0012_admissions.sql", () => {
+  const sql = readFileSync(path.join(process.cwd(), "db/migrations/0012_admissions.sql"), "utf8");
+  const numbers = (list: string) => list.split(",").map(Number);
+  // Number to value, as the updates of one column assign it.
+  const assigned = (table: string, column: string) =>
+    Object.fromEntries(
+      [
+        ...sql.matchAll(
+          new RegExp(`^update ${table} set ${column} = '(\\w+)' where number (?:=|in) \\(?([\\d, ]+)\\)?;`, "gm"),
+        ),
+      ].flatMap(([, value, list]) => numbers(list).map((number) => [number, value])),
+    );
+
+  it("AC-01: assigns the route of RN-02 to the 8 initial categories", () => {
+    expect(assigned("catalog_categories", "admission_route")).toEqual({
+      1: "consultation",
+      2: "therapeutic",
+      3: "therapeutic",
+      4: "therapeutic",
+      5: "direct",
+      6: "online",
+      7: "direct",
+      8: "direct",
+    });
+  });
+
+  it("AC-01: marks 3, 7 and 24 as couple and 8 as family, the rest stay single", () => {
+    expect(assigned("catalog_services", "participants")).toEqual({ 3: "couple", 7: "couple", 24: "couple", 8: "family" });
+    expect(sql).toContain("add column participants text not null default 'single'");
+  });
+
+  it("RN-02: a category created later is therapeutic", () => {
+    expect(sql).toContain("add column admission_route text not null default 'therapeutic'");
   });
 });
 

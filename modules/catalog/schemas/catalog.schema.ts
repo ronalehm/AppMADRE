@@ -42,7 +42,16 @@ const toService = <T extends RowCodes & { price: number; included_sessions: numb
 
 export const catalogRowSchema = z.object(rowShape).transform(toService);
 
-// What administration needs on top: the ids to write with and whether it is offered.
+// What admission needs on top: which questions the service asks and for how many patients.
+export const admissionRowSchema = z
+  .object({
+    ...rowShape,
+    admission_route: z.enum(["consultation", "therapeutic", "direct", "online"]),
+    participants: z.enum(["single", "couple", "family"]),
+  })
+  .transform(({ admission_route, ...row }) => ({ ...toService(row), admissionRoute: admission_route }));
+
+// What administration needs on top:the ids to write with and whether it is offered.
 export const managedRowSchema = z
   .object({ ...rowShape, category_id: z.number().int(), active: z.boolean() })
   .transform(({ category_id, ...row }) => ({ ...toService(row), categoryId: category_id }));
