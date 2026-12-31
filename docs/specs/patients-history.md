@@ -5,18 +5,43 @@
 - ID: SPEC-patients-history
 - Riesgo: alto (datos personales y de salud de menores, esquema y migración, escritura en la base real)
 - Ruta: SDD-ADVANCED (disparadores: datos personales y de salud, esquema y migración)
-- Fase actual: Fase 1B
+- Fase actual: Fase 2
 - Depende de: `docs/specs/patients-identification.md` (INC-02, integrado en `main`)
 
 ## Objetivo
 
-Registrar en la base de datos los 28 pacientes activos de la matriz de Excel y que recepción vea, por cada uno, el servicio contratado, la cantidad de sesiones y su cronograma con el detalle.
+Registrar en la base de datos los 28 pacientes activos de la matriz de Excel y que recepción vea, por cada uno, el servicio contratado, la cantidad de sesiones y su cronograma con el detalle; y que desde ahí cree y edite paquetes y citas, sin volver al Excel.
 
 Pedido del usuario: "por cada paciente se ve el servicio contratado, la cantidad de sesiones y si tiene cronograma y este cronograma se puede hacer clic y ver en detalle".
 
 Decisiones del usuario (2026-12-30): primera entrega = los 28 activos completos; la fecha de nacimiento queda opcional en los importados; un paciente puede llevar paquetes en paralelo (dos terapias) y se muestran todos los que están en curso, cada uno con sus sesiones usadas / total.
 
 La Fase 1 se aprobó con datos inventados. El análisis del Excel real mostró que sus reglas no alcanzan, y la Fase 1B las ajusta antes de cargar nada. Sustituye "el vigente es el último" de la versión aprobada (RN-06, RN-09, AC-09).
+
+Pedido del usuario (2026-12-30): "preparar la Fase 2 de patients-history: ver, crear y editar paquetes y citas en la app. El Excel se copia una sola vez y después todo se hace en la app." Se entrega en cuatro fases: 2 (ver), 2B (paquetes), 2C (citas y duración) y 2D (participantes, sesión grupal e importador).
+
+### Reparto con horarios (decisión del usuario, 2026-12-30)
+
+| | Pacientes (esta spec) | Horarios |
+|---|---|---|
+| Alcance | Ver, crear y editar paquetes y citas desde recepción; duración y participantes de la cita | Citas en «Mi horario» y «Mi día», solicitudes de cambio, marcar y confirmar asistencia |
+| Migraciones | `0017` | `0015` y `0016` |
+
+Todo cambio de esquema sobre `package_sessions` se avisa a la otra sesión antes de escribirlo. Orden: probar la 0014 en una base descartable, construir ambas partes, corregir el Excel y copiarlo una sola vez. Las solicitudes de cambio quedan para después de la copia (`docs/roadmap-psicologo.md`, rama de horarios).
+
+### Reglas sustituidas por el pedido del 2026-12-30
+
+| Antes | Ahora |
+|---|---|
+| "No incluye: marcar asistencia o editar sesiones" | Las citas se crean y editan en la Fase 2C (RN-33); la asistencia se marca y confirma en la app, pero la construye horarios (RN-38) |
+| RN-13 y AC-10: sesiones de solo lectura, asistencia en el Excel | Solo lectura hasta la Fase 2C; la asistencia deja el Excel el día de la copia. Se mantiene que el `status` importado no equivale a asistencia confirmada |
+| Preguntas 2 y 5: asistencia en el Excel y fecha de corte sin decidir | Cerradas: el día de la copia única es la fecha de corte (RN-28); no hay reimportación |
+| RN-05: un paquete nuevo del Excel se agrega a un paciente ya cargado | Desde la Fase 2D, antes de la copia, un paciente ya cargado se omite entero (RN-29) |
+| RN-06: definición de "en curso" | Sigue igual para lo importado; RN-37 la completa para los paquetes creados en la app |
+| RN-17: la app no escribe en `package_sessions` | Esta spec crea y edita filas; sigue sin haber tabla de citas paralela |
+| RN-17: duración y participantes los diseña horarios | Los define esta spec, en la 0017 (RN-41 a RN-43); horarios los lee |
+
+Los AC de las Fases 1 y 1B no cambian: describen lo entregado entonces.
 
 Esta spec sustituye, solo para los pacientes importados, dos puntos de SPEC-patients: "no incluye importar la matriz histórica" y la obligatoriedad de la fecha de nacimiento (RN-05). La spec anterior no se edita.
 
@@ -25,8 +50,11 @@ Esta spec sustituye, solo para los pacientes importados, dos puntos de SPEC-pati
 - Incluye:
   - Fase 1: tablas de paquete, sesiones y cambios; fecha de nacimiento opcional; terapeuta vinculado a su cuenta y hora normalizada; importador con simulación y advertencias.
   - Fase 1B: ajuste del importador al Excel real (RN-18 a RN-27), sin cambios de esquema ni de pantalla.
-  - Fase 2: columnas Paquete, Sesiones y Cronograma en "Pacientes"; diálogo de cronograma; completar la fecha de nacimiento desde la ficha.
-- No incluye: pagos, precios ni cuotas (las columnas I en adelante de cada cronograma se excluyen a propósito, RN-20); apoderado, celular o correo (INC-07); marcar asistencia o editar sesiones; importar pacientes inactivos; corregir el Excel desde el importador; agenda (esta entrega solo deja sus datos listos, RN-17).
+  - Fase 2 (ver): columnas Paquete, Sesiones y Cronograma en "Pacientes"; diálogo de cronograma en solo lectura; completar la fecha de nacimiento desde la ficha.
+  - Fase 2B (paquetes): crear y editar paquetes en la app.
+  - Fase 2C (citas): migración 0017; crear y editar citas con su duración; cruces por solape.
+  - Fase 2D (participantes): citas de pareja o familia con varios pacientes y sesión grupal; el importador deja de tocar pacientes ya cargados.
+- No incluye: marcar, confirmar o corregir asistencia y solicitudes de cambio (horarios); módulo de pagos, precios, importes, medios ni cuotas (las columnas I en adelante de cada cronograma se excluyen a propósito, RN-20; la app solo guarda la confirmación de RN-31); apoderado, celular o correo (INC-07); borrar o anular paquetes o citas (pregunta 14); series de citas (pregunta 19); duración por servicio (#7); pantalla para consultar el historial; contraste con el horario del psicólogo (pregunta 20); importar pacientes inactivos; corregir el Excel desde el importador; pantalla de agenda.
 
 Reglas:
 
@@ -43,19 +71,20 @@ Reglas:
 - RN-09: "Sesiones" muestra usadas / total de cada paquete en curso, por separado y sin sumarlos. Usadas = asistió + faltó, porque el flujo B08 dice que "No asistió" consume la sesión (`docs/handoff/02_Flujos_detallados.md`: `C -->|No asistió| F[Consumir sesión administrativamente]` y fila `No asistió / aviso tardío | 1 sesión administrativa`). Reprogramada y pendiente no cuentan; recuperación y adelanto, según la propuesta de las preguntas 1 y 3. Es una cuenta administrativa del paquete: que una sesión se consuma no implica que se pague al psicólogo.
 - RN-10: el importador simula por defecto; escribe solo con `--apply`. La salida en consola no incluye nombres, documentos ni el código de la columna A de `BASE`, que contiene el documento. El importador no usa ese código ni lo copia a `review.json` o `report.json`.
 - RN-11: no se versionan `/docs/matriz.xlsx` (ni su temporal `/docs/~$matriz.xlsx`) ni la carpeta `/scripts/patients-import/data/`, donde viven `extracted.json` y `review.json`. Las reglas de `.gitignore` entran antes de crear el extractor (T1).
-- RN-12: en la pantalla de Pacientes, ver el paquete y el cronograma y completar la fecha exige `patients:manage`, verificado en el servidor. Que el psicólogo lea sus propias citas (`professional_id` = su cuenta) lo define la spec de horarios (`availability-weekly-submission`), incluido qué permiso se usa, verificado en el servidor; esta spec no lo implementa ni lo prohíbe.
-- RN-13: en esta entrega las sesiones son de solo lectura; la asistencia se sigue anotando en el Excel (**supuesto**, pregunta 2). El `status` importado es lo que decía el Excel: no equivale a una asistencia confirmada por recepción, por sí solo no cuenta para el pago al psicólogo y no indica si la cuota estaba pagada.
+- RN-12: en la pantalla de Pacientes, ver el paquete y el cronograma, completar la fecha y crear o editar paquetes y citas exige `patients:manage`, verificado en el servidor en cada llamada. Que el psicólogo lea sus propias citas (`professional_id` = su cuenta) lo define la spec de horarios (`availability-weekly-submission`), incluido qué permiso se usa, verificado en el servidor; esta spec no lo implementa ni lo prohíbe.
+- RN-13: en la Fase 2 las sesiones son de solo lectura. **Sustituida (pedido del 2026-12-30)** desde la Fase 2C por RN-33; la asistencia la registra horarios (RN-38) y deja de anotarse en el Excel el día de la copia (RN-28). Sigue vigente: el `status` importado es lo que decía el Excel: no equivale a una asistencia confirmada por recepción, por sí solo no cuenta para el pago al psicólogo y no indica si la cuota estaba pagada.
 - RN-14: cada sesión guarda el terapeuta como texto (`therapist`) y `professional_id`, nulo permitido. El vínculo texto → cuenta sale solo del archivo de revisión; la primera corrida lista los textos distintos y las cuentas profesionales disponibles (misma condición que disponibilidad: no revocada, `psychologist`, o `is_psychologist` con rol `reception`, `admin` o `superadmin`). Un id que no cumpla bloquea `--apply`; sin vínculo se carga nulo y se cuenta en el reporte (esas sesiones no podrán bloquear agenda).
 - RN-15: se conserva `time_text` tal cual y se guarda `start_time` (hora de inicio, hora de Lima). Si el texto no permite saber la hora sin adivinar (por ejemplo, sin indicar mañana o tarde), la primera corrida la propone en el archivo de revisión y el usuario la confirma. Texto ilegible o sin confirmar: `start_time` nulo y se lista, sin bloquear.
 - RN-16: la simulación lista, sin bloquear: (a) paquetes con total cuyas sesiones no reprogramadas superan ese total; (b) sesiones no reprogramadas de dos o más pacientes distintos con el mismo terapeuta (`professional_id`, o el texto normalizado si no hay vínculo), fecha y `start_time`. Las sesiones sin fecha, hora o terapeuta no se cruzan. La regla del roadmap es un paciente por psicólogo y hora, salvo sesión grupal, de pareja o familia: (b) lista los posibles incumplimientos, no los resuelve. Ver pregunta 4.
-- RN-17 (regla de diseño): `package_sessions` es el origen de las citas de la agenda. La agenda extenderá esta tabla (columnas o tablas hijas que apunten a `package_sessions.id`, como participantes o la sesión que se recupera); no se creará una tabla de citas paralela. Contrato de conexión con horarios:
-  - La agenda lee `professional_id`, `session_date`, `start_time`, `status`, `therapy` y el paciente a través de `package_id` → `patient_packages.patient_id`. También están `billing` y `total_sessions`, pero «Sesión 5 de 8» no sale de `position` (es el orden en la hoja): la numeración la define horarios.
+- RN-17 (regla de diseño): `package_sessions` es el origen de las citas de la agenda. Se extiende con columnas o tablas hijas que apunten a `package_sessions.id` (como participantes, en esta spec, o la marca de asistencia, en horarios); no se creará una tabla de citas paralela. Desde la Fase 2C recepción también crea y edita filas aquí: `id` no cambia al editar, y las filas creadas en la app tienen `time_text` nulo. Contrato de conexión con horarios:
+  - La agenda lee `professional_id`, `session_date`, `start_time`, `status`, `therapy` y el paciente a través de `package_id` → `patient_packages.patient_id`; desde la 0017, también `duration_minutes`, `is_group` y los participantes adicionales. También están `billing` y `total_sessions`, pero «Sesión 5 de 8» no sale de `position` (es el orden en la hoja): la numeración la define horarios.
   - `notes` puede contener datos clínicos: no se envía a ninguna pantalla del psicólogo, tampoco desde la copia que guarda `patient_changes`. El psicólogo nunca ve diagnóstico, motivo ni cobros.
   - El psicólogo ve sus citas en dos pantallas, «Mi día» y «Mi horario». Las dos leen las mismas filas de `package_sessions`, con las columnas del primer punto y el mismo filtro: solo las propias (`professional_id` = su cuenta). Implementar ambas corresponde a la spec de horarios.
   - Una sesión sin `professional_id` no aparece en ninguna de las dos; sin `session_date` o `start_time` no puede ubicarse en la agenda. Quién las detecta y cómo se avisan lo decide horarios.
-  - Una sesión importada no se contrasta con el horario enviado o confirmado del psicólogo. Si puede haber citas fuera de semanas confirmadas (DEC-26) sigue pendiente en el roadmap.
-  - Duración, participantes, solicitudes de cambio y confirmación de asistencia no están en esta entrega. Su diseño lo decide horarios, en migraciones propias con otro número que `0015`, ya reservada para la confirmación semanal (`0015_availability_confirmations.sql`).
-  - Cambios de cita: las solicitudes son bidireccionales; recepción o el psicólogo la inician y la otra parte responde (indicado por el usuario, 2026-12-30). Que recepción ejecute el cambio final sigue como supuesto de horarios (pregunta 44 de su spec). Esta spec no implementa solicitudes. Una cita fuera del plan cabe en el esquema como paquete `per_session` con `source` nulo; si se usa así lo decide horarios.
+  - Una sesión importada o creada en la app no se contrasta con el horario enviado o confirmado del psicólogo (pregunta 20). Si puede haber citas fuera de semanas confirmadas (DEC-26) sigue pendiente en el roadmap.
+  - **Duración y participantes los define y escribe esta spec** (RN-41 a RN-43, migración 0017); horarios solo los lee. Solicitudes de cambio y asistencia son de horarios, en sus migraciones `0015` y `0016`.
+  - Quién escribe cada columna (propuesta, pendiente de acuerdo con horarios, pregunta 13): pacientes, todas salvo `status`; horarios, solo `status` al confirmar o corregir la asistencia (RN-38). Cada parte actualiza solo sus columnas, nunca la fila entera, y registra en `patient_changes` con la forma de "Contratos y datos".
+  - Cambios de cita: las solicitudes son bidireccionales; recepción o el psicólogo la inician y la otra parte responde (indicado por el usuario, 2026-12-30). **Fecha y hora las escribe siempre pacientes** (propuesta): al aceptarse una solicitud, horarios guarda la respuesta y recepción ejecuta el cambio con la edición de citas de esta spec, que comprueba cruces, pago e historial. Coincide con el supuesto de horarios (pregunta 44 de su spec). Esta spec no implementa solicitudes. Una cita fuera del plan cabe en el esquema como paquete `per_session` con `source` nulo; si se usa así lo decide horarios.
 
 Reglas de la Fase 1B. "Error" bloquea `--apply`; "advertencia" solo se lista.
 
@@ -75,17 +104,70 @@ Reglas de la Fase 1B. "Error" bloquea `--apply`; "advertencia" solo se lista.
 - RN-26 (corrección humana, sin adivinar): estado con texto libre y enlace a hoja inexistente se corrigen en el Excel; un documento inválido, como un DNI de 7 dígitos, en el Excel o en la revisión. Los tres son errores. La columna `PAQUETE` de `BASE` ("N SESIONES" o "POR SESION") se compara por modalidad y total con los paquetes en curso; si no coincide con ninguno, está vacía o tiene otra forma, es la advertencia `basePackageMismatch`. `BASE` no tiene frecuencia: sale solo del título del bloque (RN-19) o queda nula. Si falta el título `N°` o `PAQUETE` en `BASE`, esa comparación no se hace y se lista una vez `baseColumnMissing`. Toda hoja con sesiones a la que no apunta ninguna fila de `BASE` es la advertencia `unlinkedSheet`, con su posición en el libro, si está oculta y la fila de `BASE` del activo si su título interno comparte al menos dos palabras con el nombre.
 - RN-27 (sin base): `--offline` simula sin conectarse a ninguna base ni exigir sus variables, avisa que las cuentas profesionales no se verificaron y es incompatible con `--apply`.
 
+Reglas de las Fases 2, 2B, 2C y 2D.
+
+- RN-28 (copia única): el Excel se carga una sola vez, con orden expresa y con ambas partes del reparto construidas: las Fases 2 a 2D y, de horarios, las citas y la asistencia (marcar y confirmar); no espera a las solicitudes de cambio. **El día de la copia es la fecha de corte**, sin otra fecha que fijar aquí; desde entonces la app es la única fuente de paquetes, citas y asistencia. Entre la última extracción y la copia el Excel no se edita. Decisión del usuario (2026-12-30).
+- RN-29 (un `--apply` posterior no pisa la app): el importador nunca modifica filas existentes, pero hoy sí puede agregar paquetes a un paciente ya cargado, por ejemplo si se insertó un bloque en su hoja y cambió el `source`. Desde la Fase 2D, anterior a la copia:
+  - Si el paciente ya tiene algún paquete y todos vienen del Excel (`source` no nulo), se omite entero y se cuenta. Repetir tras un fallo parcial sigue cargando a los que faltaron.
+  - Si tiene algún paquete creado en la app (`source` nulo), no se carga nada suyo, se lista `FALLO fila N appPackagesExist` y los demás siguen.
+- RN-30 (trazabilidad): completar la fecha y toda alta o cambio de paquete o cita insertan una fila en `patient_changes`, en la misma sentencia que el cambio, con quién, cuándo, `before` (nulo en un alta) y `after` completos. Si el historial falla, no hay cambio. Guardar sin cambios no escribe nada. Regla del usuario (2026-12-29): "si, siempre como trazabilidad, no solo para precios, sino para servicios y atenciones".
+- RN-31 (pago verificado, propuesta mínima, pregunta 12): regla del usuario (2026-12-26): "la recpeción verifica el pago ahi mismo y deja separada la agenda del servicio para para ese paciente". La app no guarda una reserva con el pago por verificar: sin la confirmación «Pago verificado en recepción», el servidor rechaza y no escribe nada. No existe un estado "por verificar". La confirmación queda en el historial (quién y cuándo), sin importe ni medio. Se exige al:
+  - crear un paquete, aumentar su total o cambiar su modalidad;
+  - crear una cita, o completar la fecha u hora que le faltaba a una pendiente. Excepción: la cubre el pago inicial si el paquete se creó en la app con total y la cita cabe en él (DEC-26).
+
+  Una cita con varios participantes se confirma una sola vez (DEC-21). La cuota pendiente al registrar «Asistió» (DEC-35) la resuelve horarios con la asistencia.
+- RN-32 (paquete): se crean y editan modalidad (`package` o `per_session`), total (entero de 1 a 999, obligatorio con `package`, nulo con `per_session`) y frecuencia semanal (opcional, entero de 1 a 99). `source` queda nulo en los creados en la app y nunca se edita. El total no puede quedar por debajo de sus citas no reprogramadas. El terapeuta y la terapia van en cada cita (pregunta 17).
+- RN-33 (cita): se crean y editan fecha, hora de inicio, duración (RN-41), terapia, psicólogo y notas; desde la Fase 2D, también participantes y sesión grupal (RN-42, RN-43). El estado no se edita aquí y limita qué puede editarse (RN-38).
+  - Al crear, fecha, hora, duración, terapia (1 a 100 caracteres) y psicólogo son obligatorios; notas, opcional (hasta 2000). El estado inicial es `pending`. Se admiten fechas pasadas.
+  - Al editar una importada incompleta, lo que falta puede seguir vacío, pero un dato existente no puede vaciarse, salvo las notas.
+  - El psicólogo debe ser profesional según RN-14; el ya guardado se conserva si no se cambia. Al elegirlo se guardan `professional_id` y su nombre en `therapist`.
+  - Al cambiar la hora, `time_text` pasa a nulo; el texto original queda en el historial.
+  - `position` la asigna el servidor (la mayor del paquete más uno), no se edita ni se muestra. El cronograma se ordena por fecha, hora y `position`, sin fecha al final. No se muestra "Sesión 5 de 8" (la numeración la define horarios).
+  - Reprogramar es cambiar la fecha u hora de la misma cita: conserva su `id`. La app no comprueba las 24 h de aviso (DEC-27) ni la fecha límite (DEC-32).
+- RN-34 (cruces por solape): una cita no reprogramada no puede solaparse, en la misma fecha, con otra no reprogramada del mismo psicólogo ni con otra de cualquiera de sus pacientes (titular o participante, DEC-21). Regla de origen: "Sin superposición de citas del paciente ni del profesional" (`02` B04.2).
+  - Hay solape si cada una empieza antes de que termine la otra, con fin = inicio + duración: 10:00 y 10:20 de 40 minutos se cruzan; 10:00 y 10:40, no.
+  - Se comprueba al crear, al agregar un participante, al quitar la marca grupal y al cambiar o completar fecha, hora, duración o psicólogo. Editar otro dato de una cita importada que ya estaba cruzada no se bloquea. No se compara con citas sin fecha u hora; sin psicólogo, solo se comparan los pacientes.
+  - Con el psicólogo, la única excepción es la sesión grupal (RN-43), desde la Fase 2D; en la 2C no hay ninguna. Con los pacientes no hay excepción.
+- RN-35 (fuera del total): si el paquete ya tiene tantas citas no reprogramadas como su total, crear otra exige una segunda confirmación, que queda en el historial, y la de pago. No se prohíbe porque una recuperación puede necesitarla.
+- RN-36 (ediciones simultáneas): se guarda solo si el registro sigue como se cargó en pantalla; si no, se rechaza con «El registro cambió mientras tanto. Vuelve a abrir el cronograma.». Esto incluye una asistencia confirmada mientras tanto. Dos altas o cambios simultáneos que se solapan, aunque empiecen a distinta hora, no pueden guardarse ambos.
+- RN-37 (en curso, paquetes de la app): un paquete con `source` nulo está en curso si tiene una cita `pending`, si sus citas no reprogramadas son menos que su total o si es por sesión y no tiene citas. Lo importado sigue con RN-06, y también el respaldo: si ninguno está en curso, cuenta el último por `created_at`.
+- RN-38 (estado; **propuesta pendiente de acuerdo con horarios**, pregunta 13): pacientes crea toda cita en `pending` y no vuelve a escribir `status`; registrar la asistencia es de horarios (decisión del usuario, 2026-12-30).
+
+  | `status` | Quién lo escribe | Notas |
+  |---|---|---|
+  | `pending` | Pacientes, solo al crear la cita; horarios, solo al anular una asistencia confirmada por error | Reprogramar en la app no lo cambia: se mueve la fecha |
+  | `attended` | Horarios, cuando recepción confirma | La marca del psicólogo sin confirmar se guarda en una tabla de horarios y no toca `status`. Horarios exige la cuota pagada (DEC-35) |
+  | `missed` | Horarios, cuando recepción confirma | Consume la sesión (RN-09) |
+  | `rescheduled` | Nadie en la app; solo el importador | Histórico del Excel; no ocupa horario |
+  | `made_up` | Nadie en la app; solo el importador | Una recuperación nueva es una cita `pending`; vincularla a la original queda para INC-08 |
+  | `advanced` | Nadie en la app; solo el importador | Igual; ver pregunta 3 |
+
+  - Qué edita recepción aquí: en una cita `pending`, todo lo de RN-33. En cualquier otro estado, solo las notas y, si es importada, completar un dato vacío (fecha, hora, terapia o psicólogo). Para corregir otro dato de una cita con asistencia confirmada, primero se anula la asistencia en horarios.
+  - Marcada por el psicólogo y sin confirmar: `status` sigue en `pending` y recepción puede editarla. Horarios guarda con la marca la fecha, la hora y el psicólogo, y no la confirma si cambiaron.
+  - En citas con varios participantes, la asistencia es por participante y el consumo, por cita (DEC-22): horarios guarda la primera y pone `attended` si asistió al menos uno, `missed` si no asistió nadie.
+- RN-39 (notas): `notes` no se envía a quien tiene la marca «también atiende como psicólogo», aunque tenga `patients:manage`; ve «Notas ocultas» y, si edita la cita, las notas se conservan. El rol psicólogo no accede a nada de esto (RN-12). Ver pregunta 18.
+- RN-40 (sin borrado): no hay acción para borrar o anular; ver pregunta 14.
+- RN-41 (duración, pregunta 16): toda cita tiene duración en minutos. Al crear o editar se elige 40, 60 u 80, los únicos valores documentados (DEC-13; `02` B04.1); el formulario propone 40 y no la deduce de la terapia (#7 sigue abierto). La cita debe terminar el mismo día. Las importadas quedan en 40, porque el Excel no la trae.
+- RN-42 (participantes, pregunta 21): en pareja y familia hay **una sola cita**, en el paquete de un paciente (el titular), con los demás como participantes adicionales (DEC-09, DEC-10, DEC-21). Consume una sesión, solo de ese paquete.
+  - Cada participante es un paciente ya registrado, distinto del titular y sin repetir; se busca por documento. Máximo 9 adicionales. No se guarda su rol ni si es pareja o familia: lo dice la terapia.
+  - Agregar o quitar uno es editar la cita (RN-30, RN-36, RN-38). La cita se ve en el cronograma del titular con los nombres de los demás.
+  - Las importadas quedan sin adicionales; se completan a mano en las que siguen `pending`.
+- RN-43 (sesión grupal, propuesta, pregunta 15): cada paciente tiene su propia cita, en su propio paquete, marcada «Sesión grupal». El mismo psicólogo admite varias a la vez solo si todas las que se solapan están marcadas y tienen igual inicio y duración. Una cita grupal no lleva participantes adicionales. Las importadas quedan sin marcar; marcar una `pending` no se bloquea por un cruce previo.
+
 ## Actores y matriz de acceso
 
 | Actor o rol | Recurso o acción | Permitido | Condición |
 |---|---|---|---|
-| Recepción, admin, superadmin | Pantalla de Pacientes: ver paquete y cronograma; completar fecha | Sí | `patients:manage` |
+| Recepción, admin, superadmin | Pantalla de Pacientes: ver paquete y cronograma; completar fecha; crear y editar paquetes y citas | Sí | `patients:manage` |
+| Los anteriores con la marca de psicólogo | Ver o editar `notes` | No | RN-39, pregunta 18 |
+| Cualquiera | Cambiar el estado de una cita desde Pacientes | No | La asistencia es de horarios (RN-38) |
+| Cualquiera | Borrar o anular paquetes o citas | No | No existe la acción (RN-40) |
 | Psicólogo, `user`, sin sesión | Lo anterior | No | La lectura de las citas propias del psicólogo la define la spec de horarios (RN-12) |
 | Usuario responsable, en su terminal | Ejecutar el importador | Sí | Orden expresa para la base real |
 
 ## Diseño y dependencias
 
-Sin dependencias de `package.json` ni componentes shadcn nuevos. El extractor usa Python con `openpyxl`, instalado en la máquina de quien importa.
+Sin dependencias de `package.json`. El único componente shadcn nuevo es `Textarea` (Fase 2C). El extractor usa Python con `openpyxl`, instalado en la máquina de quien importa.
 
 - `scripts/patients-import/extract.py` (nuevo): `docs/matriz.xlsx` → `scripts/patients-import/data/extracted.json` con las celdas tal cual. Sin reglas.
 - `scripts/patients-import/rules.mjs` (nuevo): bloques, estados, fechas, horas, propuesta de nombres, validaciones y advertencias. Puro y probado.
@@ -95,7 +177,24 @@ Sin dependencias de `package.json` ni componentes shadcn nuevos. El extractor us
   - `extract.py`: agrega `hidden` (booleano) a cada hoja. Un `extracted.json` sin ese campo se rechaza (`extractOutdated`); al volver a extraer cambia la huella y la revisión anterior queda `reviewStale`, así que no se mezclan revisiones de las reglas viejas.
   - `load.mjs`: revisión ampliada, conciliación, `--offline`, RN-25, e inserta `created_at` con `clock_timestamp()`. El `default now()` de la tabla da la misma hora a todos los paquetes de una transacción y no permitiría saber cuál es el último.
 - Orden de trabajo del usuario: corregir primero el Excel, extraer, y después completar la revisión. Cada extracción nueva obliga a generar otra revisión.
-- Fase 2: `modules/patients/components/PatientSchedule.tsx` (nuevo) con `Dialog` y `Table` existentes.
+- Fases 2 a 2D, sin rutas nuevas; todo cuelga de `/dashboard/patients`. Rutas relativas a `modules/patients/`:
+
+| Pieza | Origen | Fase |
+|---|---|---|
+| `utils/packageRules.ts` | nuevo: en curso, usadas y cuándo se exige el pago; puro. La versión del importador trabaja en memoria sobre el Excel y no conoce `source` nulo | 2, 2B, 2C |
+| `services/packages.service.ts` | nuevo: lecturas y escrituras de paquetes y citas, separadas de `patients.service.ts`, que trata la identidad | 2 a 2D |
+| `services/patients.service.ts`, `schemas/patients.schema.ts`, `types/patients.types.ts`, `actions/patients.actions.ts` | existentes; se reutilizan `handle`, `birthDateField` y, para buscar participantes, `findPatientAction` | 2 a 2D |
+| `components/PatientSchedule.tsx` | nuevo: no hay vista de cronograma; `Dialog`, `Table` y `Badge` shadcn (instalado) | 2 a 2D |
+| `components/PatientsView.tsx`, `components/PatientDetailSheet.tsx` | existentes; `PatientSummary` no cambia | 2 |
+| `components/PackageFormDialog.tsx` | nuevo: formulario propio del dominio, patrón de `ServiceFormDialog` (interno de `catalog`); `Dialog`, `Select`, `Input`, `Label`, `Switch` shadcn (instalado) | 2B |
+| `components/SessionFormDialog.tsx` | nuevo, mismo patrón; fecha y hora con `Input` nativo `type="date"` y `type="time"`; duración y tipo de documento con `Select` y sesión grupal con `Switch`, shadcn (instalado) | 2C, 2D |
+| `components/ui/textarea.tsx` | shadcn (instalar: `npx shadcn@latest add textarea`); `Input` perdería los saltos de línea de las notas | 2C |
+| `listProfessionals`, `getProfessional` de `@/modules/availability/server` | existentes (API pública, también en la rama de horarios) | 2C |
+
+- Escrituras: mismo patrón que `modules/account/services/profile.service.ts`, un `sql.transaction` con el bloqueo `pg_advisory_xact_lock` en una sentencia previa y una única sentencia que comprueba, escribe e inserta el historial. Aislamiento `ReadCommitted` explícito, para que esa sentencia vea lo que confirmó quien tenía el bloqueo.
+- Bloqueos de una cita, siempre en este orden para no producir interbloqueos: primero todos sus pacientes (titular y participantes) por id ascendente; después psicólogo + fecha de destino. La clave usa la fecha y no la hora: así dos citas que se solapan con distinto inicio compiten por el mismo bloqueo. Como ninguna cita pasa de medianoche, basta una fecha.
+- No se crea una restricción de solape en la base: fallaría con los cruces importados. El bloqueo solo protege a quien lo toma; por eso fecha, hora, duración, psicólogo y participantes se escriben únicamente desde el servicio de pacientes (RN-17).
+- `version` = `md5` de la fila completa (en una cita, más sus participantes ordenados), calculado en la base al leer. Al guardar se compara dentro del `where` del propio `update`, junto con la condición de estado de RN-38: así detecta también una asistencia que horarios confirme a la vez, sin columna nueva y sin enviar las notas a quien no debe verlas.
 
 ### Estructura real del Excel
 
@@ -126,7 +225,7 @@ Verificada en solo lectura (2026-12-30): 56 encabezados en 27 hojas, siempre en 
 
 ## Contratos y datos
 
-Migración `db/migrations/0014_patient_packages.sql`. Numeración: 0012 es de admisión (`feat/madre-admision`), 0013 de la disponibilidad semanal (`feat/madre-horarios-semanal`, `0013_availability_weeks.sql`), 0014 es de esta spec y 0015 está reservada para la confirmación semanal de horarios (`0015_availability_confirmations.sql`); lo que extienda `package_sessions` usará otro número, que fija horarios. 0014 no depende de 0012, 0013 ni 0015.
+Migración `db/migrations/0014_patient_packages.sql`. Numeración: 0012 es de admisión (`feat/madre-admision`), 0013 de la disponibilidad semanal (`feat/madre-horarios-semanal`, `0013_availability_weeks.sql`), 0014 es de esta spec, 0015 (`0015_availability_confirmations.sql`) y 0016 son de horarios y 0017 es de esta spec, para duración y participantes. 0014 no depende de 0012, 0013, 0015 ni 0016.
 
 - `patients.birth_date`: se quita `not null`.
 - `patient_packages`: `id`, `patient_id` → `patients(person_id)`, `billing` (`package` | `per_session`), `total_sessions` (nulo si es por sesión), `frequency_per_week` (nulo), `source` único y **nulo permitido** (hoja y bloque; los paquetes que no vengan del Excel no tienen), `created_at`.
@@ -158,10 +257,119 @@ La migración 0014 no cambia en la Fase 1B: los datos nuevos caben en sus column
 
 `Patient.birthDate`, `age` y `classification` pasan a admitir `null`.
 
+### Fases 2 a 2D
+
+**Fases 2 y 2B sin migración nueva:** las columnas de 0014 alcanzan y no se edita. La 2C agrega la 0017 y la 2D la usa. `patient_changes` alcanza en todas: tiene actor, fecha, `before` nulo para altas y `after`. Cada fila de la app guarda en `before` y `after` `{ entity: "patient" | "package" | "session", row: <fila completa> }` (en una cita, con `participants`: ids de los adicionales), y en `after` las confirmaciones dadas (`paymentVerified`, `overTotal`). `patient_id` es el del titular. Las filas del importador conservan su forma. Límites: se consulta por paciente, no por cita; la base no impide un cambio hecho fuera de la app sin historial; y si se borra una cuenta, `on delete set null` vacía `professional_id` sin registrarlo.
+
+Si otra respuesta del usuario exige esquema (anular, pago como columna, servicio del paquete), entra en la 0017 mientras no esté escrita; después, en otro número acordado con horarios.
+
+### Migración 0017 (Fase 2C)
+
+`0017_session_duration_participants.sql`, en `db/migrations/`. Depende solo de 0014; ni 0015 ni 0016 la necesitan ni la bloquean. Solo agrega: no cambia columnas existentes.
+
+```sql
+alter table package_sessions
+  add column duration_minutes integer not null default 40,
+  add column is_group boolean not null default false,
+  add constraint package_sessions_duration_check check (duration_minutes between 1 and 1440);
+
+-- Additional patients of a shared appointment; the package owner is never listed here.
+create table package_session_participants (
+  session_id uuid not null references package_sessions (id),
+  patient_id uuid not null references patients (person_id),
+  primary key (session_id, patient_id)
+);
+create index package_session_participants_patient_idx on package_session_participants (patient_id);
+```
+
+- **Filas existentes e importadas:** toman 40 y `false` por el valor por defecto, y no tienen participantes. El importador no cambia y nada queda nulo. Consecuencia: la base no distingue un 40 supuesto de uno elegido; se deduce de `source` no nulo y de que no haya historial de edición. La app siempre envía el valor.
+- **Los límites de la base son técnicos** (1 a 1440); los valores ofrecidos y el máximo de participantes los valida el servidor (RN-41, RN-42). También en el servidor: que el titular no figure como adicional, que una cita grupal no tenga adicionales y que termine el mismo día; un `check` no puede ver otra tabla y el último haría fallar una carga.
+- **Por qué solo adicionales:** el titular ya sale del paquete; repetirlo obligaría a cambiar el importador y dejaría citas sin nadie si faltara la fila.
+- **Rollback**, solo en base local o desechable; pierde duraciones, marcas y participantes: `drop table package_session_participants;`, quitar las dos columnas de `package_sessions` y borrar su fila de `schema_migrations`. Con datos reales se corrige con otra migración. La versión anterior de la app funciona con la 0017 aplicada, así que revertir el código no exige revertir el esquema.
+
+### Aviso a horarios
+
+Para copiar a la sesión de horarios antes de escribir la migración:
+
+```text
+Aviso de patients-history: cambios de esquema sobre package_sessions (migración 0017, aún sin escribir ni aprobar)
+
+Archivo: db/migrations/0017_session_duration_participants.sql. Depende solo de 0014.
+
+1. package_sessions.duration_minutes  integer not null default 40, check entre 1 y 1440
+   Fin de la cita = start_time + duration_minutes; nunca pasa de medianoche si se creó o editó en la app.
+   Importadas: 40 (el Excel no trae duración). La app ofrece 40, 60 y 80.
+2. package_sessions.is_group  boolean not null default false
+   Sesión grupal: una cita por paciente, cada una en su paquete. Es la misma sesión si coinciden
+   psicólogo, fecha, hora y duración, y todas tienen is_group. Importadas: false (el Excel no lo dice).
+3. Tabla package_session_participants
+   session_id uuid not null -> package_sessions(id)
+   patient_id uuid not null -> patients(person_id)
+   clave primaria (session_id, patient_id); índice por patient_id
+   Pareja y familia: una sola cita; aquí van solo los pacientes ADICIONALES. El titular sigue saliendo de
+   package_id -> patient_packages.patient_id. Todos los pacientes de una cita = titular + adicionales.
+
+Lectura: horarios solo lee estas columnas y la tabla. notes sigue sin enviarse al psicólogo.
+
+Por acordar (propuesta):
+a. Pacientes escribe todo package_sessions salvo status, y crea las citas en pending.
+b. Horarios escribe solo status: attended o missed al confirmar recepción, y pending al anular una
+   confirmación. rescheduled, made_up y advanced quedan solo en lo importado.
+c. La marca del psicólogo sin confirmar va en una tabla de horarios (0016), por participante, con la fecha,
+   hora y psicólogo que tenía la cita; si cambiaron, no se confirma.
+d. Cita con varios participantes: attended si asistió al menos uno; missed si ninguno.
+e. Al aceptar una solicitud de cambio, fecha y hora las escribe pacientes: recepción edita la cita.
+f. Cada cambio de status inserta en patient_changes, en la misma sentencia y con el paciente titular:
+   before y after = { entity: "session", row: <fila completa>, participants incluidos }.
+g. Actualizar solo la columna propia, con el estado esperado en el where; nunca la fila entera.
+h. Cuota pendiente al registrar "Asistió" (DEC-35): la resuelve horarios.
+i. Desde la copia, recepción necesita registrar asistencia aunque la cita no tenga psicólogo vinculado.
+No se crea restricción de solape en la base: los cruces importados la harían fallar.
+```
+
+### Contratos
+
+```ts
+// Fase 2
+type PackageSummary = {
+  id: string; billing: "package" | "per_session"; totalSessions: number | null;
+  used: number; therapies: string[]; // terapias distintas de sus citas
+};
+type PatientListRow = Patient & { packages: PackageSummary[]; hasPackages: boolean }; // packages: solo en curso
+type ScheduleSession = {
+  id: string; sessionDate: string | null; startTime: string | null; timeText: string | null;
+  therapy: string | null; status: SessionStatus; therapist: string | null;
+  professionalId: string | null; notes: string | null;
+};
+type SchedulePackage = {
+  id: string; imported: boolean; billing: "package" | "per_session"; totalSessions: number | null;
+  frequencyPerWeek: number | null; sessions: ScheduleSession[];
+};
+getPatientScheduleAction({ patientId }): { ok: true; packages: SchedulePackage[]; notesHidden: boolean } | Failure;
+completeBirthDateAction({ patientId, birthDate }): { ok: true; patient: Patient } | Failure;
+
+// Fase 2B: SchedulePackage suma `version`
+createPackageAction({ patientId, billing, totalSessions, frequencyPerWeek, paymentVerified });
+updatePackageAction({ packageId, version, billing, totalSessions, frequencyPerWeek, paymentVerified });
+
+// Fase 2C: ScheduleSession suma `version` y `durationMinutes`; getPatientScheduleAction suma `professionals: { id, name }[]`
+createSessionAction({ packageId, sessionDate, startTime, durationMinutes, therapy, professionalId, notes?, paymentVerified, overTotal });
+updateSessionAction({ sessionId, version, sessionDate, startTime, durationMinutes, therapy, professionalId, notes?, paymentVerified });
+
+// Fase 2D: ScheduleSession suma `isGroup` y `participants: { id, name }[]` (adicionales);
+// createSessionAction y updateSessionAction suman `isGroup: boolean` y `participantIds: string[]`
+```
+
+`status` no es una clave de estas acciones: enviarla se rechaza.
+
+Esquemas zod estrictos; una clave de más se rechaza. El titular de un paquete o cita lo obtiene el servidor, nunca llega del cliente. Omitir `notes` las conserva; un actor con la marca que las envíe es rechazado. Los rechazos que el usuario puede resolver llevan `reason`: `stale`, `paymentRequired`, `professionalConflict`, `patientConflict`, `overTotal`, `totalBelowSessions`, `sessionClosed` (RN-38); los demás usan el mensaje genérico. El aviso de cruce no nombra al otro paciente.
+
 ## No funcionales
 
 - Privacidad: los tests usan datos inventados; los datos reales no se cargan en bases de prueba.
-- Atomicidad: cada paciente se carga en una transacción; un fallo no deja paquetes a medias.
+- Atomicidad: cada paciente se carga en una transacción; un fallo no deja paquetes a medias. En la app, cada cambio y su historial van en una sola sentencia.
+- Nada del paciente, su paquete o sus citas va en la URL ni en los logs, que solo llevan la operación y el código del error.
+- El listado no hace una consulta por fila: lee los paquetes de los 8 pacientes de la página en una sola.
 
 ## Fallos, seguridad y recuperación
 
@@ -183,6 +391,17 @@ La migración 0014 no cambia en la Fase 1B: los datos nuevos caben en sus column
 | `professional_id` inexistente o no profesional | Simulación | Se lista y `--apply` no escribe | Corregir la revisión |
 | Terapeuta sin cuenta o hora ilegible | Simulación | Se lista; queda nulo, no bloquea | Vincular en la revisión antes de `--apply` |
 | Exceso de sesiones o cruce de terapeuta | Simulación | Advertencia, no bloquea | El usuario revisa el Excel |
+| Desplegar la Fase 2 sin la migración 0014 aplicada | Smoke en la base de pruebas; el listado falla | No desplegar | Aplicar 0014 antes, con orden expresa |
+| Actor sin permiso llama a una acción | `patients:manage` en el servidor | Mensaje genérico, sin leer ni escribir | No requiere |
+| Dos personas editan lo mismo | `version` (RN-36) | Se rechaza la segunda | Volver a abrir y repetir |
+| Dos personas reservan horarios que se solapan | Bloqueo por fecha y comprobación en la misma transacción (RN-34) | Se guarda solo una | Elegir otro horario |
+| Recepción edita la cita mientras se confirma su asistencia | `version` y estado en el `where` (RN-36, RN-38) | Se rechaza la edición | Volver a abrir; anular la asistencia si hay que corregir |
+| Horarios escribe fecha u hora sin el bloqueo de pacientes | Acuerdo de RN-17 y revisión del diff de horarios | Podría crear un cruce | Usar la edición de citas de pacientes |
+| Desplegar la Fase 2C sin la 0017 aplicada | Smoke en la base de pruebas; el cronograma falla | No desplegar | Aplicar 0017 antes, con orden expresa |
+| Pago sin confirmar | RN-31 en el servidor | No se guarda la reserva | Verificar el pago y confirmar |
+| Paquete o cita creados por error | — | No se pueden borrar (RN-40) | Pregunta 14 |
+| Falla el historial | Misma sentencia | No queda el cambio | Reintentar |
+| `--apply` después del corte | RN-29 | Omite o rechaza al paciente | Hacer el cambio en la app |
 
 ## Criterios de aceptación
 
@@ -225,10 +444,49 @@ Con libros inventados, salvo AC-33. Lo marcado en la Fase 1 debe seguir cumplié
 
 ### Fase 2
 
-- [ ] AC-09 (RN-06, RN-09) Cada fila del listado muestra todos los paquetes en curso, cada uno con sus usadas / total (asistió + faltó; un paquete con 2 asistidas, 1 falta y 1 reprogramada muestra 3), y el acceso al cronograma, o "Sin cronograma". Dos paquetes con sesiones pendientes se ven ambos, sin sumarse; sin pendientes en ninguno, solo el último. Paquete por sesión: pregunta 6.
-- [ ] AC-10 (RN-13) Al abrir el cronograma se ven todos los paquetes con fecha, hora, terapia, estado, terapeuta y notas, sin edición.
-- [ ] AC-11 (RN-02, RN-05) Completar una fecha válida actualiza la edad y registra el cambio.
-- [ ] AC-12 (RN-12, negativo) Un actor sin `patients:manage` no obtiene paquetes ni sesiones por la pantalla de Pacientes o sus acciones, ni escribe la fecha. La lectura de citas propias del psicólogo queda fuera de este criterio (spec de horarios).
+- [x] AC-09 (RN-06, RN-09) Cada fila del listado muestra todos los paquetes en curso, cada uno con su modalidad, sus terapias y sus usadas / total (asistió + faltó; un paquete con 2 asistidas, 1 falta y 1 reprogramada muestra 3), y el acceso al cronograma, o "Sin cronograma" si no tiene paquetes. Dos paquetes con sesiones pendientes se ven ambos, sin sumarse; sin pendientes en ninguno, solo el último. Paquete por sesión: pregunta 6.
+- [x] AC-10 (RN-13) Al abrir el cronograma se ven todos los paquetes, en curso o no, con fecha, hora, terapia, estado, terapeuta y notas, sin controles de edición en esta fase. Si solo hay `time_text`, se muestra ese texto; un dato vacío se muestra "Por completar".
+- [x] AC-11 (RN-02, RN-30) Dado un paciente sin fecha, cuando se completa una válida, entonces la ficha y el listado muestran la edad y hay una fila de historial con actor, `before` y `after`.
+- [x] AC-12 (RN-12, negativo) Un actor sin `patients:manage` no obtiene paquetes ni sesiones por la pantalla de Pacientes o sus acciones, ni escribe la fecha. La lectura de citas propias del psicólogo queda fuera de este criterio (spec de horarios).
+- [x] AC-34 (RN-02, RN-30, negativo) Una fecha mal formada, anterior a 1900 o futura se rechaza; si el paciente ya tiene fecha (otra persona la completó antes), se rechaza con aviso. En ambos casos no cambia nada ni hay historial.
+- [x] AC-35 (RN-39, negativo) Dado un actor con `patients:manage` y la marca de psicólogo, entonces la respuesta del servidor no contiene ninguna nota y la pantalla dice «Notas ocultas».
+
+### Fase 2B
+
+- [ ] AC-36 (RN-32, RN-30) Dado un paciente, con o sin paquetes, cuando recepción crea un paquete de 8 con el pago confirmado, entonces aparece en el cronograma y el listado, con `source` nulo, y hay una fila de historial con actor, `before` nulo, `after` y la confirmación de pago.
+- [ ] AC-37 (RN-32, negativo) Se rechazan sin escribir: `package` sin total, `per_session` con total, un total o frecuencia fuera de rango o no entero, y una clave desconocida.
+- [ ] AC-38 (RN-31, negativo) Crear un paquete, aumentar su total o cambiar su modalidad sin la confirmación de pago devuelve `paymentRequired` y no escribe, aunque se llame a la acción directamente. Bajar el total o cambiar la frecuencia no la exige.
+- [ ] AC-39 (RN-32, RN-30) Editar un paquete, importado o no, conserva `id`, `source` y `created_at` y registra anterior y nuevo; guardar sin cambios no escribe ni registra.
+- [ ] AC-40 (RN-32, negativo) Dado un paquete con 6 citas no reprogramadas, bajar el total a 5 devuelve `totalBelowSessions`; a 6 se guarda.
+- [ ] AC-41 (RN-36, negativo) Dado un paquete modificado por otra persona después de abrirlo, guardar devuelve `stale` y conserva el cambio de la otra persona.
+- [ ] AC-42 (RN-37) Dado un paquete de la app de 8 sin citas, está en curso junto a uno importado con pendientes; con 8 citas no reprogramadas y ninguna pendiente deja de estarlo, salvo que sea el último y no haya otro.
+- [ ] AC-43 (RN-12, negativo) Psicólogo, `user` y sin sesión no crean ni editan paquetes por ninguna acción.
+
+AC-44 pasó a la Fase 2D.
+
+### Fase 2C
+
+- [ ] AC-56 (RN-41, RN-17) Dada la 0014 con citas cargadas, cuando se aplica la 0017, entonces esas citas quedan con 40 minutos, sin marca grupal ni participantes y sin otro cambio; la base rechaza una duración de 0 y un participante repetido o inexistente; el importador sigue cargando sin cambios; y el rollback devuelve el esquema de 0014.
+- [ ] AC-57 (RN-41, negativo) Se rechazan sin escribir una duración ausente o distinta de 40, 60 u 80 y una cita que terminaría después de medianoche; 23:20 con 40 minutos se guarda. El formulario propone 40.
+- [ ] AC-45 (RN-33, RN-30) Dada una cita nueva válida, entonces queda `pending`, con su duración, con la siguiente `position`, `professional_id`, el nombre en `therapist` y `time_text` nulo; se ve en su orden y hay historial con `before` nulo.
+- [ ] AC-46 (RN-33, RN-30) Cambiar fecha, hora, duración, terapia, psicólogo o notas de una cita pendiente conserva `id` y `position` y registra anterior y nuevo; guardar sin cambios no escribe; una importada incompleta admite editar solo un dato.
+- [ ] AC-47 (RN-33, negativo) Se rechazan sin escribir: alta sin fecha, hora, terapia o psicólogo; vaciar un dato existente distinto de las notas; y un psicólogo inexistente o que no es profesional.
+- [ ] AC-48 (RN-31, negativo) Sin confirmar el pago se rechaza con `paymentRequired`: una cita en un paquete importado o por sesión, una por encima del total, y completar la fecha u hora que faltaba en un paquete importado. Una cita dentro del total de un paquete de la app se guarda sin pedirlo.
+- [ ] AC-49 (RN-34, negativo) Dado un psicólogo con una cita no reprogramada de 10:00 a 10:40, otra de otro paciente a las 10:00, a las 10:20 o a las 9:40 con 60 minutos devuelve `professionalConflict` sin nombrarlo; a las 10:40, o a las 9:20 con 40, se guarda; si la existente está reprogramada, no hay cruce. Alargar una cita hasta pisar la siguiente también se rechaza. Editar solo las notas de una importada ya cruzada se guarda.
+- [ ] AC-50 (RN-34, negativo) Dos citas del mismo paciente que se solapan devuelven `patientConflict`, aunque sean de paquetes y psicólogos distintos.
+- [ ] AC-51 (RN-34, RN-36, negativo) Dadas dos altas simultáneas para el mismo psicólogo y fecha, a las 10:00 y a las 10:20, o dos ediciones que llevan allí citas distintas, entonces se guarda exactamente una, con una sola fila de historial. Dada una cita cambiada por otra persona, guardar devuelve `stale`.
+- [ ] AC-52 (RN-35) Dado un paquete de 8 con 8 citas no reprogramadas, la novena devuelve `overTotal`; con la segunda confirmación y el pago se guarda y queda registrado.
+- [ ] AC-53 (RN-38, negativo) El formulario muestra el estado sin control para cambiarlo y enviar `status` se rechaza. En una cita que no está `pending`, cambiar fecha, hora, duración, terapia o psicólogo devuelve `sessionClosed`; editar sus notas se guarda, y también completar un dato vacío si es importada. Si su asistencia se confirma después de abrirla, guardar se rechaza y conserva el estado nuevo.
+- [ ] AC-54 (RN-39, negativo) Un actor con la marca de psicólogo edita la hora de una cita con notas: las notas se conservan, no aparecen en ninguna respuesta y enviar `notes` se rechaza.
+- [ ] AC-55 (RN-12, negativo) Psicólogo, `user` y sin sesión no crean ni editan citas por ninguna acción.
+
+### Fase 2D
+
+- [ ] AC-58 (RN-42, RN-30) Dada una cita con dos participantes adicionales, entonces hay una sola fila de cita, el cronograma del titular muestra sus nombres, cuenta como una sesión del paquete y el historial guarda los ids; quitar uno registra anterior y nuevo.
+- [ ] AC-59 (RN-42, negativo) Se rechazan sin escribir: el titular como adicional, un participante repetido, uno que no es paciente, más de 9, y cambiar participantes o la marca grupal en una cita que no está `pending`.
+- [ ] AC-60 (RN-42, RN-34, negativo) Dado un paciente con una cita propia, agregarlo como participante a otra que se solapa devuelve `patientConflict`, y también crearle una cita que se solapa con una donde participa. Dos operaciones simultáneas de este tipo guardan solo una.
+- [ ] AC-61 (RN-43) Dadas dos citas grupales de distintos pacientes, con igual psicólogo, fecha, inicio y duración, ambas se guardan. Devuelve `professionalConflict` si una no está marcada, si difiere el inicio o la duración, o al quitar la marca a una de ellas. Una grupal con participantes adicionales se rechaza.
+- [ ] AC-44 (RN-29) Dado un paciente cargado cuyo libro trae ahora otro bloque, un segundo `--apply` no agrega ni cambia nada suyo y lo cuenta; dado uno con un paquete de la app, se lista `appPackagesExist`, el código de salida es 1 y los demás se procesan; un paciente que falló antes sí se carga.
 
 ## Trazabilidad
 
@@ -241,7 +499,7 @@ Con libros inventados, salvo AC-33. Lo marcado en la Fase 1 debe seguir cumplié
 | RN-16 | `rules.mjs` | AC-16 | `rules.test.mjs`, `load.test.mjs` |
 | RN-17 | migración | AC-18 (esquema); el contrato de lectura se verifica en la spec de horarios | revisión de la migración y base desechable |
 | RN-02 | migración, tipos | AC-07, AC-08, AC-11 | `patients.service.test.ts`, `PatientsView.test.tsx` |
-| RN-06 (en curso) | `rules.mjs`, `load.mjs`, `created_at`; Fase 2: `patients.service.ts` | AC-32, AC-09 | `rules.test.mjs`, `load.test.mjs`, `patients.service.test.ts` |
+| RN-06 (en curso), RN-37 | `rules.mjs`, `load.mjs`, `created_at`; app: `packageRules.ts` | AC-32, AC-09, AC-42 | `rules.test.mjs`, `load.test.mjs`, `packageRules.test.ts` |
 | RN-18 | `rules.mjs`, `review.json` (`packages`) | AC-19, AC-20 | `rules.test.mjs`, `load.test.mjs` |
 | RN-19, RN-20, RN-21 | `rules.mjs` | AC-21 a AC-24 | `rules.test.mjs`, `load.test.mjs` |
 | RN-22 | `rules.mjs`, `review.json` (`times`, `dates`) | AC-25, AC-26 | `rules.test.mjs`, `load.test.mjs` |
@@ -251,7 +509,22 @@ Con libros inventados, salvo AC-33. Lo marcado en la Fase 1 debe seguir cumplié
 | RN-27 | `load.mjs` | AC-32, AC-33 | `load.test.mjs`, simulación real |
 | RN-09, RN-13 | `PatientSchedule` | AC-09, AC-10 | `PatientsView.test.tsx` |
 | RN-11 | `.gitignore` | AC-17 | `git check-ignore`, revisión del diff |
-| RN-12 | acciones | AC-12 | `patients.actions.test.ts` |
+| RN-12 | acciones | AC-12, AC-43, AC-55 | `patients.actions.test.ts` |
+| RN-28 | orden de carga | — (operativa) | Constancia de la orden expresa |
+| RN-29 | `load.mjs` | AC-44 | `load.test.mjs` |
+| RN-30 | `patient_changes` | AC-11, AC-34, AC-36, AC-39, AC-45, AC-46 | `patients.service.test.ts`, `packages.service.test.ts`, base desechable |
+| RN-31 | `paymentVerified`, `packageRules.ts` | AC-38, AC-48 | `packageRules.test.ts`, `packages.service.test.ts`, formularios |
+| RN-32 | `createPackageAction`, `updatePackageAction` | AC-36, AC-37, AC-39, AC-40 | `patients.schema.test.ts`, `packages.service.test.ts`, `PackageFormDialog.test.tsx` |
+| RN-33 | `createSessionAction`, `updateSessionAction` | AC-45 a AC-47 | `patients.schema.test.ts`, `packages.service.test.ts`, `SessionFormDialog.test.tsx` |
+| RN-34 | bloqueo y comprobación por solape | AC-49 a AC-51, AC-60, AC-61 | `packages.service.test.ts`, base desechable |
+| RN-35 | `overTotal` | AC-52 | `packages.service.test.ts`, `SessionFormDialog.test.tsx` |
+| RN-36 | `version` | AC-41, AC-51 | `packages.service.test.ts`, base desechable |
+| RN-38 | `status`, `sessionClosed` | AC-53 | `patients.schema.test.ts`, `packages.service.test.ts`, `SessionFormDialog.test.tsx`, base desechable |
+| RN-39 | `notesHidden` | AC-35, AC-54 | `patients.actions.test.ts` |
+| RN-40 | no existe la acción | — | Revisión del diff |
+| RN-41 | `duration_minutes` | AC-56, AC-57, AC-49 | `patients.schema.test.ts`, `packages.service.test.ts`, base desechable |
+| RN-42 | `package_session_participants` | AC-58 a AC-60 | `patients.schema.test.ts`, `packages.service.test.ts`, `SessionFormDialog.test.tsx`, base desechable |
+| RN-43 | `is_group` | AC-61 | `packages.service.test.ts`, `SessionFormDialog.test.tsx`, base desechable |
 
 ## Matriz de pruebas
 
@@ -260,13 +533,18 @@ Con libros inventados, salvo AC-33. Lo marcado en la Fase 1 debe seguir cumplié
 | Esquema | — | Restricciones, únicos, nulos y `on delete set null` de `professional_id` | — | — | Aplicar y revertir solo en base local o desechable |
 | Importador | Reglas (estados con tildes, ADELANTO, horas, advertencias) y carga (base simulada) | Carga del ejemplo inventado | Simulación sobre el Excel real | Sin datos en consola | — |
 | Ajuste al Excel real (Fase 1B) | Bloques, columnas A–L, filas, horas, fechas y su contraste con `DIA`, conciliación y advertencias; carga con base simulada, incluido `sourceOwnedByOther` | Extracción de un libro inventado con una hoja oculta; orden por `created_at` en base desechable | AC-33, con `--offline` | Sin datos en consola | Sin cambios de esquema |
-| Listado y cronograma | Sí | Acciones | Smoke en escritorio y 390 px | Acceso por rol | — |
+| Listado, cronograma y fecha (Fase 2) | En curso, usadas, servicio con base simulada, acciones y vista | Consultas sobre 0014 en base desechable | Smoke en escritorio y 390 px, teclado y foco al cerrar | Acceso por rol, marca de psicólogo, notas ausentes de la respuesta | — |
+| Paquetes (Fase 2B) | Esquemas, reglas, servicio, acciones y formulario | Escritura con historial, `stale` y fallo del historial en base desechable | Feliz y negativo | Acceso por rol, llamada directa sin pago | — |
+| Citas y duración (Fase 2C) | Esquemas (duración, medianoche, `status` rechazado), reglas, servicio, acciones y formulario | En base desechable: solape parcial, contiguo y por duración; dos conexiones simultáneas con distinta hora de inicio; asistencia confirmada durante una edición | Feliz, cruce, fuera del total y diálogo sobre diálogo | Acceso por rol, notas, llamada directa sin pago, `status` enviado | 0017 sobre 0014 con citas cargadas y su rollback (AC-56), solo en base local o desechable |
+| Participantes, grupal e importador (Fase 2D) | Esquemas, servicio, acciones, formulario y cronograma; importador con base simulada | En base desechable: cruces por participante, grupal y dos altas simultáneas con un paciente en común | Agregar y quitar participantes; grupal | Acceso por rol; el aviso de cruce no nombra a nadie | Sin cambios de esquema |
+
+Las pruebas con la base simulada no ejecutan el SQL. La base desechable requiere una orden expresa; sin ella, sus casos (incluidos AC-51, AC-56 y AC-60) figuran como NO EJECUTADO y deben probarse antes de copiar el Excel.
 
 Aplicar la migración o cargar datos en la base de MADRE requiere una orden expresa; esta spec no la autoriza.
 
 ## Archivos sensibles
 
-Ninguno en la Fase 1B. La migración 0014 se creó con la aprobación de la Fase 1, sigue sin commit y no se edita: `git hash-object` debe seguir dando `a0eb070a998b840d15d07c21ddd1b69af34361d5`.
+Ninguno en la fase actual (Fase 2), ni en la 2B y la 2D: no hay migración nueva ni cambios en `lib/`. La Fase 2C sí lleva una, la 0017: su ruta se agrega aquí al activar esa fase (ver su plan) y hasta entonces no está autorizada. La migración 0014 está en el commit `ac33fe9` y no se edita: `git hash-object` debe seguir dando `a0eb070a998b840d15d07c21ddd1b69af34361d5` (verificado el 2026-12-30).
 
 ## Plan de tareas
 
@@ -287,29 +565,82 @@ Cinco archivos, los mismos de T2 y T3; por eso todo es secuencial. Los tests de 
 
 ### Fase 2
 
-Al empezarla, actualizar `Fase actual` y volver a aprobar.
+Ver paquetes y citas, y completar la fecha. 15 archivos. T4 y T5 se redefinieron el 2026-12-30, sin haber empezado.
 
-- [ ] T4 — lecturas y acciones · archivos: `modules/patients/schemas/patients.schema.ts`, `modules/patients/types/patients.types.ts`, `modules/patients/services/patients.service.ts`, `modules/patients/services/patients.service.test.ts`, `modules/patients/actions/patients.actions.ts`, `modules/patients/actions/patients.actions.test.ts` · depende de: T9 · secuencial (base)
-- [ ] T5 — listado, cronograma y fecha · archivos: `modules/patients/components/PatientsView.tsx`, `modules/patients/components/PatientsView.test.tsx`, `modules/patients/components/PatientSchedule.tsx`, `modules/patients/components/PatientDetailSheet.tsx`, `modules/patients/components/PatientSummary.tsx` · depende de: T4 · secuencial
+- [x] T4 — reglas y lecturas de paquetes · archivos: `modules/patients/types/patients.types.ts`, `modules/patients/utils/packageRules.ts`, `modules/patients/utils/packageRules.test.ts`, `modules/patients/services/packages.service.ts`, `modules/patients/services/packages.service.test.ts` · depende de: T9 · secuencial (base) · AC-09, AC-10
+- [x] T5 — listado con paquetes, fecha de nacimiento y acciones · archivos: `modules/patients/services/patients.service.ts`, `modules/patients/services/patients.service.test.ts`, `modules/patients/schemas/patients.schema.ts`, `modules/patients/actions/patients.actions.ts`, `modules/patients/actions/patients.actions.test.ts` · depende de: T4 · secuencial · AC-09, AC-11, AC-12, AC-34, AC-35
+- [x] T10 — diálogo de cronograma · archivos: `modules/patients/components/PatientSchedule.tsx` · depende de: T5 · paralelo (con T11) · AC-10, AC-35
+- [x] T11 — completar la fecha en la ficha · archivos: `modules/patients/components/PatientDetailSheet.tsx` · depende de: T5 · paralelo (con T10) · AC-11, AC-34
+- [x] T12 — columnas del listado e integración; prueba también el diálogo y la ficha · archivos: `modules/patients/components/PatientsView.tsx`, `modules/patients/components/PatientsView.test.tsx`, `app/dashboard/patients/page.test.tsx` · depende de: T10, T11 · secuencial · AC-09 a AC-11, AC-34, AC-35
+
+### Fase 2B
+
+Crear y editar paquetes. 14 archivos, 5 de ellos tests. T15 (importador, 2 archivos) pasó a la Fase 2D con sus pruebas: solo hace falta antes de la copia. Al empezarla, actualizar `Fase actual` y volver a aprobar.
+
+- [ ] T13 — esquemas y reglas de paquete (en curso de la app, exigencia de pago) · archivos: `modules/patients/types/patients.types.ts`, `modules/patients/schemas/patients.schema.ts`, `modules/patients/schemas/patients.schema.test.ts`, `modules/patients/utils/packageRules.ts`, `modules/patients/utils/packageRules.test.ts` · depende de: T12 · secuencial (base) · AC-37, AC-38, AC-42
+- [ ] T14 — escritura con historial y acciones · archivos: `modules/patients/services/packages.service.ts`, `modules/patients/services/packages.service.test.ts`, `modules/patients/actions/patients.actions.ts`, `modules/patients/actions/patients.actions.test.ts` · depende de: T13 · secuencial · AC-36, AC-38 a AC-43
+- [ ] T16 — formulario de paquete · archivos: `modules/patients/components/PackageFormDialog.tsx`, `modules/patients/components/PackageFormDialog.test.tsx` · depende de: T14 · secuencial · AC-36 a AC-41
+- [ ] T17 — crear y editar desde el cronograma, también sin paquetes · archivos: `modules/patients/components/PatientSchedule.tsx`, `modules/patients/components/PatientsView.tsx`, `modules/patients/components/PatientsView.test.tsx` · depende de: T16 · secuencial · AC-36, AC-39
+
+### Fase 2C
+
+Crear y editar citas con su duración. 15 archivos. Antes de empezarla:
+
+1. Enviar el «Aviso a horarios», acordar la pregunta 13 y responder las preguntas 14 a 17 y 21, que pueden cambiar la 0017 o sus reglas.
+2. Comprobar que 0017 siga libre en todas las ramas.
+3. Actualizar `Fase actual`, agregar a «Archivos sensibles» la línea con la ruta de la migración 0017 y volver a aprobar.
+
+Horarios espera la 0017 para mostrar citas; T18 no depende del código de las Fases 2 y 2B, así que puede adelantarse como fase propia si el usuario lo pide.
+
+- [ ] T18 — base: migración 0017 e instalación de `Textarea` · archivos: `db/migrations/0017_session_duration_participants.sql`, `components/ui/textarea.tsx` · depende de: T17 · secuencial (base) · AC-46, AC-56
+- [ ] T19 — esquemas y reglas de cita · archivos: `modules/patients/types/patients.types.ts`, `modules/patients/schemas/patients.schema.ts`, `modules/patients/schemas/patients.schema.test.ts`, `modules/patients/utils/packageRules.ts`, `modules/patients/utils/packageRules.test.ts` · depende de: T18 · secuencial · AC-47, AC-48, AC-53, AC-57
+- [ ] T20 — escritura con cruces por solape, historial y acciones · archivos: `modules/patients/services/packages.service.ts`, `modules/patients/services/packages.service.test.ts`, `modules/patients/actions/patients.actions.ts`, `modules/patients/actions/patients.actions.test.ts` · depende de: T19 · secuencial · AC-45 a AC-55
+- [ ] T21 — formulario de cita · archivos: `modules/patients/components/SessionFormDialog.tsx`, `modules/patients/components/SessionFormDialog.test.tsx` · depende de: T20 · secuencial · AC-45 a AC-50, AC-52 a AC-54, AC-57
+- [ ] T22 — crear y editar desde el cronograma, que muestra la duración; no cambia las props que recibe de `PatientsView` · archivos: `modules/patients/components/PatientSchedule.tsx`, `modules/patients/components/PatientSchedule.test.tsx` · depende de: T21 · secuencial · AC-45, AC-46, AC-53
+
+### Fase 2D
+
+Participantes, sesión grupal e importador listo para la copia. 13 archivos. Usa la 0017, sin editarla. Al empezarla, actualizar `Fase actual`, quitar la ruta de la 0017 de «Archivos sensibles» y volver a aprobar.
+
+- [ ] T23 — esquemas de participantes y grupal · archivos: `modules/patients/types/patients.types.ts`, `modules/patients/schemas/patients.schema.ts`, `modules/patients/schemas/patients.schema.test.ts` · depende de: T22 · secuencial (base) · AC-59, AC-61
+- [ ] T24 — lectura y escritura de participantes, y cruces por participante y grupal · archivos: `modules/patients/services/packages.service.ts`, `modules/patients/services/packages.service.test.ts`, `modules/patients/actions/patients.actions.ts`, `modules/patients/actions/patients.actions.test.ts` · depende de: T23 · secuencial · AC-58 a AC-61
+- [ ] T25 — participantes y marca grupal en el formulario · archivos: `modules/patients/components/SessionFormDialog.tsx`, `modules/patients/components/SessionFormDialog.test.tsx` · depende de: T24 · secuencial · AC-58, AC-59, AC-61
+- [ ] T26 — participantes en el cronograma · archivos: `modules/patients/components/PatientSchedule.tsx`, `modules/patients/components/PatientSchedule.test.tsx` · depende de: T25 · secuencial · AC-58
+- [ ] T15 — el importador respeta lo ya cargado y lo creado en la app; el mensaje "Paquetes omitidos" se ajusta y se nombran los tests cambiados · archivos: `scripts/patients-import/load.mjs`, `scripts/patients-import/load.test.mjs` · depende de: T22 · paralelo (con T23 a T26) · AC-44
 
 ## Preguntas abiertas
 
 Aprobar la spec acepta las propuestas.
 
 1. **Recuperación y sesiones usadas.** El flujo B09 pide consumo único ("Conservar historial y controlar consumo único"), pero el Excel no dice qué sesión original recupera cada fila RECUPERO. Propuesta: RECUPERO no suma (la original ya cuenta si figura como falta). Riesgo: si la original figura como REPROGRAMADO, se cuenta de menos. Alternativa: que RECUPERO sume, con riesgo de doble consumo.
-2. **Dónde se marca la asistencia tras la carga.** Propuesta: sigue en el Excel hasta la fecha de corte, aún sin decidir (pregunta 5). Marcarla en la app es la entrega 7 del roadmap: el psicólogo marca y recepción confirma o corrige.
+2. **Dónde se marca la asistencia tras la carga. SUSTITUIDA (pedido del 2026-12-30).** En la app desde la copia única (RN-28), en lo que construye horarios (RN-38).
 3. **ADELANTO y reprogramación tardía.** Ninguna fuente define si ADELANTO ya se atendió; el pendiente #14 de `10_Decisiones` sigue abierto para los estados de asistencia. Además, el flujo consume la sesión si el aviso fue de menos de 24 h y el Excel no registra el aviso. Propuesta: ADELANTO y REPROGRAMADO no suman; se guardan como estados propios, así que cambiar la cuenta no exige recargar.
-4. **Sesión grupal.** No hay un marcador verificado en la matriz. Propuesta: no reconocerla por ahora; la advertencia RN-16 lista todos los cruces y el usuario descarta los grupales. ¿Cómo se anota una sesión grupal, de pareja o de familia?
-5. **Volver a importar.** La asistencia sigue en el Excel, así que la aplicación queda como foto de la fecha de carga. `position` cambia al insertar filas y el número de bloque de `source` al insertar bloques. Propuesta: esta entrega no actualiza nada ya cargado; un paquete con `source` existente se omite entero y se cuenta en el reporte, por lo que tampoco completa después un `professional_id` o una hora. Actualizar queda para otra spec, que deberá fijar una identidad estable y no pisar sesiones que la agenda ya haya escrito en `package_sessions`. Cuando la aplicación empiece a escribir en las sesiones, el Excel deja de ser la fuente; la fecha de corte es una decisión pendiente, ya anotada en horarios (`docs/roadmap-psicologo.md`, "Fecha de corte del Excel"), y aquí no se decide. ¿Alcanza con la foto?
+4. **Sesión grupal en el Excel.** No hay un marcador verificado en la matriz. Propuesta: no reconocerla en la carga y marcarla después en la app (RN-42, RN-43); la advertencia RN-16 lista todos los cruces y el usuario descarta los grupales. ¿Cómo se anota una sesión grupal, de pareja o de familia?
+5. **Volver a importar. CERRADA (pedido del 2026-12-30).** No se reimporta: el Excel se copia una sola vez, con ambas partes del reparto construidas, y lo que falte se completa en la app (RN-28, RN-29). La fecha de corte es el día de la copia: no hay otra que decidir.
 6. **"Sesiones" en paquetes por sesión.** Propuesta: "N usadas", sin total.
 7. **Confirmación del archivo de revisión.** Propuesta: se genera con `confirmed: false` y el usuario lo cambia a `true` a mano; `--apply` exige además que corresponda al mismo `extracted.json` (huella guardada en la revisión).
-8. **Actor y trazabilidad.** Propuesta: `--apply` exige `--actor <correo>` de una cuenta activa `admin` o `superadmin` y guarda su id en `actor_id`. Se traza todo, no solo el paciente: por cada paciente cargado, una fila en `patient_changes` cuyo `after` incluye la persona (creada o reutilizada), sus paquetes y sesiones; la agenda, al editar sesiones, deberá registrar cada cambio con antes y después. ¿Basta con esa fila por paciente o se requiere una por paquete y sesión?
+8. **Actor y trazabilidad.** Propuesta: `--apply` exige `--actor <correo>` de una cuenta activa `admin` o `superadmin` y guarda su id en `actor_id`. Se traza todo, no solo el paciente: por cada paciente cargado, una fila en `patient_changes` cuyo `after` incluye la persona (creada o reutilizada), sus paquetes y sesiones; la agenda, al editar sesiones, deberá registrar cada cambio con antes y después. ¿Basta con esa fila por paciente o se requiere una por paquete y sesión? En la app hay una fila por cada alta o cambio (RN-30).
 9. **Hojas sin enlace.** Hay hojas ocultas, sin enlace desde `BASE`, con sesiones de un paciente activo. Propuesta: no se importan y la simulación las lista (RN-26); si alguna debe entrar, se enlaza en `BASE`. ¿Son historial antiguo o falta el enlace?
 10. **Un activo que no puede resolverse.** Propuesta: `--apply` sigue bloqueado para todos hasta resolverlo, porque la entrega son los 28 completos. Alternativa: cargar los demás y listar el pendiente, con el riesgo de dar por completa una carga parcial.
 11. **Títulos de columna reales. CERRADA (2026-12-30).** Respondida con la lectura del Excel: ver "Estructura real del Excel". Las dos columnas que faltaban son `SESIÓN` (A) y `DIA` (C); en `BASE`, el código no tiene título y no se usa, y el paquete es `PAQUETE`.
 
+Nuevas (2026-12-30). La 18 afecta a la Fase 2, igual que las 1, 3 y 6; las demás, a la 2B, la 2C o la 2D.
+
+12. **Pago (2B y 2C).** ¿Basta con que recepción confirme «Pago verificado» para guardar? Propuesta: RN-31, sin importe, medio ni comprobante. Consecuencia: queda quién lo confirmó y cuándo, pero la app no sabe cuánto se pagó ni qué cuota falta; depende de lo que declare recepción. De las reservas importadas no se sabe si estaban pagadas. Alternativa: esperar al módulo de pagos (INC-07), lo que retrasa la copia del Excel.
+13. **Quién escribe el estado y el horario de una cita (2C). Por acordar con horarios.** Que la asistencia es de horarios ya está decidido. Propuesta: la tabla de RN-38 (pacientes crea en `pending`; horarios escribe `attended`, `missed` y la vuelta a `pending`; los otros tres quedan solo en lo importado) y que pacientes escriba siempre fecha y hora, también al aceptarse una solicitud de cambio (RN-17). Consecuencias: corregir una cita con asistencia confirmada pide dos pasos, y hasta que horarios entregue la asistencia ninguna cita de la app puede pasar de pendiente; por eso la copia la espera.
+14. **Borrar o anular (2B y 2C).** El pedido no lo menciona. Propuesta: no incluirlo. Consecuencia: un paquete o cita creados por error solo se corrigen editándolos, y una cancelación con aviso no tiene estado propio: su horario sigue ocupado hasta cambiarle la fecha. Añadir "anulada" cambia el esquema: conviene decidirlo antes de escribir la 0017.
+15. **Sesión grupal (2D).** Pareja y familia ya están decididas: una cita compartida (DEC-21, RN-42). Falta la grupal, cuyos participantes y cobro siguen abiertos (#6). Propuesta: una cita por paciente, cada una en su paquete y marcada (RN-43). Consecuencia: cada uno consume y paga lo suyo. Alternativa: una sola cita con participantes, como en pareja; entonces solo consumiría el paquete del titular. Relacionada con la 4.
+16. **Duración (2C).** ¿Sirve elegir entre 40, 60 y 80 minutos, con 40 propuesto, y dejar en 40 todas las importadas? Propuesta: sí (RN-41). Consecuencias: recepción debe cambiarla a mano cuando no sea 40; una importada que dure más ocupará de menos en la agenda hasta corregirla. La simulación del Excel sigue listando solo cruces a la misma hora (RN-16): los solapes parciales importados no se avisan. Alternativa: duración fija por servicio, que exige decidir #7.
+17. **Servicio del paquete (2B).** La tabla no guarda el servicio contratado. Propuesta: mostrar las terapias de sus citas, como texto y sin vínculo al catálogo (RN-08). Consecuencia: un paquete nuevo sin citas no dice qué servicio es. Guardarlo cambia el esquema: conviene decidirlo antes de escribir la 0017.
+18. **Notas y personal que también es psicólogo (Fase 2).** Propuesta: ocultárselas (RN-39), por la regla de que el psicólogo no las ve. Consecuencia: si quien atiende recepción tiene esa marca, no podrá leer ni escribir notas. Es la pregunta 58 de horarios, aún sin decidir.
+19. **Citas en serie (2C).** Propuesta: crear una por una; la serie recurrente (DEC-30) es de INC-04B. Consecuencia: un paquete de 8 requiere 8 altas.
+20. **Horario del psicólogo (2C).** Propuesta: no comprobar si envió esa disponibilidad, porque su alcance frente a DEC-26 sigue sin decidir. Consecuencia: se puede reservar fuera de su horario.
+21. **Participantes (2D).** ¿Basta con guardar quiénes participan, hasta 9 además del titular, sin su rol ni si es pareja o familia? Propuesta: sí (RN-42); el 9 es un tope técnico, sin fuente. Consecuencias: la cita se ve solo en el cronograma del titular, no en el de los demás; y si el Excel trae la misma sesión en las hojas de dos pacientes, quedan dos citas que no se pueden unir, porque no hay borrado (pregunta 14).
+
 ## Definition of Done
 
 Fase 1B: además de lo siguiente, la salida de consola de AC-33 consta en el veredicto y la migración 0014 conserva su huella. Cerrar la fase no autoriza `--apply` sobre la base real.
+
+Fases 2 a 2D: 0014 conserva su huella, y ninguna autoriza migrar, desplegar ni copiar el Excel. La copia única espera a la Fase 2D, con las pruebas en base desechable de todas las fases ejecutadas, y a las citas y la asistencia de horarios (RN-28).
 
 AC de la fase con evidencia en el veredicto del reviewer; lo no ejecutado de la matriz figura como NO EJECUTADO con su motivo.
