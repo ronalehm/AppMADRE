@@ -1,10 +1,19 @@
 import type { z } from "zod";
-import type { DOC_TYPES, findPatientSchema, listPatientsSchema, registerPatientSchema } from "../schemas/patients.schema";
+import type {
+  DOC_TYPES,
+  createPackageSchema,
+  findPatientSchema,
+  listPatientsSchema,
+  registerPatientSchema,
+  updatePackageSchema,
+} from "../schemas/patients.schema";
 
 export type DocumentType = (typeof DOC_TYPES)[number];
 export type FindPatientInput = z.output<typeof findPatientSchema>;
 export type RegisterPatientInput = z.output<typeof registerPatientSchema>;
 export type ListPatientsInput = z.output<typeof listPatientsSchema>;
+export type CreatePackageInput = z.output<typeof createPackageSchema>;
+export type UpdatePackageInput = z.output<typeof updatePackageSchema>;
 
 // RN-07: no contact data.
 export type Patient = {
@@ -18,13 +27,17 @@ export type Patient = {
   classification: "minor" | "adult" | null; // derived
 };
 
+// Rejections the user can solve; any other failure only has the message.
+export type FailureReason = "stale" | "paymentRequired" | "totalBelowSessions";
+
 export type Failure = {
   ok: false;
   error: string;
-  fieldErrors?: Partial<Record<keyof RegisterPatientInput, string>>;
+  reason?: FailureReason;
+  fieldErrors?: Partial<Record<keyof RegisterPatientInput | keyof CreatePackageInput, string>>;
 };
 
-export type PatientsPage<Row extends Patient = Patient> = {
+export type PatientsPage<Row extends Patient> = {
   rows: Row[];
   total: number;
   page: number;
@@ -67,5 +80,6 @@ export type SchedulePackage = {
   billing: PackageBilling;
   totalSessions: number | null;
   frequencyPerWeek: number | null;
+  version: string; // md5 of the package row, sent back when saving (RN-36)
   sessions: ScheduleSession[];
 };

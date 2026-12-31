@@ -58,6 +58,38 @@ export const patientScheduleSchema = z.strictObject({ patientId: patientIdField 
 
 export const completeBirthDateSchema = z.strictObject({ patientId: patientIdField, birthDate: birthDateField });
 
+const intInRange = (max: number, error: string) => z.int(error).min(1, error).max(max, error);
+
+// RN-32. `source` is never an input. A missing confirmation reaches the payment rule as false (RN-31).
+const packageFields = {
+  billing: z.enum(["package", "per_session"], "Elige una modalidad."),
+  totalSessions: intInRange(999, "El total debe ser un número entero de 1 a 999.").nullable(),
+  frequencyPerWeek: intInRange(99, "La frecuencia semanal debe ser un número entero de 1 a 99.").nullable(),
+  paymentVerified: z.boolean("La confirmación de pago no es válida.").default(false),
+};
+
+function checkTotal(
+  { billing, totalSessions }: { billing: "package" | "per_session"; totalSessions: number | null },
+  ctx: z.RefinementCtx,
+) {
+  if ((billing === "package") === (totalSessions !== null)) return;
+  const message = billing === "package" ? "Escribe el total de sesiones." : "Un paquete por sesión no lleva total.";
+  ctx.addIssue({ code: "custom", path: ["totalSessions"], message });
+}
+
+export const createPackageSchema = z
+  .strictObject({ patientId: patientIdField, ...packageFields })
+  .superRefine(checkTotal);
+
+// RN-36: `version` is the md5 of the row as it was loaded. The patient is read from the package.
+export const updatePackageSchema = z
+  .strictObject({
+    packageId: z.uuid("El paquete no es válido."),
+    version: z.string("La versión no es válida.").regex(/^[0-9a-f]{32}$/, "La versión no es válida."),
+    ...packageFields,
+  })
+  .superRefine(checkTotal);
+
 // RN-12: NFC first, then single spaces and trim; the limit counts the normalized term.
 export const listPatientsSchema = z.strictObject({
   q: z

@@ -1,7 +1,13 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { findPatientSchema, listPatientsSchema, registerPatientSchema } from "./patients.schema";
+import {
+  createPackageSchema,
+  findPatientSchema,
+  listPatientsSchema,
+  registerPatientSchema,
+  updatePackageSchema,
+} from "./patients.schema";
 
 afterEach(() => vi.useRealTimers());
 
@@ -143,5 +149,75 @@ describe("list input (RN-12)", () => {
   it("rejects a term that is not text and an extra field", () => {
     expect(list({ q: 1 }).success).toBe(false);
     expect(list({ phone: "x" }).success).toBe(false);
+  });
+});
+
+describe.each([
+  ["createPackageSchema", createPackageSchema, { patientId: "3f2b8a64-1c1e-4b1a-9a57-2d6f0c9b7e11" }],
+  [
+    "updatePackageSchema",
+    updatePackageSchema,
+    { packageId: "3f2b8a64-1c1e-4b1a-9a57-2d6f0c9b7e11", version: "0123456789abcdef0123456789abcdef" },
+  ],
+] as const)("%s (RN-32, AC-37)", (_name, schema, ids) => {
+  const input = { ...ids, billing: "package", totalSessions: 8, frequencyPerWeek: 2, paymentVerified: true };
+  const parse = (changes: Record<string, unknown> = {}) => schema.safeParse({ ...input, ...changes });
+  const paths = (changes: Record<string, unknown>) => parse(changes).error?.issues.map((issue) => issue.path.join("."));
+
+  it.each([
+    {},
+    { totalSessions: 1, frequencyPerWeek: 1 },
+    { totalSessions: 999, frequencyPerWeek: 99 },
+    { frequencyPerWeek: null },
+    { billing: "per_session", totalSessions: null },
+  ])("accepts %j", (changes) => {
+    expect(parse(changes).data).toEqual({ ...input, ...changes });
+  });
+
+  it.each([
+    [{ totalSessions: null }, "totalSessions"],
+    [{ billing: "per_session" }, "totalSessions"],
+    [{ totalSessions: 0 }, "totalSessions"],
+    [{ totalSessions: 1000 }, "totalSessions"],
+    [{ totalSessions: 1.5 }, "totalSessions"],
+    [{ totalSessions: "8" }, "totalSessions"],
+    [{ totalSessions: undefined }, "totalSessions"],
+    [{ frequencyPerWeek: 0 }, "frequencyPerWeek"],
+    [{ frequencyPerWeek: 100 }, "frequencyPerWeek"],
+    [{ frequencyPerWeek: 1.5 }, "frequencyPerWeek"],
+    [{ frequencyPerWeek: "2" }, "frequencyPerWeek"],
+    [{ billing: "monthly" }, "billing"],
+    [{ paymentVerified: "true" }, "paymentVerified"],
+  ])("rejects %j", (changes, field) => {
+    expect(paths(changes)).toEqual([field]);
+  });
+
+  it.each(["source", "status", "createdAt", "notes"])("rejects the unknown key %s", (key) => {
+    expect(parse({ [key]: "x" }).success).toBe(false);
+  });
+
+  // AC-38: a direct call without the confirmation must reach the payment rule, not fail as malformed.
+  it("reads a missing payment confirmation as not verified", () => {
+    expect(parse({ paymentVerified: undefined }).data).toMatchObject({ paymentVerified: false });
+    expect(parse({ paymentVerified: false }).data).toMatchObject({ paymentVerified: false });
+  });
+
+  it.each(Object.keys(ids))("rejects a missing or malformed %s", (key) => {
+    expect(paths({ [key]: undefined })).toEqual([key]);
+    expect(paths({ [key]: "x" })).toEqual([key]);
+  });
+});
+
+describe("package ownership (RN-32)", () => {
+  it("never takes the patient from the client when editing", () => {
+    const result = updatePackageSchema.safeParse({
+      patientId: "3f2b8a64-1c1e-4b1a-9a57-2d6f0c9b7e11",
+      packageId: "3f2b8a64-1c1e-4b1a-9a57-2d6f0c9b7e11",
+      version: "0123456789abcdef0123456789abcdef",
+      billing: "per_session",
+      totalSessions: null,
+      frequencyPerWeek: null,
+    });
+    expect(result.success).toBe(false);
   });
 });

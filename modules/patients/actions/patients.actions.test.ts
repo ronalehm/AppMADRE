@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   list: vi.fn(),
   complete: vi.fn(),
   schedule: vi.fn(),
+  createPackage: vi.fn(),
+  updatePackage: vi.fn(),
 }));
 
 // Real getActor and `can` over mocked Clerk and database; real schemas; mocked services.
@@ -21,14 +23,20 @@ vi.mock("../services/patients.service", () => ({
   listPatients: mocks.list,
   completeBirthDate: mocks.complete,
 }));
-vi.mock("../services/packages.service", () => ({ getPatientSchedule: mocks.schedule }));
+vi.mock("../services/packages.service", () => ({
+  getPatientSchedule: mocks.schedule,
+  createPackage: mocks.createPackage,
+  updatePackage: mocks.updatePackage,
+}));
 
 import {
   completeBirthDateAction,
+  createPackageAction,
   findPatientAction,
   getPatientScheduleAction,
   listPatientsAction,
   registerPatientAction,
+  updatePackageAction,
 } from "./patients.actions";
 
 const GENERIC = "No se pudo completar la acción. Inténtalo de nuevo.";
@@ -44,6 +52,11 @@ const COMPLETION = { patientId: PATIENT_ID, birthDate: "2015-03-02" };
 const SCHEDULE = [
   { id: "package-1", imported: true, billing: "package", totalSessions: 8, frequencyPerWeek: null, sessions: [] },
 ];
+
+const TERMS = { billing: "package", totalSessions: 8, frequencyPerWeek: null, paymentVerified: true };
+const CREATION = { patientId: PATIENT_ID, ...TERMS };
+const UPDATE = { packageId: "33333333-3333-4333-8333-333333333333", version: "0123456789abcdef0123456789abcdef", ...TERMS };
+const TOTAL_ERROR = { totalSessions: "El total debe ser un número entero de 1 a 999." };
 
 const DOCUMENT_ERROR = { docNumber: "El DNI tiene 8 dígitos." };
 
@@ -88,6 +101,22 @@ const ACTIONS = [
     invalid: { ...COMPLETION, birthDate: "2999-01-01" },
     fieldErrors: { birthDate: "La fecha no puede ser futura." },
   },
+  {
+    name: "createPackageAction",
+    action: createPackageAction,
+    input: CREATION,
+    service: mocks.createPackage,
+    invalid: { ...CREATION, totalSessions: 1000 },
+    fieldErrors: TOTAL_ERROR,
+  },
+  {
+    name: "updatePackageAction",
+    action: updatePackageAction,
+    input: UPDATE,
+    service: mocks.updatePackage,
+    invalid: { ...UPDATE, totalSessions: 1000 },
+    fieldErrors: TOTAL_ERROR,
+  },
 ];
 
 function signInAs(role: string, { status = "active", isPsychologist = false } = {}) {
@@ -108,6 +137,8 @@ beforeEach(() => {
   mocks.list.mockResolvedValue(PAGE);
   mocks.complete.mockResolvedValue(PATIENT);
   mocks.schedule.mockResolvedValue(SCHEDULE);
+  mocks.createPackage.mockResolvedValue(null);
+  mocks.updatePackage.mockResolvedValue(null);
 });
 
 afterEach(() => logged.mockRestore());
@@ -339,6 +370,36 @@ describe.each(ACTIONS)("$name failures (AC-14)", ({ name, action, input, service
 
     expect(await action(input)).toEqual({ ok: false, error: GENERIC });
     expect(logged.mock.calls).toEqual([[`${name} failed`, { code: "57P01" }]]);
+    expect(service).not.toHaveBeenCalled();
+  });
+});
+
+describe.each([
+  { name: "createPackageAction", action: createPackageAction, input: CREATION, service: mocks.createPackage },
+  { name: "updatePackageAction", action: updatePackageAction, input: UPDATE, service: mocks.updatePackage },
+])("$name (AC-36, AC-38 to AC-41)", ({ action, input, service }) => {
+  it("passes the input with the actor of the session", async () => {
+    expect(await action(input)).toEqual({ ok: true });
+    expect(service).toHaveBeenCalledWith(input, ACTOR_ID);
+  });
+
+  it("sends a missing payment confirmation as not given", async () => {
+    await action({ ...input, paymentVerified: undefined });
+    expect(service).toHaveBeenCalledWith({ ...input, paymentVerified: false }, ACTOR_ID);
+  });
+
+  it.each([
+    ["stale", "El registro cambió mientras tanto. Vuelve a abrir el cronograma."],
+    ["paymentRequired", "Confirma que el pago fue verificado en recepción."],
+    ["totalBelowSessions", "El total no puede ser menor que las citas no reprogramadas del paquete."],
+  ])("returns the reason %s with its message", async (reason, error) => {
+    service.mockResolvedValue(reason);
+    expect(await action(input)).toEqual({ ok: false, error, reason });
+    expect(logged).not.toHaveBeenCalled();
+  });
+
+  it("does not accept source (AC-37)", async () => {
+    expect(await action({ ...input, source: "hoja#1" })).toEqual({ ok: false, error: GENERIC });
     expect(service).not.toHaveBeenCalled();
   });
 });

@@ -163,3 +163,62 @@ Nota: este resumen no autoriza cambios, merge ni despliegue.
 - Sí: Producto (Ronald) acepta la Fase 2 en el commit `f3a713704c69bc15f3634ad0a09a405436da1bb4`.
 - El 31/12/2026 se registra que Ronald mantiene la aceptación con la excepción de aislamiento: la condición 4 del gate no se cumplió.
 - Esta aceptación vale para ese commit. No autoriza cambios, merge ni despliegue.
+
+# Fase 2B: crear y editar paquetes
+
+## Portada
+
+- Iniciativa: patients-history, Fase 2B (spec patients-history)
+- Estado: prueba PRELIMINAR, antes del PR. No es la UAT formal, no otorga un PASS definitivo y no habilita el merge
+- **UAT formal: obligatoria y PENDIENTE**
+- alcance: preliminar
+- PR: todavía no existe
+- Rama: `feat/madre-patients-history-2b`
+- Versión probada: árbol de trabajo sin commit, con base en `9c5e70a`
+- URL probada: http://localhost:3000/dashboard/patients
+- Fecha: 31/12/2026
+- Quién probó: Ronald (usuario)
+- Anotación del entorno: `docs/evidence/environment.md` (sin anotación vigente)
+
+## Registro UAT compacto
+
+Entorno: local, http://localhost:3000. Host de la base usada: sin dato. alcance: preliminar.
+
+Verificación de código (una vez por ronda y funcionalidad): sin dato.
+
+### Pruebas
+
+#### Automatizadas
+
+Ejecutadas por el reviewer, con las variables de base de datos reemplazadas por valores inaccesibles. Resultado: APROBADO en 1 ciclo.
+
+| Prueba | Tipo | Estado de resultado | Versión | Qué validó | Conclusión de impacto ante commit nuevo |
+|---|---|---|---|---|---|
+| Suite vitest (reviewer) | automatizada | PASS (2340 pasan, 7 omitidas) | preliminar, 31/12/2026, base `9c5e70a` | Suite completa | Se evalúa cuando exista el commit |
+| Lint y build (reviewer) | automatizada | PASS | preliminar, 31/12/2026, base `9c5e70a` | Lint y build | Se evalúa cuando exista el commit |
+
+Estado de ciclo de vida: 1. resultado automatizado.
+
+#### Manuales
+
+| Prueba | Tipo | Estado de resultado | Versión | Qué validó el usuario | Conclusión de impacto ante commit nuevo |
+|---|---|---|---|---|---|
+| Crear paquete | manual | PASS preliminar | preliminar, 31/12/2026, base `9c5e70a` | Paquete de 8 sesiones con el pago verificado: el cronograma muestra «0 / 8 usadas», «1 por semana» y «Sin citas registradas» | Se evalúa cuando exista el commit |
+| Editar paquete | manual | PASS preliminar | preliminar, 31/12/2026, base `9c5e70a` | Al cambiar el total a 10, muestra «0 / 10 usadas» | Se evalúa cuando exista el commit |
+| Historial de cambios | manual (consulta SQL sobre `patient_changes`) | PASS preliminar | preliminar, 31/12/2026, base `9c5e70a` | 3 filas, cada una con autor y hora: dos altas (total 8, dos pacientes y dos paquetes distintos) y una edición (total 10) del segundo paquete; `paymentVerified` verdadero en las tres | Se evalúa cuando exista el commit |
+
+Estado de ciclo de vida: 2. resultado manual confirmado (preliminar).
+
+### No probado contra una base real
+
+- Edición concurrente sobre datos desactualizados (`stale`).
+- Total menor que las sesiones registradas (`totalBelowSessions`).
+- Escrituras simultáneas.
+- Reversión de la operación cuando falla la escritura del historial.
+
+### Sugerencias abiertas del reviewer
+
+Sugerencias técnicas, no observaciones UAT:
+
+- Un paquete importado con más sesiones que su total no permite cambiar ni siquiera la frecuencia sin subir el total.
+- El mock de `patients.service.test.ts` se cambió fuera del plan (se agregó `imported: true`).

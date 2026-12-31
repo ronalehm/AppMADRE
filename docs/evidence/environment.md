@@ -2,7 +2,30 @@
 
 Anotación del entorno según `docs/SETUP.md`, «UAT y cambios solicitados», párrafo «Entorno».
 
-> **Sin anotación vigente (corrección registrada el 31/12/2026).** `ep-noisy-pond-b6hasb2o.c-2.sa-east-1.aws.neon.tech` es la base de **producción**, y desde la carga del Excel contiene datos personales y de salud reales de menores. No se usa para desarrollo, pruebas ni UAT. La próxima ronda exige un entorno aislado y una anotación nueva. Ver «Corrección: el host es producción (registro: 31/12/2026)». Las declaraciones previas se conservan como historia, marcadas donde quedó sustituido.
+> **Anotación vigente (31/12/2026), solo para el worktree `patients-history`.** Ver «Anotación vigente (31/12/2026)». Los demás worktrees siguen sin anotación vigente: sus `.env.local` están pendientes y sin verificar. `ep-noisy-pond-b6hasb2o.c-2.sa-east-1.aws.neon.tech` es la base de **producción**, y desde la carga del Excel contiene datos personales y de salud reales de menores. No se usa para desarrollo, pruebas ni UAT. Ver «Corrección: el host es producción (registro: 31/12/2026)». Las declaraciones previas se conservan como historia, marcadas donde quedó sustituido.
+
+## Anotación vigente (31/12/2026)
+
+Alcance: solo el worktree `patients-history`.
+
+| Campo | Valor |
+|---|---|
+| Quién | Ronald |
+| Cuándo | 31/12/2026 |
+| Servicios validados | Clerk (instancia Development) y Neon (rama `pruebas`) |
+| Resultado | Prueba preliminar de la Fase 2B superada (crear y editar paquete), con las filas de historial confirmadas. Alcance: preliminar |
+| Aislamiento declarado | Aisladas de producción y solo con datos inventados (texto textual abajo) |
+
+Declaración textual del usuario en el chat:
+
+> «Confirmo que la rama pruebas de Neon y Clerk Development están aisladas de producción y solo tienen datos inventados. Ronald, 31/12.»
+
+- Clerk: `grep -c pk_test_ .env.local` devolvió 1, ejecutado por el usuario.
+- Neon: `grep -c ep-noisy-pond .env.local` devolvió 0, ejecutado por el usuario. Host: sin dato.
+- No verificado en los paneles de Neon ni de Clerk por un agente.
+- Si cambia la configuración (variables de entorno, credenciales, conexión o rama de base de datos, o instancia de un servicio), hay que revalidar y actualizar esta anotación.
+
+## Anotación de montaje (histórica)
 
 Declaración de Oztacen: «Clerk y Neon validados al montar el proyecto».
 
@@ -87,15 +110,35 @@ Pacientes con fallo (sin cambios): 0
 
 ## Pendientes del entorno (31/12/2026)
 
-Sin confirmar:
+Actualizado tras «Rama `pruebas` y estado de producción» y «Anotación vigente (31/12/2026)»:
 
 | Pendiente | Estado |
 |---|---|
-| Creación de la rama de Neon `pruebas`, y si fue anterior a la carga | PENDIENTE · Ronald |
-| Paso de los `.env.local` de los worktrees a esa rama | PENDIENTE · Ronald |
-| Borrado de los demás pacientes inventados | PENDIENTE · Ronald |
+| Creación de la rama de Neon `pruebas`, y si contenía la carga del Excel | La rama existe y antes de migrarla no contenía la carga (error 42P01 en `patient_packages`), según el usuario |
+| Paso de los `.env.local` de los worktrees a esa rama | Este worktree: ya no menciona `ep-noisy-pond`; host nuevo sin dato. Demás worktrees: PENDIENTE · Ronald |
+| Declaración de aislamiento para la próxima ronda | Este worktree: HECHO, declarada por Ronald el 31/12/2026 (no verificada en los paneles). Demás worktrees: PENDIENTE (no verificado) · Ronald. Antes: PENDIENTE |
+| Confirmación de la instancia Development de Clerk | Este worktree: HECHO, `grep -c pk_test_` devolvió 1 y declaración de Ronald (no verificada en el panel). Demás worktrees: PENDIENTE (no verificado) · Ronald. Antes: PENDIENTE |
+| Borrado de los demás pacientes inventados | HECHO: 6 pacientes de muestra y sus registros de admisión, según el usuario. Antes: PENDIENTE |
 | Retiro del acceso de las cuentas de prueba | PENDIENTE · Ronald |
 | Instancia de Clerk de producción | PENDIENTE · Ronald |
 | Limpieza de horarios y plantillas inventados | PENDIENTE · horarios |
 
-Si la rama `pruebas` se creó después de la carga, puede contener una copia de los datos reales: hay que comprobarlo antes de anotarla como entorno aislado.
+Hay anotación de entorno vigente solo para el worktree `patients-history`. En los demás worktrees, una ronda sigue exigiendo los puntos pendientes de aislamiento.
+
+## Rama `pruebas` y estado de producción (registro: 31/12/2026)
+
+Fuente: lo dicho y la salida pegada por el usuario en el chat. No verificado en el panel de Neon por un agente. Esta sección no es una anotación de entorno válida.
+
+### Rama `pruebas`
+
+- El `.env.local` de este worktree ya no menciona `ep-noisy-pond`: `grep -c` devolvió 0, ejecutado por el usuario.
+- Antes de migrar, `patient_packages` no existía en la rama `pruebas` (error 42P01), por lo que no contenía la carga del Excel.
+- Salida de `npm run db:migrate`, ejecutado por el usuario: `SKIP` de `0001` a `0010`, `OK` en `0011_availability.sql` y `OK` en `0014_patient_packages.sql`.
+- Host: sin dato.
+- La migración 0012 no está entre las de esta rama de código.
+
+### Producción
+
+- Según el usuario, ahora solo tiene pacientes reales: 27 pacientes, 56 paquetes y 957 citas.
+- 6 pacientes de muestra y sus registros de admisión se borraron con SQL por orden del usuario.
+- La migración 0012 está aplicada en producción y `admission_patients` referencia a `patients`.

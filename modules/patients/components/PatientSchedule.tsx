@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
-import { X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -10,8 +10,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { cn } from "@/lib/utils";
 import { getPatientScheduleAction } from "../actions/patients.actions";
 import type { Patient, SchedulePackage, ScheduleSession, SessionStatus } from "../types/patients.types";
-import { countUsedSessions, packagesInProgress } from "../utils/packageRules";
-import { MISSING_VALUE } from "./PatientSummary";
+import { countUsedSessions, packagesInProgress, usageText } from "../utils/packageRules";
+import { PackageFormDialog } from "./PackageFormDialog";
+import { formatDate, MISSING_VALUE } from "./PatientSummary";
 
 const GENERIC_ERROR = "No se pudo completar la acción. Inténtalo de nuevo.";
 
@@ -26,19 +27,16 @@ const STATUS_LABELS: Record<SessionStatus, string> = {
 
 type Schedule = Awaited<ReturnType<typeof getPatientScheduleAction>>;
 
-// The date is YYYY-MM-DD text; reordering it avoids any time zone shift.
-const formatDate = (date: string) => date.split("-").reverse().join("/");
-
 function packageTitle({ billing, totalSessions }: SchedulePackage): string {
   if (billing === "per_session") return "Por sesión";
   if (totalSessions === null) return MISSING_VALUE;
   return `${totalSessions} ${totalSessions === 1 ? "sesión" : "sesiones"}`;
 }
 
-function usageText({ billing, totalSessions, sessions }: SchedulePackage): string {
-  const used = countUsedSessions(sessions);
-  if (billing === "per_session" || totalSessions === null) return `${used} ${used === 1 ? "usada" : "usadas"}`;
-  return `${used} / ${totalSessions} usadas`;
+// A package billed per session shows no total.
+function packageUsage({ billing, totalSessions, sessions }: SchedulePackage): string {
+  const total = billing === "per_session" ? null : totalSessions;
+  return usageText({ totalSessions: total, used: countUsedSessions(sessions) });
 }
 
 function sessionCells(session: ScheduleSession, notesHidden: boolean) {
@@ -111,11 +109,15 @@ function PackageSection({
   number,
   inProgress,
   notesHidden,
+  editDisabled,
+  onEdit,
 }: {
   item: SchedulePackage;
   number: number;
   inProgress: boolean;
   notesHidden: boolean;
+  editDisabled: boolean;
+  onEdit: () => void;
 }) {
   const titleId = useId();
 
@@ -126,10 +128,21 @@ function PackageSection({
           {`Paquete ${number}: ${packageTitle(item)}`}
         </h3>
         {inProgress ? <Badge>En curso</Badge> : null}
-        <span className="text-[13px] text-muted-foreground">{usageText(item)}</span>
+        <span className="text-[13px] text-muted-foreground">{packageUsage(item)}</span>
         {item.frequencyPerWeek !== null ? (
           <span className="text-[13px] text-muted-foreground">{`${item.frequencyPerWeek} por semana`}</span>
         ) : null}
+        <Button
+          variant="outline"
+          size="sm"
+          className="ml-auto"
+          aria-label={`Editar paquete ${number}`}
+          disabled={editDisabled}
+          focusableWhenDisabled
+          onClick={onEdit}
+        >
+          Editar
+        </Button>
       </div>
       {item.sessions.length > 0 ? (
         <SessionsTable sessions={item.sessions} notesHidden={notesHidden} labelledBy={titleId} />
@@ -141,22 +154,31 @@ function PackageSection({
 }
 
 // Mounted on each open, so it always starts by loading the current schedule.
-function ScheduleContent({ patientId }: { patientId: string }) {
-  const [result, setResult] = useState<Schedule | null>(null);
+function ScheduleContent({ patientId, onSaved }: { patientId: string; onSaved: () => void }) {
+  const [loaded, setLoaded] = useState<{ result: Schedule; request: number } | null>(null);
+  const [request, setRequest] = useState(0);
+  // The package stays while the form animates out; without one, the form creates.
+  const [form, setForm] = useState<{ open: boolean; item?: SchedulePackage }>({ open: false });
 
   useEffect(() => {
     let active = true;
     getPatientScheduleAction({ patientId })
       .catch(() => ({ ok: false as const, error: GENERIC_ERROR }))
-      .then((next) => {
-        if (active) setResult(next);
+      .then((result) => {
+        if (active) setLoaded({ result, request });
       });
     return () => {
       active = false;
     };
-  }, [patientId]);
+  }, [patientId, request]);
 
-  if (!result) {
+  // Also after a cancel: a `stale` rejection leaves the schedule on screen out of date (RN-36).
+  function onFormOpenChange(open: boolean) {
+    setForm((current) => ({ ...current, open }));
+    if (!open) setRequest((current) => current + 1);
+  }
+
+  if (!loaded) {
     return (
       <div role="status" className="grid gap-3">
         <span className="sr-only">Cargando cronograma…</span>
@@ -165,6 +187,7 @@ function ScheduleContent({ patientId }: { patientId: string }) {
       </div>
     );
   }
+  const { result } = loaded;
   if (!result.ok) {
     return (
       <p role="alert" className="text-destructive">
@@ -174,12 +197,24 @@ function ScheduleContent({ patientId }: { patientId: string }) {
   }
 
   const { packages, notesHidden } = result;
-  if (packages.length === 0) return <p className="py-8 text-center text-muted-foreground">Sin cronograma</p>;
-
   const inProgress = packagesInProgress(packages);
+  // Until the reload answers, the versions on screen may be old ones.
+  const reloading = loaded.request !== request;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
-      {notesHidden ? <p className="text-[13px] text-muted-foreground">Notas ocultas</p> : null}
+      <Button
+        variant="outline"
+        size="sm"
+        className="justify-self-end"
+        disabled={reloading}
+        focusableWhenDisabled
+        onClick={() => setForm({ open: true })}
+      >
+        <Plus aria-hidden />
+        Nuevo paquete
+      </Button>
+      {packages.length === 0 ? <p className="py-8 text-center text-muted-foreground">Sin cronograma</p> : null}
+      {notesHidden && packages.length > 0 ? <p className="text-[13px] text-muted-foreground">Notas ocultas</p> : null}
       {packages.map((item, index) => (
         <PackageSection
           key={item.id}
@@ -187,23 +222,35 @@ function ScheduleContent({ patientId }: { patientId: string }) {
           number={index + 1}
           inProgress={inProgress.includes(item)}
           notesHidden={notesHidden}
+          editDisabled={reloading}
+          onEdit={() => setForm({ open: true, item })}
         />
       ))}
+      <PackageFormDialog
+        open={form.open}
+        onOpenChange={onFormOpenChange}
+        patientId={patientId}
+        schedulePackage={form.item}
+        onSaved={onSaved}
+      />
     </div>
   );
 }
 
-// Read only (RN-13). Nothing about the patient goes to the URL.
+// Sessions are read only (RN-13); packages can be created and edited. Nothing about the patient goes to the URL.
 export function PatientSchedule({
   open,
   onOpenChange,
   patient,
   finalFocus,
+  onSaved,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   patient: Pick<Patient, "id" | "firstNames" | "lastNames"> | null;
   finalFocus: () => HTMLElement | null;
+  // A package was saved: what the caller shows about the patient is out of date.
+  onSaved: () => void;
 }) {
   const titleId = useId();
 
@@ -223,14 +270,14 @@ export function PatientSchedule({
           </DialogClose>
         </DialogHeader>
 
-        {/* Focusable so the keyboard can scroll it: there is no control inside. */}
+        {/* Focusable so the keyboard can scroll it: the sessions have no controls. */}
         <div
           role="region"
           aria-labelledby={titleId}
           tabIndex={0}
           className="min-h-0 flex-1 overflow-y-auto rounded-b-xl px-5 py-5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
         >
-          {patient ? <ScheduleContent key={patient.id} patientId={patient.id} /> : null}
+          {patient ? <ScheduleContent key={patient.id} patientId={patient.id} onSaved={onSaved} /> : null}
         </div>
       </DialogContent>
     </Dialog>

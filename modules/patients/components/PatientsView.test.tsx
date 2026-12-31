@@ -8,15 +8,25 @@ import type {
   ScheduleSession,
 } from "../types/patients.types";
 
-const { listPatientsAction, getPatientScheduleAction, completeBirthDateAction } = vi.hoisted(() => ({
+const {
+  listPatientsAction,
+  getPatientScheduleAction,
+  completeBirthDateAction,
+  createPackageAction,
+  updatePackageAction,
+} = vi.hoisted(() => ({
   listPatientsAction: vi.fn(),
   getPatientScheduleAction: vi.fn(),
   completeBirthDateAction: vi.fn(),
+  createPackageAction: vi.fn(),
+  updatePackageAction: vi.fn(),
 }));
 vi.mock("../actions/patients.actions", () => ({
   listPatientsAction,
   getPatientScheduleAction,
   completeBirthDateAction,
+  createPackageAction,
+  updatePackageAction,
 }));
 
 import { PatientsView } from "./PatientsView";
@@ -95,6 +105,7 @@ function schedulePackage(over: Partial<SchedulePackage> = {}): SchedulePackage {
     billing: "package",
     totalSessions: 8,
     frequencyPerWeek: null,
+    version: "v1",
     sessions: [session()],
     ...over,
   };
@@ -318,7 +329,8 @@ describe("PatientsView packages", () => {
   it("AC-09: a patient without packages shows Sin cronograma and no access to it", () => {
     render(<PatientsView initialPage={pageOf([UNO, patient({ ...DOS, packages: [summary()], hasPackages: true })])} />);
     const row = within(rowOf("Ejemplo, Prueba Uno"));
-    expect(row.getByRole("cell", { name: "Sin cronograma" })).toBeTruthy();
+    expect(row.getByText("Sin cronograma")).toBeTruthy();
+    expect(row.getByRole("button", { name: "Paquetes de Prueba Uno Ejemplo" })).toBeTruthy();
     expect(row.queryByRole("button", { name: /cronograma/i })).toBeNull();
     expect(screen.getByRole("button", { name: "Ver cronograma de Prueba Dos Ejemplo" })).toBeTruthy();
   });
@@ -345,7 +357,7 @@ describe("PatientsView schedule", () => {
       .slice(1)
       .map((row) => within(row).getAllByRole("cell").map((cell) => cell.textContent));
 
-  it("AC-10: shows every package read only, in progress or not, keeps the URL and returns focus", async () => {
+  it("AC-10: shows every package with its sessions read only, keeps the URL and returns focus", async () => {
     const url = window.location.href;
     getPatientScheduleAction.mockResolvedValue({
       ok: true,
@@ -383,7 +395,9 @@ describe("PatientsView schedule", () => {
       ["Por completar", "Por completar", "Por completar", "Reprogramada", "Por completar", "Por completar"],
     ]);
     expect(dialog.getAllByText("En curso")).toHaveLength(1);
-    expect(dialog.getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual(["Cerrar"]);
+    expect(dialog.getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? button.textContent)).toEqual(
+      ["Cerrar", "Nuevo paquete", "Editar paquete 1", "Editar paquete 2"],
+    );
     for (const role of ["textbox", "combobox", "checkbox", "switch"]) expect(dialog.queryByRole(role)).toBeNull();
     expect(window.location.href).toBe(url);
 
@@ -506,6 +520,106 @@ describe("PatientsView schedule", () => {
   });
 });
 
+describe("PatientsView package editing", () => {
+  beforeEach(() => {
+    listPatientsAction.mockReset();
+    getPatientScheduleAction.mockReset();
+    createPackageAction.mockReset().mockResolvedValue({ ok: true });
+    updatePackageAction.mockReset().mockResolvedValue({ ok: true });
+  });
+  afterEach(cleanup);
+
+  const scheduleOf = (...packages: SchedulePackage[]) => ({ ok: true, notesHidden: false, packages });
+  const WITH_PACKAGES = patient({ packages: [summary()], hasPackages: true });
+
+  async function open(name: string) {
+    const opener = screen.getByRole("button", { name });
+    opener.focus();
+    fireEvent.click(opener);
+    await flush();
+  }
+  const press = async (name: string) => {
+    fireEvent.click(screen.getByRole("button", { name }));
+    await flush();
+  };
+  const fill = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  const confirmPayment = () => fireEvent.click(screen.getByRole("switch", { name: "Pago verificado en recepción" }));
+
+  it("AC-36: creates the first package of a patient and refreshes the schedule and the list", async () => {
+    const SAVED_ROW = patient({ packages: [summary({ used: 0 })], hasPackages: true });
+    getPatientScheduleAction
+      .mockResolvedValueOnce(scheduleOf())
+      .mockResolvedValue(scheduleOf(schedulePackage({ imported: false, sessions: [] })));
+    listPatientsAction.mockResolvedValue(ok([SAVED_ROW]));
+    render(<PatientsView initialPage={pageOf([UNO])} />);
+    await open("Paquetes de Prueba Uno Ejemplo");
+    expect(within(screen.getByRole("dialog")).getByText("Sin cronograma")).toBeTruthy();
+
+    // Focused first, as a click does in a browser: the form gives the focus back to it.
+    await open("Nuevo paquete");
+    fill("Total de sesiones", "8");
+    confirmPayment();
+    await press("Guardar");
+
+    expect(createPackageAction.mock.calls).toEqual([
+      [{ patientId: "p1", billing: "package", totalSessions: 8, frequencyPerWeek: null, paymentVerified: true }],
+    ]);
+    expect(listPatientsAction.mock.calls).toEqual([[{ q: "", page: 1 }]]);
+    const dialog = within(screen.getByRole("dialog", { name: "Cronograma de Prueba Uno Ejemplo" }));
+    expect(dialog.getByRole("heading", { name: "Paquete 1: 8 sesiones" })).toBeTruthy();
+    expect(document.activeElement).toBe(dialog.getByRole("button", { name: "Nuevo paquete" }));
+
+    await press("Cerrar");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Ver cronograma de Prueba Uno Ejemplo" }));
+    expect(packagesOf("Ejemplo, Prueba Uno")).toEqual([["Paquete de 8 sesiones", "LENGUAJE", "0 / 8 usadas"]]);
+  });
+
+  it("AC-39: edits a package and reloads the schedule and the page on screen", async () => {
+    getPatientScheduleAction
+      .mockResolvedValueOnce(scheduleOf(schedulePackage()))
+      .mockResolvedValue(scheduleOf(schedulePackage({ frequencyPerWeek: 2, version: "v2" })));
+    listPatientsAction.mockResolvedValue(ok([WITH_PACKAGES], { total: 9, page: 2, pageCount: 2 }));
+    render(<PatientsView initialPage={pageOf([DOS], { total: 9, pageCount: 2 })} />);
+    await press("Página siguiente");
+    await open("Ver cronograma de Prueba Uno Ejemplo");
+
+    await press("Editar paquete 1");
+    fill("Frecuencia semanal (opcional)", "2");
+    await press("Guardar");
+
+    expect(updatePackageAction.mock.calls).toEqual([
+      [{ packageId: "k1", version: "v1", billing: "package", totalSessions: 8, frequencyPerWeek: 2 }],
+    ]);
+    expect(listPatientsAction.mock.calls).toEqual([[{ q: "", page: 2 }], [{ q: "", page: 2 }]]);
+    expect(getPatientScheduleAction).toHaveBeenCalledTimes(2);
+    expect(within(screen.getByRole("dialog")).getByText("2 por semana")).toBeTruthy();
+  });
+
+  it("AC-39: after a stale answer, reloads the schedule before the package can be edited again", async () => {
+    const error = "El registro cambió mientras tanto. Vuelve a abrir el cronograma.";
+    const reload = deferred();
+    getPatientScheduleAction.mockResolvedValueOnce(scheduleOf(schedulePackage())).mockReturnValue(reload.promise);
+    updatePackageAction.mockResolvedValueOnce({ ok: false, reason: "stale", error });
+    listPatientsAction.mockResolvedValue(ok([WITH_PACKAGES]));
+    render(<PatientsView initialPage={pageOf([WITH_PACKAGES])} />);
+    await open("Ver cronograma de Prueba Uno Ejemplo");
+
+    await press("Editar paquete 1");
+    await press("Guardar");
+    expect(screen.getByRole("alert").textContent).toBe(error);
+    await press("Cancelar");
+    expect(listPatientsAction).not.toHaveBeenCalled();
+
+    await press("Editar paquete 1");
+    expect(screen.queryByRole("heading", { name: "Editar paquete" })).toBeNull();
+
+    await act(async () => reload.resolve(scheduleOf(schedulePackage({ version: "v2" }))));
+    await press("Editar paquete 1");
+    await press("Guardar");
+    expect(updatePackageAction).toHaveBeenLastCalledWith(expect.objectContaining({ version: "v2" }));
+  });
+});
+
 describe("PatientsView birth date", () => {
   beforeEach(() => void completeBirthDateAction.mockReset());
   afterEach(cleanup);
@@ -602,6 +716,38 @@ describe("PatientsView birth date", () => {
     expect(within(screen.getByRole("dialog")).getAllByText("Por completar")).toHaveLength(2);
     await closeSheet();
     expect(screen.getByRole("cell", { name: "Por completar" })).toBeTruthy();
+  });
+
+  describe("AC-65: with a list load in progress", () => {
+    beforeEach(() => {
+      listPatientsAction.mockReset();
+      completeBirthDateAction.mockResolvedValue({ ok: true, patient: SAVED });
+    });
+
+    // Real timers: fake ones left behind break the focus handling of the sheet in later tests.
+    const afterSearchDelay = () => act(() => new Promise<void>((r) => setTimeout(r, 350)));
+    // The load was asked for before the date was saved, so it answers with the previous data.
+    const STALE = ok([NO_DATE, DOS], { total: 9, pageCount: 2 });
+
+    it.each([
+      ["a search", async () => (type("prueba"), await afterSearchDelay())],
+      ["a page change", () => click("Página siguiente")],
+    ])("keeps the saved age after %s answers with the previous data", async (_name, startLoad) => {
+      const pending = deferred();
+      listPatientsAction.mockReturnValue(pending.promise);
+      render(<PatientsView initialPage={pageOf([NO_DATE, DOS], { total: 9, pageCount: 2 })} />);
+      await startLoad();
+      await openSheet("Prueba Uno Ejemplo");
+      await save("2014-02-03");
+      await closeSheet();
+      await act(async () => pending.resolve(STALE));
+
+      expect(within(rowOf("Ejemplo, Prueba Uno")).getByRole("cell", { name: "12" })).toBeTruthy();
+      expect(packagesOf("Ejemplo, Prueba Uno")).toEqual([["Paquete de 8 sesiones", "LENGUAJE", "3 / 8 usadas"]]);
+      expect(screen.getByRole("table").closest("[aria-busy]")!.getAttribute("aria-busy")).toBe("false");
+      await openSheet("Prueba Uno Ejemplo");
+      expect(within(screen.getByRole("dialog")).getByText("12 años")).toBeTruthy();
+    });
   });
 
   const SAVED_NOTICE = "Fecha de nacimiento guardada.";
