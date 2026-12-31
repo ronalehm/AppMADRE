@@ -1,16 +1,15 @@
 "use client";
 
-import { Copy, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { useId, useRef, useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 import type { Interval, Schedule } from "../types/availability.types";
-import { removeBlock, sameBlock, updateBlock, WEEKDAYS } from "../utils/calendar";
+import { removeBlock, updateBlock, WEEKDAYS } from "../utils/calendar";
 import { addDays, dayLabel } from "../utils/weeks";
 
 const ERRORS = {
@@ -27,21 +26,19 @@ export type BlockEditorProps = {
   // The week on screen, and the block of it to edit. A block is identified by its value.
   schedule: Schedule;
   block: Interval;
-  // Monday of the week, to name the days.
+  // Monday of the week, to name the day of an overlap.
   weekStart: string;
-  // «Aplicar» with a valid change: the next week and the new value of the block. Called once.
+  // «Listo» with a valid change: the next week and the new value of the block. Called once.
   onChange: (schedule: Schedule, block: Interval) => void;
   // «Quitar»: the next week, without the block.
   onRemove: (schedule: Schedule) => void;
-  // «Copiar a…»: the owner opens the copy dialog for `block`.
-  onCopy: () => void;
-  // «Cancelar», Escape, a press outside, or «Aplicar» with nothing changed.
+  // Escape, a press outside, or «Listo» with nothing changed.
   onClose: () => void;
   // Opened with the keyboard: focus «Inicio». Otherwise no field takes the focus, so no time picker unfolds.
   focusStart?: boolean;
 };
 
-// Every edit of the grid, without dragging (RN-30). Open while mounted: exactly one callback is called, and on any
+// The hours of one turn, without dragging (RN-10): the day is the one that was touched. Open while mounted: exactly one callback is called, and on any
 // of them the owner stops rendering it and moves the focus, so every opening starts from the value of its block.
 export function BlockEditor({
   schedule,
@@ -49,7 +46,6 @@ export function BlockEditor({
   weekStart,
   onChange,
   onRemove,
-  onCopy,
   onClose,
   focusStart = false,
 }: BlockEditorProps) {
@@ -59,10 +55,6 @@ export function BlockEditor({
   const [draft, setDraft] = useState(block);
   const [error, setError] = useState<keyof typeof ERRORS>();
 
-  const days = WEEKDAYS.map((name, index) => ({
-    value: index + 1,
-    label: `${name} ${dayLabel(addDays(weekStart, index))}`,
-  }));
   const messageId = `${id}-error`;
 
   function edit(changes: Partial<Interval>) {
@@ -100,22 +92,6 @@ export function BlockEditor({
           onSubmit={apply}
           className="-mx-4 grid min-h-0 grid-cols-2 gap-3 overflow-y-auto px-4 py-1"
         >
-          <div className="col-span-2 flex flex-col gap-1">
-            <Label htmlFor={`${id}-day`}>Día</Label>
-            <Select items={days} value={draft.weekday} onValueChange={(next) => next && edit({ weekday: next })}>
-              <SelectTrigger id={`${id}-day`} className="w-full data-[size=default]:h-11">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {days.map((day) => (
-                  <SelectItem key={day.value} value={day.value} className="min-h-11">
-                    {day.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
           {(["start", "end"] as const).map((bound) => (
             <div key={bound} className="flex min-w-0 flex-col gap-1">
               <Label htmlFor={`${id}-${bound}`}>{bound === "start" ? "Inicio" : "Fin"}</Label>
@@ -135,29 +111,18 @@ export function BlockEditor({
 
           {error && (
             <p id={messageId} role="alert" className="col-span-2 text-sm text-destructive">
-              {ERRORS[error](days[draft.weekday - 1].label)}
+              {ERRORS[error](`${WEEKDAYS[block.weekday - 1]} ${dayLabel(addDays(weekStart, block.weekday - 1))}`)}
             </p>
           )}
         </form>
 
         <DialogFooter className="grid shrink-0 grid-cols-2 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:flex">
-          <Button type="button" variant="outline" className="h-11" onClick={() => onRemove(removeBlock(schedule, block))}>
+          <Button type="button" variant="outline" className="h-11 sm:mr-auto" onClick={() => onRemove(removeBlock(schedule, block))}>
             <Trash2 aria-hidden />
             Quitar
           </Button>
-          <Button
-            type="button"
-            variant="outline"
-            className="h-11 sm:mr-auto"
-            disabled={!sameBlock(draft, block)}
-            onClick={onCopy}
-          >
-            <Copy aria-hidden />
-            Copiar a…
-          </Button>
-          <DialogClose render={<Button type="button" variant="outline" className="h-11" />}>Cancelar</DialogClose>
           <Button type="submit" form={`${id}-form`} className="h-11">
-            Aplicar
+            Listo
           </Button>
         </DialogFooter>
       </DialogContent>

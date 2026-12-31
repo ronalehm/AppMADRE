@@ -1,12 +1,14 @@
 import "server-only";
 import { z } from "zod";
 import { getDb } from "@/lib/db";
-import { scheduleSchema } from "../schemas/availability.schema";
+import { scheduleSchema, templateSchema } from "../schemas/availability.schema";
 import type {
   Professional,
+  SaveTemplatesInput,
   SaveWeeksInput,
   Schedule,
   StoredWeek,
+  TemplateSet,
   WeekState,
 } from "../types/availability.types";
 import {
@@ -188,4 +190,78 @@ export async function saveWeeks(
   if (!result?.professional) throw new AvailabilityError(REJECTED);
   if (!result.fresh) throw new AvailabilityError(STALE_SCHEDULE);
   if (!result.allowed) throw new AvailabilityError(REJECTED);
+}
+
+// The set in force is the latest revision.
+export async function getTemplateSet(professionalId: string): Promise<TemplateSet | null> {
+  const sql = getDb();
+  const [row] = await sql`
+    select revision, templates, principal_id from availability_template_sets
+    where professional_id = ${professionalId} order by revision desc limit 1
+  `;
+  if (!row) return null;
+
+  return { revision: row.revision, templates: z.array(templateSchema).parse(row.templates), principalId: row.principal_id };
+}
+
+const withoutSunday = (intervals: unknown): Schedule =>
+  scheduleSchema.parse(intervals).filter(({ weekday }) => weekday <= 6);
+
+// RN-02: a hint from the habit, read only. Weeks left without hours once Sunday is dropped are no pattern.
+export async function getTemplateSuggestion(professionalId: string): Promise<Schedule | null> {
+  const sql = getDb();
+  const [rows, recurring] = await Promise.all([
+    sql`
+      select week_start::text as week_start, intervals from availability_weeks
+      where professional_id = ${professionalId} and status = 'submitted'
+      order by week_start desc limit 4
+    ` as unknown as Promise<Pick<WeekRow, "week_start" | "intervals">[]>,
+    getSchedule(professionalId),
+  ]);
+  const submitted = rows
+    .map((row) => ({
+      weekStart: row.week_start,
+      status: "submitted" as const,
+      intervals: withoutSunday(row.intervals),
+    }))
+    .filter((week) => week.intervals.length > 0);
+
+  // Every submitted week counts, the future ones included, so the reference week is the last possible one.
+  return getUsualSchedule("9999-12-31", submitted, withoutSunday(recurring))?.intervals ?? null;
+}
+
+// A single statement: the new revision with all the templates, only if the loaded one is still the last.
+// A simultaneous save passes that check and is then rejected by the primary key.
+export async function saveTemplates(
+  { professionalId, revision, templates, principalId }: SaveTemplatesInput,
+  actorId: string,
+): Promise<void> {
+  const sql = getDb();
+  let result;
+  try {
+    [result] = await sql`
+      with professional as (
+        select id from app_users where id = ${professionalId} and ${sql.unsafe(IS_PROFESSIONAL)}
+      ), previous as (
+        select coalesce(max(revision), 0) as revision from availability_template_sets
+        where professional_id = ${professionalId}
+      ), saved as (
+        insert into availability_template_sets (professional_id, revision, templates, principal_id, actor_id)
+        select professional.id, previous.revision + 1, ${JSON.stringify(templates)}::jsonb,
+          ${principalId}::uuid, ${actorId}::text
+        from professional, previous
+        where previous.revision = ${revision}::int
+      )
+      select exists (select 1 from professional) as professional,
+        previous.revision = ${revision}::int as fresh
+      from previous
+    `;
+  } catch (error) {
+    // unique_violation: the other save took this revision.
+    if ((error as { code?: unknown } | null)?.code === "23505") throw new AvailabilityError(STALE_SCHEDULE);
+    throw error;
+  }
+
+  if (!result?.professional) throw new AvailabilityError(REJECTED);
+  if (!result.fresh) throw new AvailabilityError(STALE_SCHEDULE);
 }

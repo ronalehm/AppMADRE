@@ -41,3 +41,31 @@ export const saveWeeksSchema = z
   })
   .refine(({ weeks }) => new Set(weeks.map((week) => week.weekStart)).size === weeks.length, "Hay semanas repetidas.")
   .refine(({ intent, weeks }) => intent !== "draft" || weeks.length === 1, "Un borrador admite una sola semana.");
+
+// A template needs at least one interval, and Sunday (7) is not worked.
+const templateIntervalsSchema = scheduleSchema
+  .refine((intervals) => intervals.length > 0, "La plantilla necesita al menos un turno.")
+  .refine((intervals) => intervals.every(({ weekday }) => weekday <= 6), "El domingo no se trabaja.");
+
+export const templateSchema = z.strictObject({
+  id: z.uuid(),
+  name: z.string().trim().min(1).max(30),
+  intervals: templateIntervalsSchema,
+});
+
+const hasRepeated = (values: string[]) => new Set(values).size !== values.length;
+
+// The whole set of templates of a professional. revision 0 means there were none when the screen loaded it.
+export const saveTemplatesSchema = z
+  .strictObject({
+    professionalId: z.uuid(),
+    revision: z.number().int().min(0),
+    templates: z.array(templateSchema).min(1).max(10),
+    principalId: z.uuid(),
+  })
+  .refine(({ templates }) => !hasRepeated(templates.map(({ id }) => id)), "Hay plantillas repetidas.")
+  .refine(({ templates }) => !hasRepeated(templates.map(({ name }) => name)), "Hay plantillas con el mismo nombre.")
+  .refine(
+    ({ templates, principalId }) => templates.some(({ id }) => id === principalId),
+    "La plantilla principal no existe.",
+  );

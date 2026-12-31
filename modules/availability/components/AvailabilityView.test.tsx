@@ -47,7 +47,6 @@ function weeks(changes: Changes = {}, staff = false): WeekState[] {
 
 // 21:05 UTC of 2 January is 16:05 in Lima.
 const SENT_AT = "2027-01-02T21:05:00.000Z";
-const SENT_TEXT = "Enviada el 2 de enero a las 16:05.";
 const submitted = (over: Partial<WeekState> = {}): Partial<WeekState> => ({
   status: "submitted",
   revision: 1,
@@ -95,26 +94,23 @@ const pick = async (name: string) => {
   await flush();
 };
 
-const weekSelect = () => screen.getByRole("combobox", { name: "Semana" }) as HTMLButtonElement;
-const openWeeks = async () => {
-  fireEvent.click(weekSelect());
-  await flush();
-};
-const chooseWeek = async (name: string) => {
-  await openWeeks();
-  const option = screen.getByRole("option", { name });
-  fireEvent.pointerDown(option, { pointerType: "mouse" });
-  fireEvent.click(option);
-  await flush();
-};
-const badges = () => Array.from(document.querySelectorAll('[data-slot="badge"]'), (badge) => badge.textContent);
+const strip = () => screen.getByRole("group", { name: "Semana" });
+const chips = () => within(strip()).getAllByRole("button");
+const chosenWeek = () => within(strip()).getByRole("button", { pressed: true });
+const chosenName = () => chosenWeek().getAttribute("aria-label");
+const chooseWeek = (name: string) => press(name);
+const line = () => screen.getByTestId("status-line");
+const lineText = () => line().textContent;
+const bar = () => screen.getByTestId("action-bar");
 const scope = () => screen.queryByRole("group", { name: "Enviar a" });
-const REPEAT_4 = "Repetir 4 semanas, del 11 ene al 7 feb";
+const REPEAT_4 = "Repetir 4 semanas, del 11 ene al 6 feb";
 const pressed = (name: string) => button(name).getAttribute("aria-pressed");
 const lastWeeks = () => mocks.save.mock.lastCall?.[0].weeks;
 
 const BLOCK = "lunes 11 ene, de 09:00 a 10:00";
 const UNTIL_NOON = "lunes 11 ene, de 09:00 a 12:00";
+const VENCE = "Vence vie 18:00";
+const BLOCKED = "Plazo vencido. Pide a recepción que lo cargue.";
 const ADD = "Agregar horario el lunes 11 ene";
 const block = (name: string) => screen.queryByRole("button", { name });
 const blocks = () => document.querySelectorAll("[data-block]").length;
@@ -122,16 +118,15 @@ const blocks = () => document.querySelectorAll("[data-block]").length;
 const edit = async (name: string, bound: "Inicio" | "Fin", value: string) => {
   await press(name);
   type(bound, value);
-  await press("Aplicar");
+  await press("Listo");
 };
 const keys = (name: string, key: string, options: { shiftKey?: boolean } = {}) =>
   fireEvent.keyDown(button(name), { key, ...options });
 const editor = () => screen.queryByRole("dialog", { name: "Editar horario" });
 const undoButton = () => screen.queryByRole("button", { name: "Deshacer" });
-const copyTo = async (trigger: string, day: string) => {
-  await press(trigger);
-  await press(day);
-  await press("Copiar");
+const escape = async () => {
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+  await flush();
 };
 
 // An action that stays pending until the test settles it.
@@ -161,25 +156,27 @@ const show = (states = weeks(), props: Props = {}) => {
 };
 
 describe("AvailabilityView", () => {
-  it("opens on the first open week not sent, with its deadline and every state in the selector", async () => {
+  it("AC-136: opens on the first open week not sent, with every week and its state in the strip", () => {
     show(weeks({ [WEEK]: submitted() }));
 
     expect(screen.getByRole("heading", { level: 1, name: "Mi horario" })).toBeTruthy();
-    expect(weekSelect().textContent).toContain("18 al 24 ene");
-    expect(badges()).toEqual(["Sin enviar"]);
-    expect(screen.getByText("Envía antes del viernes 15 de enero a las 18:00.")).toBeTruthy();
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(chosenName()).toBe("Semana del 18 al 23 ene, Sin armar");
+    expect(lineText()).toBe("Vence vie 15 ene");
 
-    await openWeeks();
-    expect(screen.getAllByRole("option")).toHaveLength(13);
-    expect(screen.getByRole("option", { name: "Semana del 11 al 17 ene, Enviada" })).toBeTruthy();
-    expect(screen.getByRole("option", { name: "Semana del 4 al 10 ene, Sin enviar, Plazo vencido" })).toBeTruthy();
-    expect(screen.getByRole("option", { name: "Semana del 28 dic al 3 ene, Sin registro" })).toBeTruthy();
+    const names = chips().map((chip) => chip.getAttribute("aria-label"));
+    expect(names).toHaveLength(13);
+    expect(names[0]).toBe("Semana del 9 al 14 nov, Sin registro");
+    expect(names[12]).toBe("Semana del 1 al 6 feb, Sin armar");
+    expect(names).toContain("Semana del 4 al 9 ene, Plazo vencido, esta semana");
+    expect(names).toContain("Semana del 11 al 16 ene, Enviada");
+    expect(names).toContain("Semana del 28 dic al 2 ene, Sin registro");
   });
 
   it("opens on the week asked for when it is shown", () => {
     show(weeks(), { initialWeek: "2027-01-25" });
 
-    expect(weekSelect().textContent).toContain("25 al 31 ene");
+    expect(chosenName()).toContain("25 al 30 ene");
   });
 
   it("AC-01, AC-110: the usual schedule is loaded and sent with «Enviar horario» and «Confirmar»", async () => {
@@ -198,14 +195,15 @@ describe("AvailabilityView", () => {
       weeks: [{ weekStart: WEEK, revision: 0 }],
     });
     expect(screen.getByText("Recepción ya ve este horario")).toBeTruthy();
-    expect(screen.getByText("Horario enviado para 11 al 17 ene.")).toBeTruthy();
+    expect(screen.getByText("Horario enviado para 11 al 16 ene.")).toBeTruthy();
 
     await press("Cerrar");
-    expect(badges()).toEqual(["Enviada"]);
+    expect(chosenName()).toBe("Semana del 11 al 16 ene, Enviada");
+    expect(lineText()).toBe("");
     noButton("Enviar horario");
     noButton(ADD);
     // The dialog already said it.
-    expect(screen.queryByText("Horario enviado para 11 al 17 ene.")).toBeNull();
+    expect(screen.queryByText("Horario enviado para 11 al 16 ene.")).toBeNull();
   });
 
   it("AC-01: sends again with the revision left by the first time, only raised by changes", async () => {
@@ -243,8 +241,8 @@ describe("AvailabilityView", () => {
       weeks: [{ weekStart: WEEK, revision: 0 }],
     });
     expect(screen.getByText("Borrador guardado.").getAttribute("role")).toBe("status");
-    expect(badges()).toEqual(["Borrador"]);
-    expect(screen.getByText("Cargada con tu borrador.")).toBeTruthy();
+    expect(chosenName()).toBe("Semana del 11 al 16 ene, Falta enviar");
+    expect(lineText()).toBe(VENCE);
     // It stays editable, and the scope as it was.
     expect(button(ADD)).toBeTruthy();
     expect(pressed(REPEAT_4)).toBe("true");
@@ -266,18 +264,17 @@ describe("AvailabilityView", () => {
 
     expect(screen.getByRole("alert").textContent).toBe(message);
     expect(block(UNTIL_NOON)).toBeTruthy();
-    expect(badges()).toEqual(["Sin enviar"]);
+    expect(lineText()).toBe(VENCE);
+    // In the same place as the line.
+    expect(bar().contains(screen.getByRole("alert"))).toBe(true);
   });
 
   it("AC-07: an expired week is read only", async () => {
     show(weeks({ [CURRENT]: drafted({ intervals: [early] }) }));
 
-    await chooseWeek("Semana del 4 al 10 ene, Borrador, Plazo vencido");
+    await chooseWeek("Semana del 4 al 9 ene, Plazo vencido, esta semana");
 
-    expect(badges()).toEqual(["Borrador", "Plazo vencido"]);
-    expect(
-      screen.getByText("El plazo de la semana del 4 al 10 ene venció. Pide a recepción que lo cargue."),
-    ).toBeTruthy();
+    expect(lineText()).toBe(BLOCKED);
     expect(screen.getByText("lunes 4 ene, de 07:00 a 08:00")).toBeTruthy();
     fireEvent.click(screen.getByText("07:00 a 08:00"));
     expect(editor()).toBeNull();
@@ -286,7 +283,6 @@ describe("AvailabilityView", () => {
       "Enviar horario",
       "Editar semana",
       "Agregar horario el lunes 4 ene",
-      "Copiar a… el horario del lunes 4 ene",
       "lunes 4 ene, de 07:00 a 08:00",
       "Deshacer",
     ]) {
@@ -297,8 +293,8 @@ describe("AvailabilityView", () => {
   it("AC-08: staff can load an expired week", async () => {
     show(weeks({}, true), STAFF);
 
-    await chooseWeek("Semana del 4 al 10 ene, Sin enviar, Plazo vencido");
-    expect(screen.getByText("El plazo de esta semana venció.")).toBeTruthy();
+    await chooseWeek("Semana del 4 al 9 ene, Plazo vencido, esta semana");
+    expect(lineText()).toBe("Plazo vencido");
     await send();
 
     expect(lastWeeks()).toEqual([{ weekStart: CURRENT, revision: 0 }]);
@@ -308,7 +304,7 @@ describe("AvailabilityView", () => {
     show();
     await edit(BLOCK, "Fin", "");
     expect(screen.getByRole("alert").textContent).toBe("Completa la hora de inicio y de fin.");
-    await press("Cancelar");
+    await escape();
 
     await send();
 
@@ -325,7 +321,7 @@ describe("AvailabilityView", () => {
     await press("Cerrar");
 
     expect(mocks.save.mock.lastCall?.[0].intervals).toEqual([]);
-    expect(badges()).toEqual(["Enviada"]);
+    expect(chosenName()).toBe("Semana del 11 al 16 ene, Enviada");
   });
 
   it("asks to choose a professional before editing", () => {
@@ -342,6 +338,42 @@ describe("AvailabilityView", () => {
     expect(screen.getByText("No hay profesionales registrados.")).toBeTruthy();
     expect(screen.queryByRole("combobox")).toBeNull();
     noButton("Más opciones");
+  });
+
+  it("RN-23: «Mi plantilla» is a ghost button, so it does not compete with the action", () => {
+    show();
+    const classes = screen.getByRole("link", { name: "Mi plantilla" }).className.split(" ");
+
+    expect(classes).toContain("hover:bg-muted");
+    expect(classes).not.toContain("border-border");
+  });
+
+  it("links «Mi plantilla» to the own templates, 44px tall", () => {
+    show();
+
+    const link = screen.getByRole("link", { name: "Mi plantilla" });
+    expect(link.getAttribute("href")).toBe("/dashboard/availability/template");
+    expect(link.className).toContain("h-11");
+  });
+
+  it("links the templates of the professional on screen for staff", () => {
+    show(weeks({}, true), { ...STAFF, professional: LUIS });
+
+    const link = screen.getByRole("link", { name: "Plantilla" });
+    expect(link.getAttribute("href")).toBe("/dashboard/availability/template?professional=luis");
+  });
+
+  it("calls them «Mi plantilla» for staff on their own weeks", () => {
+    show(weeks({}, true), { ...STAFF, professional: LUIS, isOwn: true });
+
+    const link = screen.getByRole("link", { name: "Mi plantilla" });
+    expect(link.getAttribute("href")).toBe("/dashboard/availability/template?professional=luis");
+  });
+
+  it("links no template until a professional is chosen", () => {
+    show([], { ...STAFF, professional: null });
+
+    expect(screen.queryByRole("link")).toBeNull();
   });
 
   it("navigates to the chosen professional", async () => {
@@ -371,89 +403,181 @@ describe("AvailabilityView", () => {
   });
 });
 
-describe("AvailabilityView header", () => {
-  const MISSING = "Falta enviar tu horario del 11 al 17 ene. Vence el viernes 8 de enero a las 18:00.";
+describe("AvailabilityView status line (RN-22)", () => {
+  const WARNING = "Recepción aún ve lo anterior";
+  const buttons = () =>
+    within(bar())
+      .queryAllByRole("button")
+      .map((item) => item.textContent)
+      .filter((text) => text === "Editar semana" || /^(Enviar horario|Enviar cambios|Cancelar)$/.test(text!));
+  const staffWeek = (over: Partial<WeekState>) => weeks({ [CURRENT]: over }, true);
 
   it.each([
-    ["draft", drafted(), "Borrador"],
-    ["submitted", submitted(), "Enviada"],
-  ])("AC-90: a %s week with changes says «Cambios sin enviar» until undone", async (status, state, label) => {
-    show(weeks({ [WEEK]: state }), { initialWeek: WEEK });
-    if (status === "submitted") await press("Editar semana");
-    expect(badges()).toEqual([label]);
+    ["to send, the first open one", weeks(), WEEK, "Vence vie 18:00", ["Enviar horario"]],
+    ["to send, a later one", weeks(), "2027-01-18", "Vence vie 15 ene", ["Enviar horario"]],
+    ["expired, loadable", weeks({}, true), CURRENT, "Plazo vencido", ["Enviar horario"]],
+    ["expired, blocked", weeks(), CURRENT, BLOCKED, []],
+    ["sent", weeks({ [WEEK]: submitted() }), WEEK, "", ["Editar semana"]],
+    ["sent and locked", weeks({ [CURRENT]: submitted() }), CURRENT, "", []],
+    ["past with a draft", weeks({ [PAST]: drafted() }), PAST, "No se envió", []],
+    ["past and sent", weeks({ [PAST]: submitted() }), PAST, "", []],
+    ["past without a record", weeks(), PAST, "", []],
+  ])("AC-34: a week %s", (_, states, initialWeek, text, actions) => {
+    show(states, { initialWeek });
 
-    await edit(BLOCK, "Fin", "12:00");
-    expect(badges()).toEqual(["Cambios sin enviar"]);
-
-    await press("Deshacer");
-    expect(badges()).toEqual([label]);
+    expect(lineText()).toBe(text);
+    expect(buttons()).toEqual(actions);
   });
 
-  it("AC-90: a week without a record stays «Sin enviar» with changes", async () => {
+  it("is announced politely, in the muted color, without background nor icon", () => {
     show();
+
+    expect(line().getAttribute("aria-live")).toBe("polite");
+    expect(line().className).toContain("text-muted-foreground");
+    expect(line().className).not.toMatch(/(^| )bg-/);
+    expect(line().querySelector("svg")).toBeNull();
+  });
+
+  it("says an expired deadline in the destructive color", () => {
+    show(weeks({}, true), { ...STAFF, initialWeek: CURRENT });
+
+    expect(line().className).toContain("text-destructive");
+    expect(line().className).not.toContain("text-muted-foreground");
+  });
+
+  it("keeps the same live region from week to week, so changes are announced", async () => {
+    show(weeks({ [WEEK]: submitted() }), { initialWeek: WEEK });
+    const region = line();
+
+    await press("Ver la semana siguiente");
+
+    expect(line()).toBe(region);
+    expect(lineText()).toBe("Vence vie 15 ene");
+  });
+
+  it("AC-34: an edited sent week only speaks once something changed", async () => {
+    show(weeks({ [WEEK]: submitted() }), { initialWeek: WEEK });
+    await press("Editar semana");
+    expect(lineText()).toBe("");
+    expect(buttons()).toEqual(["Cancelar", "Enviar cambios"]);
+
     await edit(BLOCK, "Fin", "12:00");
+    expect(lineText()).toBe(WARNING);
+    await press("Deshacer");
+    expect(lineText()).toBe("");
+  });
 
-    expect(badges()).toEqual(["Sin enviar"]);
+  it("AC-34: an edited sent week past its deadline says so", async () => {
+    show(staffWeek(submitted()), { ...STAFF, initialWeek: CURRENT });
+    await press("Editar semana");
+
+    expect(lineText()).toBe("Plazo vencido");
+    expect(buttons()).toEqual(["Cancelar", "Enviar cambios"]);
   });
 
   it.each([
-    ["not sent", weeks(), "Enviar horario"],
-    ["sent", weeks({ [WEEK]: submitted() }), "Editar semana"],
-  ])("AC-90, AC-95: a week %s has a single filled button", (_, states, name) => {
+    ["not sent", weeks()],
+    ["sent", weeks({ [WEEK]: submitted() })],
+    ["being edited", weeks({ [WEEK]: drafted() })],
+  ])("AC-34: a week %s has no strip, second row, date of sending nor origin", (_, states) => {
     show(states, { initialWeek: WEEK });
-    const filled = screen
-      .getAllByRole("button")
-      .filter((item) => item.dataset.slot === "button" && item.classList.contains("bg-primary"));
 
-    expect(filled).toEqual([button(name)]);
-  });
-
-  it("AC-94: reminds of the next week while another is on screen, and opens it", async () => {
-    show(weeks(), { initialWeek: "2027-01-25" });
-    expect(screen.getByText(MISSING)).toBeTruthy();
-
-    await press("Ver semana");
-
-    expect(weekSelect().textContent).toContain("11 al 17 ene");
-    expect(screen.queryByText(MISSING)).toBeNull();
-    // Its button is gone: the focus stays on the week.
-    expect(document.activeElement).toBe(weekSelect());
-  });
-
-  it("AC-94: «Ver semana» asks before losing changes", async () => {
-    show(weeks(), { initialWeek: "2027-01-25" });
-    await edit("lunes 25 ene, de 09:00 a 10:00", "Fin", "12:00");
-
-    await press("Ver semana");
-    await press("Cancelar");
-
-    expect(block("lunes 25 ene, de 09:00 a 12:00")).toBeTruthy();
-  });
-
-  it("AC-94: says the deadline of the next week passed", () => {
-    // The week in course is the one before, so the next one already missed its deadline.
-    show(weeks({ [PAST]: { past: false }, [CURRENT]: { locked: true } }));
-
-    expect(
-      screen.getByText("Falta enviar tu horario del 4 al 10 ene. El plazo venció. Pide a recepción que lo cargue."),
-    ).toBeTruthy();
-  });
-
-  it("AC-114: from a past week, the reminder is still about the one after the week in course", () => {
-    show(weeks(), { initialWeek: OLDEST });
-
-    expect(screen.getByText(MISSING)).toBeTruthy();
+    noButton("Ver semana");
+    expect(document.body.textContent).not.toMatch(/Enviada el|Cargada con|Copiada de|Falta enviar tu horario/);
+    expect(document.body.textContent).not.toMatch(/Semana pasada|Estás editando/);
   });
 
   it.each([
-    ["it is sent", weeks({ [WEEK]: submitted() }), { initialWeek: "2027-01-25" }],
-    ["it is on screen", weeks(), { initialWeek: WEEK }],
-    ["it is another professional's", weeks({}, true), { ...STAFF, initialWeek: "2027-01-25" }],
-  ])("AC-94: no reminder when %s", (_, states, props) => {
-    show(states, props);
+    ["not sent", weeks(), WEEK],
+    ["sent", weeks({ [WEEK]: submitted() }), WEEK],
+    ["blocked", weeks(), CURRENT],
+  ])("RN-23: the bar of a week %s shows", (_, states, initialWeek) => {
+    show(states, { initialWeek });
 
-    expect(screen.queryByText(/^Falta enviar/)).toBeNull();
-    noButton("Ver semana");
+    expect(bar().className.split(" ")).not.toContain("sr-only");
+  });
+
+  it.each([
+    ["sent and locked", weeks({ [CURRENT]: submitted() }), CURRENT],
+    ["past and sent", weeks({ [PAST]: submitted() }), PAST],
+  ])("RN-23: the bar of a week %s has nothing and is not seen", (_, states, initialWeek) => {
+    show(states, { initialWeek });
+
+    expect(bar().className).toBe("sr-only");
+  });
+
+  it("AC-35: «Editar semana» is secondary, and the only filled button of an unsent week is the action", () => {
+    const filled = () =>
+      screen
+        .getAllByRole("button")
+        .filter((item) => item.dataset.slot === "button" && item.classList.contains("bg-primary"));
+    show(weeks(), { initialWeek: WEEK });
+    expect(filled()).toEqual([button("Enviar horario")]);
+    cleanup();
+
+    show(weeks({ [WEEK]: submitted() }), { initialWeek: WEEK });
+    expect(filled()).toEqual([]);
+    expect(button("Editar semana").classList).toContain("border-border");
+  });
+
+  it("RN-23: from 640px the actions are in the header, also while editing a sent week", async () => {
+    show(weeks({ [WEEK]: submitted() }), { initialWeek: WEEK });
+    await press("Editar semana");
+
+    expect(bar().className.split(" ")).not.toContain("sticky");
+    expect(bar().className.split(" ")).toContain("max-sm:sticky");
+    expect(bar().className.split(" ")).toContain("sm:ml-auto");
+  });
+});
+
+describe("AvailabilityView Sunday (AC-12)", () => {
+  const sunday = { weekday: 7, start: "11:00", end: "12:00" };
+  const both = [monday, sunday];
+
+  it.each([
+    ["a draft", drafted({ intervals: both })],
+    ["the usual schedule", { usual: { intervals: both, from: "recurring" as const } }],
+  ])("is neither shown nor sent from %s", async (_, state) => {
+    show(weeks({ [WEEK]: state }));
+    expect(blocks()).toBe(1);
+    expect(undoButton()).toBeNull();
+
+    await press("Enviar horario");
+    expect(screen.getByRole("dialog").textContent).not.toMatch(/dom|11:00 a 12:00/i);
+    await press("Confirmar");
+
+    expect(mocks.save.mock.lastCall?.[0].intervals).toEqual([monday]);
+  });
+
+  it("opens a sent week without pending changes and does not send it back", async () => {
+    show(weeks({ [WEEK]: submitted({ intervals: both }) }), { initialWeek: WEEK });
+    expect(blocks()).toBe(1);
+    await press("Editar semana");
+    expect(lineText()).toBe("");
+
+    await press("Cancelar");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    await press("Editar semana");
+    await send("Enviar cambios");
+
+    expect(mocks.save.mock.lastCall?.[0].intervals).toEqual([monday]);
+    // The server raises the revision, as it drops the stored Sunday.
+    await press("Editar semana");
+    await send("Enviar cambios");
+    expect(lastWeeks()).toEqual([{ weekStart: WEEK, revision: 2 }]);
+  });
+
+  it.each([
+    ["Copiar la semana anterior", { previous: { intervals: [friday, sunday], from: CURRENT } }],
+    ["Usar mi horario habitual", { usual: { intervals: [friday, sunday], from: "recurring" as const } }],
+  ])("is left out of «%s»", async (option, state) => {
+    show(weeks({ [WEEK]: drafted({ ...state }) }));
+
+    await pick(option);
+    await press("Enviar horario");
+    await press("Confirmar");
+
+    expect(mocks.save.mock.lastCall?.[0].intervals).toEqual([friday]);
   });
 });
 
@@ -465,12 +589,12 @@ describe("AvailabilityView weeks", () => {
     show();
 
     await press(FORWARD);
-    expect(weekSelect().textContent).toContain("18 al 24 ene");
+    expect(chosenName()).toContain("18 al 23 ene");
     await press(BACK);
     await press(BACK);
-    expect(weekSelect().textContent).toContain("4 al 10 ene");
+    expect(chosenName()).toContain("4 al 9 ene");
     await press(BACK);
-    expect(weekSelect().textContent).toContain("28 dic al 3 ene");
+    expect(chosenName()).toContain("28 dic al 2 ene");
   });
 
   it.each([
@@ -478,25 +602,25 @@ describe("AvailabilityView weeks", () => {
     [LAST, FORWARD, BACK],
   ])("AC-111: at the end of the list (%s) «%s» is disabled", async (initialWeek, blocked, free) => {
     show(weeks(), { initialWeek });
-    const before = weekSelect().textContent;
+    const before = chosenName();
 
     expect(isDisabled(button(blocked))).toBe(true);
     expect(isDisabled(button(free))).toBe(false);
     await press(blocked);
-    expect(weekSelect().textContent).toBe(before);
+    expect(chosenName()).toBe(before);
   });
 
   it("AC-13, AC-111: changing week without edits does not ask", async () => {
     show();
 
-    await chooseWeek("Semana del 18 al 24 ene, Sin enviar");
+    await chooseWeek("Semana del 18 al 23 ene, Sin armar");
 
     expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(weekSelect().textContent).toContain("18 al 24 ene");
+    expect(chosenName()).toContain("18 al 23 ene");
   });
 
   it.each([
-    ["the list", () => chooseWeek("Semana del 18 al 24 ene, Sin enviar")],
+    ["its chip", () => chooseWeek("Semana del 18 al 23 ene, Sin armar")],
     ["the arrow", () => press(FORWARD)],
   ])("AC-13, AC-111: changing week from %s with edits asks; cancelling keeps them", async (_, change) => {
     show();
@@ -519,17 +643,15 @@ describe("AvailabilityView weeks", () => {
   ])("AC-112: a past week sent (%s) shows what is stored, read only", async (_, props) => {
     show(weeks({ [PAST]: submitted() }, props === STAFF), { ...props, initialWeek: PAST });
 
-    expect(badges()).toEqual(["Enviada"]);
-    expect(screen.getByText("Semana pasada. Solo lectura.")).toBeTruthy();
-    expect(screen.getByText(SENT_TEXT)).toBeTruthy();
+    expect(chosenName()).toBe("Semana del 28 dic al 2 ene, Enviada");
+    expect(lineText()).toBe("");
     expect(screen.getByText("lunes 28 dic, de 09:00 a 10:00")).toBeTruthy();
-    expect(screen.queryByText(/recepción que lo cargue|plazo/i)).toBeNull();
+    expect(screen.queryByText(/recepción que lo cargue|el plazo/i)).toBeNull();
     expect(scope()).toBeNull();
     for (const name of [
       "Editar semana",
       "Enviar horario",
       "Agregar horario el lunes 28 dic",
-      "Copiar a… el horario del lunes 28 dic",
     ]) {
       noButton(name);
     }
@@ -540,16 +662,16 @@ describe("AvailabilityView weeks", () => {
   it("AC-112: a past draft says «Borrador»", () => {
     show(weeks({ [PAST]: drafted() }), { initialWeek: PAST });
 
-    expect(badges()).toEqual(["Borrador"]);
-    expect(screen.getByText("Semana pasada. Solo lectura.")).toBeTruthy();
+    expect(chosenName()).toBe("Semana del 28 dic al 2 ene, Borrador");
+    expect(lineText()).toBe("No se envió");
     expect(blocks()).toBe(1);
   });
 
   it("AC-113: a past week without a record is empty, whatever could be suggested", () => {
     show(weeks({ [PAST]: { usual: { intervals: [monday], from: "recurring" } } }), { initialWeek: PAST });
 
-    expect(badges()).toEqual(["Sin registro"]);
-    expect(screen.getByText("No hay horario registrado para esta semana.")).toBeTruthy();
+    expect(chosenName()).toBe("Semana del 28 dic al 2 ene, Sin registro");
+    expect(lineText()).toBe("");
     expect(blocks()).toBe(0);
     expect(screen.queryByText(/primer turno/)).toBeNull();
   });
@@ -612,6 +734,16 @@ describe("AvailabilityView options", () => {
     expect(menuItem("Ver las 24 horas").getAttribute("aria-checked")).toBe("true");
   });
 
+  it("RN-10: the help speaks of no finger drag nor of copying", async () => {
+    show();
+    await pick("Ayuda");
+    const text = screen.getByRole("dialog", { name: "Ayuda del calendario" }).textContent!;
+
+    expect(text).toContain("Toca un turno para cambiar su inicio o su fin, o quitarlo.");
+    expect(text).toContain("Con ratón, arrastra");
+    expect(text).not.toMatch(/táctil|copiar|su día/i);
+  });
+
   it("AC-115: the help opens a dialog that Escape closes, and the focus returns to the menu", async () => {
     show();
     await pick("Ayuda");
@@ -633,7 +765,6 @@ describe("AvailabilityView options", () => {
     expect(block(BLOCK)).toBeNull();
     await press("Deshacer");
     expect(block(BLOCK)).toBeTruthy();
-    expect(screen.getByText("Cargada con tu horario habitual registrado.")).toBeTruthy();
 
     await pick("Vaciar la semana");
     expect(blocks()).toBe(0);
@@ -660,37 +791,6 @@ describe("AvailabilityView options", () => {
     await pick("Usar mi horario habitual");
 
     expect(undoButton()).toBeNull();
-  });
-
-  it.each([
-    ["the recurring one", {}, "Cargada con tu horario habitual registrado.", "Cargada con el horario habitual registrado."],
-    [
-      "the usual one",
-      { usual: { intervals: [monday], from: PAST } },
-      "Cargada con tu horario habitual (semana del 28 dic al 3 ene).",
-      "Cargada con el horario habitual (semana del 28 dic al 3 ene).",
-    ],
-    ["nothing", { usual: null }, "La semana empieza vacía.", "La semana empieza vacía."],
-    ["a draft", drafted(), "Cargada con tu borrador.", "Cargada con el borrador."],
-  ])("AC-117: says the week was loaded with %s", (_, state, own, other) => {
-    show(weeks({ [WEEK]: state }));
-    expect(screen.getByText(own)).toBeTruthy();
-    cleanup();
-
-    show(weeks({ [WEEK]: state }, true), { ...STAFF, initialWeek: WEEK });
-    expect(screen.getByText(other)).toBeTruthy();
-  });
-
-  it("AC-117: says it was copied or emptied, and keeps saying it while editing", async () => {
-    show(weeks({ [WEEK]: { previous } }));
-
-    await pick("Copiar la semana anterior");
-    fireEvent.click(button(ADD));
-    expect(screen.getByText("Copiada de la semana del 4 al 10 ene.")).toBeTruthy();
-
-    await pick("Vaciar la semana");
-    expect(screen.getByText("La semana empieza vacía.")).toBeTruthy();
-    expect(screen.queryByText(/^Copiada/)).toBeNull();
   });
 
   it("AC-115: for another professional the option does not say «mi»", async () => {
@@ -743,7 +843,7 @@ describe("AvailabilityView scope", () => {
     expect(pressed(REPEAT_4)).toBe("true");
 
     expect(mocks.save).not.toHaveBeenCalled();
-    expect(badges()).toEqual(["Borrador"]);
+    expect(lineText()).toBe(VENCE);
     expect(undoButton()).toBeNull();
   });
 
@@ -752,8 +852,8 @@ describe("AvailabilityView scope", () => {
 
     await press(REPEAT_4);
     await press("Enviar horario");
-    expect(screen.getByText("Se enviará: 11 al 17 ene, 18 al 24 ene, 25 al 31 ene, 1 al 7 feb.")).toBeTruthy();
-    expect(screen.getByText("Se reemplazará el horario de: 25 al 31 ene.")).toBeTruthy();
+    expect(screen.getByText("Se enviará: 11 al 16 ene, 18 al 23 ene, 25 al 30 ene, 1 al 6 feb.")).toBeTruthy();
+    expect(screen.getByText("Se reemplazará el horario de: 25 al 30 ene.")).toBeTruthy();
     expect(mocks.save).not.toHaveBeenCalled();
     await press("Confirmar");
 
@@ -765,13 +865,12 @@ describe("AvailabilityView scope", () => {
       { weekStart: LAST, revision: 0 },
     ]);
     await press("Cerrar");
-    await openWeeks();
-    expect(screen.getAllByRole("option", { name: /, Enviada$/ })).toHaveLength(4);
+    expect(within(strip()).getAllByRole("button", { name: /, Enviada$/ })).toHaveLength(4);
   });
 
   it.each([
-    [2, { "2027-01-25": { locked: true } }, WEEK, "Repetir 2 semanas, del 11 ene al 24 ene"],
-    [3, {}, "2027-01-18", "Repetir 3 semanas, del 18 ene al 7 feb"],
+    [2, { "2027-01-25": { locked: true } }, WEEK, "Repetir 2 semanas, del 11 ene al 23 ene"],
+    [3, {}, "2027-01-18", "Repetir 3 semanas, del 18 ene al 6 feb"],
   ])("AC-108: offers the %i consecutive weeks that can be sent", async (count, changes, initialWeek, name) => {
     show(weeks(changes), { initialWeek });
 
@@ -838,56 +937,32 @@ describe("AvailabilityView scope", () => {
     read(weeks({ [WEEK]: sent, "2027-01-18": sent, "2027-01-25": { ...sent, locked: true }, [LAST]: sent }));
 
     expect(
-      screen.getByText("Horario enviado para 11 al 17 ene, 18 al 24 ene, 25 al 31 ene, 1 al 7 feb."),
+      screen.getByText("Horario enviado para 11 al 16 ene, 18 al 23 ene, 25 al 30 ene, 1 al 6 feb."),
     ).toBeTruthy();
   });
 });
 
 describe("AvailabilityView sent week", () => {
-  const OWN = "Estás editando. Recepción sigue viendo lo que enviaste hasta que pulses «Enviar cambios».";
-  const OTHER = "Estás editando. Se sigue viendo lo enviado hasta que pulses «Enviar cambios».";
   const sentWeek = (over: Partial<WeekState> = {}, staff = false) => weeks({ [WEEK]: submitted(over) }, staff);
   const open = (states = sentWeek(), props: Props = {}) => show(states, { initialWeek: WEEK, ...props });
-  const anySentText = () => screen.queryByText(/^Enviada el/);
 
-  it("AC-95: opens read only with its date in Lima and «Editar semana»", () => {
+  it("AC-35: opens read only, with no message and «Editar semana»", () => {
     open();
 
-    expect(badges()).toEqual(["Enviada"]);
-    expect(screen.getByText(SENT_TEXT)).toBeTruthy();
-    expect(screen.getByText("Puedes actualizarlo hasta el viernes 8 de enero a las 18:00.")).toBeTruthy();
+    expect(chosenName()).toBe("Semana del 11 al 16 ene, Enviada");
+    expect(lineText()).toBe("");
     expect(screen.getByText(BLOCK)).toBeTruthy();
     expect(button("Editar semana")).toBeTruthy();
     for (const name of ["Enviar horario", "Enviar cambios", "Cancelar", BLOCK, ADD]) noButton(name);
   });
 
-  it("AC-95: the date is the one in Lima around midnight", () => {
-    // 04:30 UTC of 3 January is 23:30 of the day before in Lima.
-    open(sentWeek({ submittedAt: "2027-01-03T04:30:00.000Z" }));
-
-    expect(screen.getByText("Enviada el 2 de enero a las 23:30.")).toBeTruthy();
-  });
-
-  it("AC-95: a locked one only shows its date", () => {
-    show(weeks({ [CURRENT]: submitted() }), { initialWeek: CURRENT });
-
-    expect(screen.getByText(SENT_TEXT)).toBeTruthy();
-    expect(screen.queryByText(/Pide a recepción/)).toBeNull();
-    noButton("Editar semana");
-  });
-
-  it.each([
-    ["own", {}, OWN, OTHER],
-    ["another professional's", STAFF, OTHER, OWN],
-  ])("AC-96: editing (%s) says what is still seen, and writes nothing", async (_, props, text, not) => {
-    open(sentWeek({}, true), props);
+  it("AC-35: «Editar semana» edits, with the focus on «Cancelar», and writes nothing", async () => {
+    open();
     await press("Editar semana");
 
-    expect(document.activeElement).toBe(screen.getByText(text));
-    expect(screen.queryByText(not)).toBeNull();
+    expect(document.activeElement).toBe(button("Cancelar"));
     for (const name of ["Cancelar", "Enviar cambios", REPEAT_4, BLOCK, ADD]) expect(button(name)).toBeTruthy();
     noButton("Editar semana");
-    expect(screen.getByText(SENT_TEXT)).toBeTruthy();
     expect(mocks.save).not.toHaveBeenCalled();
   });
 
@@ -916,7 +991,7 @@ describe("AvailabilityView sent week", () => {
     await press("Cancelar");
     await press("Descartar");
     expect(screen.getByText(BLOCK)).toBeTruthy();
-    expect(badges()).toEqual(["Enviada"]);
+    expect(lineText()).toBe("");
     expect(undoButton()).toBeNull();
     expect(document.activeElement).toBe(button("Editar semana"));
 
@@ -938,7 +1013,7 @@ describe("AvailabilityView sent week", () => {
   it("AC-101: a week never sent shows its summary, and a sent one only its changes", async () => {
     show(weeks({ [WEEK]: drafted() }));
     await press("Enviar horario");
-    expect(screen.getByText("Tu semana del 11 al 17 ene")).toBeTruthy();
+    expect(screen.getByText("Tu semana del 11 al 16 ene")).toBeTruthy();
     expect(screen.getByText("Lun 11 ene: 09:00 a 10:00")).toBeTruthy();
     cleanup();
 
@@ -950,39 +1025,25 @@ describe("AvailabilityView sent week", () => {
     expect(screen.getByText("Modificado: 09:00 a 10:00 pasa a 09:00 a 12:00")).toBeTruthy();
   });
 
-  const LATER = "2027-01-05T15:30:00.000Z";
-  const LATER_TEXT = "Enviada el 5 de enero a las 10:30.";
   const noon = { ...monday, end: "12:00" };
 
-  it("AC-102: after sending, read only and without a date until the new reading", async () => {
-    const { read } = show();
+  it("AC-102: after sending, read only with the focus on «Editar semana»", async () => {
+    show();
     await send();
 
-    expect(badges()).toEqual(["Enviada"]);
-    expect(anySentText()).toBeNull();
+    expect(chosenName()).toBe("Semana del 11 al 16 ene, Enviada");
     expect(document.activeElement).toBe(button("Editar semana"));
-
-    read(sentWeek());
-    expect(screen.getByText(SENT_TEXT)).toBeTruthy();
   });
 
-  it("AC-102, AC-104: after sending again, the previous date is not seen while the reading is on its way", async () => {
+  it("AC-102, AC-104: a reading made before the send does not bring the previous content back", async () => {
     const { read } = open();
     await press("Editar semana");
     await edit(BLOCK, "Fin", "12:00");
-    await confirmSend("Enviar cambios");
-    expect(anySentText()).toBeNull();
-    await press("Cerrar");
-    expect(anySentText()).toBeNull();
+    await send("Enviar cambios");
     expect(screen.getByText(UNTIL_NOON)).toBeTruthy();
 
-    // One made before the send does not bring the previous date or content back.
     read(sentWeek());
-    expect(anySentText()).toBeNull();
     expect(screen.getByText(UNTIL_NOON)).toBeTruthy();
-
-    read(sentWeek({ revision: 2, intervals: [noon], submittedAt: LATER }));
-    expect(screen.getByText(LATER_TEXT)).toBeTruthy();
   });
 
   it("AC-102, AC-104: the reading that arrives before the answer of the action stays", async () => {
@@ -991,50 +1052,17 @@ describe("AvailabilityView sent week", () => {
     await edit(BLOCK, "Fin", "12:00");
     const answer = pendingSave();
     await confirmSend("Enviar cambios");
-    read(sentWeek({ revision: 2, intervals: [noon], submittedAt: LATER }));
+    read(sentWeek({ revision: 2, intervals: [noon] }));
     // Still sending: the dialog keeps comparing with what was sent when it opened.
     expect(screen.getByText("Modificado: 09:00 a 10:00 pasa a 09:00 a 12:00")).toBeTruthy();
 
     await answer();
     await press("Cerrar");
 
-    expect(screen.getByText(LATER_TEXT)).toBeTruthy();
     await press("Editar semana");
     mocks.save.mockResolvedValue({ ok: true });
     await confirmSend("Enviar cambios");
     expect(lastWeeks()).toEqual([{ weekStart: WEEK, revision: 2 }]);
-  });
-
-  it("AC-102: a reading made before the send that arrives while sending does not count as the new one", async () => {
-    const { read } = open();
-    await press("Editar semana");
-    await edit(BLOCK, "Fin", "12:00");
-    const answer = pendingSave();
-    await confirmSend("Enviar cambios");
-    read(sentWeek());
-
-    await answer();
-    await press("Cerrar");
-
-    expect(anySentText()).toBeNull();
-    expect(screen.getByText(UNTIL_NOON)).toBeTruthy();
-  });
-
-  it.each(["before", "after"])("AC-104: sending the same keeps the date, with the reading %s the answer", async (order) => {
-    const { read } = open();
-    await press("Editar semana");
-    const answer = pendingSave();
-    await confirmSend("Enviar cambios");
-
-    if (order === "before") read(sentWeek());
-    await answer();
-    if (order === "after") {
-      expect(anySentText()).toBeNull();
-      read(sentWeek());
-    }
-    await press("Cerrar");
-
-    expect(screen.getByText(SENT_TEXT)).toBeTruthy();
   });
 
   it("AC-102: sends once and cannot be closed while sending", async () => {
@@ -1072,7 +1100,7 @@ describe("AvailabilityView sent week", () => {
     await press("Cancelar");
     expect(block("lunes 11 ene, de 09:00 a 11:00")).toBeTruthy();
     expect(undoButton()).toBeTruthy();
-    expect(badges()).toEqual(["Sin enviar"]);
+    expect(lineText()).toBe(VENCE);
     expect(pressed(REPEAT_4)).toBe("true");
     expect(screen.queryByRole("alert")).toBeNull();
 
@@ -1093,8 +1121,7 @@ describe("AvailabilityView sent week", () => {
     await press("Cancelar");
 
     expect(block(UNTIL_NOON)).toBeTruthy();
-    expect(badges()).toEqual(["Cambios sin enviar"]);
-    expect(screen.getByText(SENT_TEXT)).toBeTruthy();
+    expect(lineText()).toBe("Recepción aún ve lo anterior");
   });
 
   it.each([
@@ -1136,7 +1163,7 @@ describe("AvailabilityView calendar", () => {
     expect(block(BLOCK)).toBeTruthy();
   });
 
-  it("AC-38, AC-99: undoes «Quitar» of the editor, which leaves the focus on «Agregar»", async () => {
+  it("AC-11, AC-38: undoes «Quitar» of the editor, which leaves the focus on «Agregar»", async () => {
     show();
     await press(BLOCK);
     await press("Quitar");
@@ -1147,12 +1174,12 @@ describe("AvailabilityView calendar", () => {
     expect(block(BLOCK)).toBeTruthy();
   });
 
-  it("AC-38: each «Aplicar» is one change", async () => {
+  it("AC-38: each «Listo» is one change", async () => {
     show();
     await press(BLOCK);
     type("Fin", "11:00");
     type("Inicio", "08:00");
-    await press("Aplicar");
+    await press("Listo");
     await edit("lunes 11 ene, de 08:00 a 11:00", "Fin", "12:00");
 
     await press("Deshacer");
@@ -1166,74 +1193,39 @@ describe("AvailabilityView calendar", () => {
     await press(BLOCK);
     type("Fin", "11:00");
     type("Fin", "10:00");
-    await press("Aplicar");
+    await press("Listo");
 
     expect(editor()).toBeNull();
     expect(undoButton()).toBeNull();
   });
 
-  it("AC-99: «Aplicar» changes the screen only, and selects the block with the focus on it", async () => {
+  it("AC-99: «Listo» changes the screen only, with the focus on the block", async () => {
     show();
     await edit(BLOCK, "Fin", "12:00");
 
     expect(editor()).toBeNull();
     expect(document.activeElement).toBe(button(UNTIL_NOON));
-    expect(pressed(UNTIL_NOON)).toBe("true");
     expect(mocks.save).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ["«Cancelar»", () => press("Cancelar")],
-    [
-      "Escape",
-      async () => {
-        fireEvent.keyDown(field("Fin"), { key: "Escape" });
-        await flush();
-      },
-    ],
-  ])("AC-34, AC-99: %s drops what was typed and returns to the block", async (_, leave) => {
+  it("AC-34, AC-99: Escape drops what was typed and returns to the block", async () => {
     show();
     await press(BLOCK);
     expect(document.activeElement).toBe(field("Inicio"));
     type("Fin", "12:00");
 
-    await leave();
+    await escape();
 
     expect(editor()).toBeNull();
     expect(undoButton()).toBeNull();
     expect(document.activeElement).toBe(button(BLOCK));
-    expect(pressed(BLOCK)).toBe("true");
   });
 
-  it("AC-38: copies a block from the editor, returns to it, and undoes it", async () => {
+  it("AC-10: the week offers no «Copiar a…», in the grid nor in the editor", async () => {
     show();
+    noButton(/Copiar a/);
     await press(BLOCK);
-
-    await copyTo("Copiar a…", "Martes 12 ene");
-    expect(block("martes 12 ene, de 09:00 a 10:00")).toBeTruthy();
-    expect(document.activeElement).toBe(button(BLOCK));
-    await press("Deshacer");
-
-    expect(block("martes 12 ene, de 09:00 a 10:00")).toBeNull();
-    expect(block(BLOCK)).toBeTruthy();
-  });
-
-  it("AC-38: copies a day, and undoes it", async () => {
-    show();
-    await copyTo("Copiar a… el horario del lunes 11 ene", "Miércoles 13 ene");
-
-    expect(block("miércoles 13 ene, de 09:00 a 10:00")).toBeTruthy();
-    await press("Deshacer");
-    expect(block("miércoles 13 ene, de 09:00 a 10:00")).toBeNull();
-  });
-
-  it("AC-38: a copy that changes nothing offers nothing to undo", async () => {
-    show(weeks({ [WEEK]: { usual: { intervals: [monday, { ...monday, weekday: 2 }], from: "recurring" } } }));
-
-    await copyTo("Copiar a… el horario del lunes 11 ene", "Martes 12 ene");
-
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(undoButton()).toBeNull();
+    noButton(/Copiar a/);
   });
 
   it.each([
@@ -1248,22 +1240,7 @@ describe("AvailabilityView calendar", () => {
     expect(undoButton()).toBeNull();
   });
 
-  it.each([
-    ["Copiar a… el horario del lunes 11 ene", "Copiar a… el horario del lunes 11 ene", false],
-    ["Copiar a…", BLOCK, true],
-  ])("AC-34: cancelling the copy opened with «%s» leaves the focus on «%s»", async (name, back, fromBlock) => {
-    show();
-    if (fromBlock) await press(BLOCK);
-    button(name).focus();
-    await press(name);
-
-    await press("Cancelar");
-
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(document.activeElement).toBe(button(back));
-  });
-
-  const announced = () => document.querySelector('p[aria-live="polite"]')!.textContent;
+  const announced = () => document.querySelector('p[aria-live="polite"]:not([data-testid])')!.textContent;
   const OVERLAP = "Ese horario se superpone con otro del lunes 11 ene.";
   const noon = { weekday: 1, start: "10:00", end: "11:00" };
   const crowded = () => show(weeks({ [WEEK]: { usual: { intervals: [monday, noon], from: "recurring" } } }));
@@ -1286,17 +1263,6 @@ describe("AvailabilityView calendar", () => {
     expect(announced()).toBe(`Quitado: ${BLOCK}.`);
   });
 
-  it("AC-34: announces every copy", async () => {
-    show();
-    await press(BLOCK);
-    await press("Copiar a…");
-    await press("Martes 12 ene");
-    await press("Jueves 14 ene");
-    await press("Copiar");
-
-    expect(announced()).toBe("martes 12 ene, de 09:00 a 10:00; jueves 14 ene, de 09:00 a 10:00.");
-  });
-
   it.each([
     ["Deshacer", () => press("Deshacer")],
     ["Vaciar la semana", () => pick("Vaciar la semana")],
@@ -1317,12 +1283,51 @@ describe("AvailabilityView calendar", () => {
 
     await pick("Guardar borrador");
 
-    expect(weekSelect().disabled).toBe(true);
+    expect(chips().every((chip) => chip.hasAttribute("data-disabled"))).toBe(true);
+    expect(isDisabled(button("Ver la semana anterior"))).toBe(true);
     expect(isDisabled(button("Enviar horario"))).toBe(true);
     expect(isDisabled(button("Ver la semana siguiente"))).toBe(true);
     noButton(BLOCK);
     noButton(ADD);
     await answer();
+  });
+});
+
+describe("AvailabilityView week state", () => {
+  it("«⋯» is next to the title, out of the row of the strip, and the calendar follows the strip", () => {
+    show();
+    const row = strip().parentElement!;
+    const calendar = screen.getByRole("group", { name: "Día" });
+
+    expect(row.contains(button("Más opciones"))).toBe(false);
+    expect(button("Más opciones").compareDocumentPosition(strip()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(strip().compareDocumentPosition(calendar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText("Esta semana")).toBeNull();
+  });
+
+  it("AC-10: turns are read the same whether sent or not", async () => {
+    show();
+    const turn = () => button(BLOCK);
+    expect(turn().getAttribute("aria-describedby")).toBeNull();
+    expect(turn().className).not.toContain("border-dashed");
+
+    await send();
+
+    expect(chosenName()).toBe("Semana del 11 al 16 ene, Enviada");
+    expect(screen.getByText(BLOCK)).toBeTruthy();
+    expect(screen.queryByText(/Enviado|Sin enviar/)).toBeNull();
+  });
+
+  it("AC-143: locked while being sent, the focus ends on the chosen week", async () => {
+    const { read } = show();
+    const answer = pendingSave();
+    await confirmSend();
+    read(weeks({ [WEEK]: submitted({ locked: true }) }));
+    await answer();
+    await press("Cerrar");
+
+    noButton("Editar semana");
+    expect(document.activeElement).toBe(chosenWeek());
   });
 });
 
@@ -1363,14 +1368,12 @@ describe("AvailabilityView taps", () => {
     await tap(button(BLOCK), 9);
     expect(editor()).toBeTruthy();
     expect(document.activeElement).not.toBe(field("Inicio"));
-    await press("Cancelar");
-    expect(pressed(BLOCK)).toBe("true");
+    await escape();
 
     for (const [hour, count] of [[12, 2], [15, 3], [18, 4]]) {
       await tap(column(), hour);
       expect(blocks()).toBe(count);
       expect(screen.queryByRole("dialog")).toBeNull();
-      expect(pressed(BLOCK)).toBe("false");
       expect(undoButton()).toBeTruthy();
     }
 
@@ -1385,5 +1388,254 @@ describe("AvailabilityView taps", () => {
     await tap(screen.getByRole("group", { name: "lunes 28 dic" }), 15);
 
     expect(blocks()).toBe(1);
+  });
+});
+
+// jsdom has no layout: what gives the phone screen its shape is checked by its classes (RN-49).
+describe("AvailabilityView phone screen", () => {
+  const classesOf = (element: Element) => element.className.split(" ");
+  const root = () => screen.getByRole("heading", { level: 1 }).closest(".flex-wrap:not(.sm\\:contents)")!;
+  const calendarArea = () => screen.getByRole("group", { name: "Día" }).closest(".isolate")!;
+  const bottomBar = (name: string) => button(name).closest(".max-sm\\:sticky")!;
+
+  it("AC-149: below 640px takes the height under the top bar, as a column that keeps its scroll", () => {
+    show();
+
+    expect(classesOf(root())).toEqual(
+      expect.arrayContaining(
+        ["fixed", "inset-x-0", "top-12", "bottom-0", "flex-col", "flex-nowrap", "items-stretch", "overflow-y-auto", "overscroll-contain", "bg-muted", "px-4"].map(
+          (name) => `max-sm:${name}`,
+        ),
+      ),
+    );
+    expect(root().className).not.toMatch(/(^| )(fixed|overflow-y-auto)( |$)/);
+  });
+
+  it("AC-149, AC-150: the calendar takes the rest, never under 200px, and scrolls inside", () => {
+    show();
+
+    expect(classesOf(calendarArea())).toEqual(
+      expect.arrayContaining(["max-sm:flex-1", "max-sm:min-h-50", "max-sm:overflow-y-auto", "max-sm:overscroll-contain"]),
+    );
+    // Nothing stays over the calendar from 640px, so a focused turn needs no extra room.
+    expect(calendarArea().className).not.toContain("scroll-mb");
+  });
+
+  it("AC-145: the action bar stays at the foot, and the title is smaller", () => {
+    show();
+
+    expect(classesOf(bottomBar("Enviar horario"))).toContain("max-sm:-mx-4");
+    expect(classesOf(bottomBar("Enviar horario"))).not.toContain("max-sm:-mb-8");
+    expect(classesOf(screen.getByRole("heading", { level: 1 }))).toContain("max-sm:text-title");
+  });
+
+  it("AC-151: «⋯» comes before «Profesional», which keeps the focus when another is chosen", () => {
+    const { read } = show(weeks({}, true), STAFF);
+    const select = screen.getByRole("combobox", { name: "Profesional" });
+
+    expect(button("Más opciones").compareDocumentPosition(select) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    select.focus();
+    read(weeks({}, true), { ...STAFF, professional: LUIS });
+
+    expect(screen.getByRole("combobox", { name: "Profesional" })).toBe(select);
+    expect(document.activeElement).toBe(select);
+    expect(screen.getAllByRole("button", { name: "Más opciones" })).toHaveLength(1);
+    expect(button("Más opciones").compareDocumentPosition(select) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
+describe("AvailabilityView swipe (RN-50)", () => {
+  const originalRect = HTMLElement.prototype.getBoundingClientRect;
+  const originalPointerEvent = window.PointerEvent;
+  const originalWidth = window.innerWidth;
+  const setWidth = (value: number) => Object.defineProperty(window, "innerWidth", { configurable: true, value });
+
+  // jsdom has no layout: everything is 400px wide, and every day column shows 07:00 to 21:00 with one pixel per minute.
+  beforeAll(() => {
+    window.PointerEvent = class extends MouseEvent {
+      pointerId = 1;
+      pointerType: string;
+      constructor(name: string, init: PointerEventInit = {}) {
+        super(name, init);
+        this.pointerType = init.pointerType ?? "mouse";
+      }
+    } as typeof PointerEvent;
+    HTMLElement.prototype.getBoundingClientRect = () =>
+      ({ left: 0, right: 400, width: 400, top: 0, bottom: 840, height: 840 }) as DOMRect;
+    setWidth(400);
+  });
+  afterAll(() => {
+    window.PointerEvent = originalPointerEvent;
+    HTMLElement.prototype.getBoundingClientRect = originalRect;
+    setWidth(originalWidth);
+  });
+
+  const zone = () => screen.getByTestId("week-swipe");
+  const column = (day = "lunes 11 ene") => screen.getByRole("group", { name: day });
+  const at = (x: number, y = 305) => ({ clientX: x, clientY: y, pointerType: "touch", button: 0 });
+  const hold = (dx: number, on: Element = column()) => {
+    fireEvent.pointerDown(on, at(200));
+    fireEvent.pointerMove(on, at(200 + dx));
+  };
+  const swipe = async (dx: number, on?: Element) => {
+    const target = on ?? document.querySelector("[data-day='1']")!;
+    hold(dx, target);
+    fireEvent.pointerUp(target, at(200 + dx));
+    fireEvent.click(target, { detail: 1 });
+    await flush();
+  };
+  const NEXT = "Semana del 18 al 23 ene, Sin armar";
+
+  it.each([
+    [-150, "18 al 23 ene"],
+    [150, "4 al 9 ene"],
+  ])("AC-152: a swipe of %i px on an empty space opens the week of the %s, and creates nothing", async (dx, range) => {
+    show();
+    await swipe(dx);
+
+    expect(chosenName()).toContain(range);
+    expect(blocks()).toBe(range === "4 al 9 ene" ? 0 : 1);
+    expect(undoButton()).toBeNull();
+    expect(editor()).toBeNull();
+  });
+
+  it("AC-152: works over the header of the calendar and over a read-only week, never over the strip or the action bar", async () => {
+    show();
+    // Outside the zone, and without the click: a dragged finger makes none.
+    for (const outside of [strip(), button("Enviar horario")]) {
+      hold(-150, outside);
+      fireEvent.pointerUp(outside, at(50));
+    }
+    expect(chosenName()).toContain("11 al 16 ene");
+    await swipe(150, screen.getByRole("group", { name: "Día" }));
+    await swipe(150, screen.getByRole("group", { name: "Día" }));
+    expect(chosenName()).toContain("28 dic");
+  });
+
+  it("AC-153: the content follows the finger and the destination can be read, until it goes back", () => {
+    show();
+    hold(-80);
+    const label = screen.getByText("Semana del 18 al 23 ene");
+
+    expect(label.getAttribute("aria-hidden")).toBe("true");
+    const moved = zone().querySelector<HTMLElement>("[style]")!;
+    expect(moved.style.getPropertyValue("--swipe-x")).toBe("-80px");
+    expect(moved.className.split(" ")).toEqual(
+      expect.arrayContaining([
+        "translate-x-(--swipe-x)",
+        "motion-reduce:translate-x-0",
+        "in-data-[reduce-motion=true]:translate-x-0",
+      ]),
+    );
+    expect(moved.contains(column())).toBe(true);
+
+    fireEvent.pointerUp(column(), at(200));
+    expect(screen.queryByText("Semana del 18 al 23 ene")).toBeNull();
+    expect(moved.style.getPropertyValue("--swipe-x")).toBe("");
+    expect(chosenName()).toContain("11 al 16 ene");
+  });
+
+  it.each([
+    [LAST, -90, "No hay más semanas"],
+    [OLDEST, 90, "No hay semanas anteriores"],
+  ])("AC-153: at the end %s says so", (initialWeek, dx, text) => {
+    show(weeks(), { initialWeek });
+    hold(dx, zone().querySelector("[data-day='1']")!);
+
+    expect(screen.getByText(text)).toBeTruthy();
+  });
+
+  it("AC-153: the new week comes in from the other side, without motion when it is reduced", async () => {
+    show();
+    const calendar = column();
+    await swipe(-150);
+    const entering = zone().firstElementChild!;
+
+    expect(entering.className.split(" ")).toEqual(
+      expect.arrayContaining([
+        "animate-in",
+        "slide-in-from-right",
+        "motion-reduce:animate-none",
+        "in-data-[reduce-motion=true]:animate-none",
+      ]),
+    );
+    // The calendar is the same one, so it keeps its scroll.
+    expect(column("lunes 18 ene")).toBe(calendar);
+    await swipe(150);
+    expect(zone().firstElementChild!.className).toContain("slide-in-from-left");
+  });
+
+  it("AC-153: a cancelled gesture after a swipe does not replay how the week came in", async () => {
+    show();
+    await swipe(-150);
+    const day = column("lunes 18 ene");
+    hold(-80, day);
+    fireEvent.pointerCancel(day, at(120));
+
+    expect(zone().firstElementChild!.className).not.toMatch(/animate-in|slide-in-from-/);
+  });
+
+  it("AC-152: only a phone lets the browser keep just the vertical scroll, in the zone and in the calendar", () => {
+    show();
+    const area = screen.getByRole("group", { name: "Día" }).closest(".isolate")!;
+
+    for (const element of [zone(), area]) {
+      expect(element.className.split(" ")).toEqual(
+        expect.arrayContaining(["max-sm:touch-pan-y", "max-sm:touch-pinch-zoom"]),
+      );
+    }
+    expect(zone().contains(strip())).toBe(false);
+    expect(zone().contains(button("Enviar horario"))).toBe(false);
+  });
+
+  it("AC-154: a swipe over a turn does not open or move it, and the next tap still creates", async () => {
+    show();
+    await swipe(-150, button(BLOCK));
+    expect(editor()).toBeNull();
+    await swipe(150);
+    expect(chosenName()).toContain("11 al 16 ene");
+    expect(button(BLOCK)).toBeTruthy();
+    expect(undoButton()).toBeNull();
+
+    fireEvent.pointerDown(column(), at(200, 605));
+    fireEvent.pointerUp(column(), at(200, 605));
+    await flush();
+    expect(blocks()).toBe(2);
+  });
+
+  it("AC-155: not while a draft is being saved, nor with a dialog or the menu open", async () => {
+    show();
+    await openMenu();
+    await swipe(-150);
+    expect(chosenName()).toContain("11 al 16 ene");
+    cleanup();
+
+    show();
+    await press(BLOCK);
+    await swipe(-150);
+    await escape();
+    expect(chosenName()).toContain("11 al 16 ene");
+
+    const settle = pendingSave();
+    await pick("Guardar borrador");
+    await swipe(-150);
+    expect(chosenName()).toContain("11 al 16 ene");
+    await settle();
+  });
+
+  it("AC-156: with unsaved changes it asks first, and only confirming changes the week", async () => {
+    show();
+    await edit(BLOCK, "Fin", "12:00");
+    await swipe(-150);
+
+    expect(screen.getByRole("alertdialog", { name: "¿Cambiar de semana?" })).toBeTruthy();
+    expect(screen.queryByText("Semana del 18 al 23 ene")).toBeNull();
+    await press("Cancelar");
+    expect(chosenName()).toContain("11 al 16 ene");
+    expect(button(UNTIL_NOON)).toBeTruthy();
+
+    await swipe(-150);
+    await press("Cambiar de semana");
+    expect(chosenName()).toBe(NEXT);
   });
 });

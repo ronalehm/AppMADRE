@@ -15,7 +15,7 @@ import {
 
 import type { ActionResult, Interval, Schedule, WeekState } from "../types/availability.types";
 import { diffSchedule, shortDay, WEEKDAYS } from "../utils/calendar";
-import { addDays, dayLabel, scheduleKey, weekRange } from "../utils/weeks";
+import { addDays, dayLabel, scheduleKey, weekRange, workdays } from "../utils/weeks";
 
 const GENERIC_ERROR = "No se pudo completar la acción. Inténtalo de nuevo.";
 
@@ -77,8 +77,9 @@ export function SendDialog({ title, weeks, schedule, sent, isOwn, onConfirm, onC
 
   const { weekStart } = weeks[0];
   const range = weekRange(weekStart);
-  const key = scheduleKey(schedule);
-  const replaced = weeks.filter((week) => week.status !== "none" && scheduleKey(week.intervals) !== key);
+  const toSend = workdays(schedule);
+  const key = scheduleKey(toSend);
+  const replaced = weeks.filter((week) => week.status !== "none" && scheduleKey(workdays(week.intervals)) !== key);
   const dayName = (weekday: number) =>
     `${shortDay(WEEKDAYS[weekday - 1])} ${dayLabel(addDays(weekStart, weekday - 1))}`;
 
@@ -100,18 +101,18 @@ export function SendDialog({ title, weeks, schedule, sent, isOwn, onConfirm, onC
             <DialogDescription render={<div />} className="flex flex-col gap-1 text-foreground">
               <p>{`Se enviará: ${ranges(weeks)}.`}</p>
               {replaced.length > 0 && <p>{`Se reemplazará el horario de: ${ranges(replaced)}.`}</p>}
-              {schedule.length === 0 && <p className="font-medium">Enviarás la semana sin horarios.</p>}
+              {toSend.length === 0 && <p className="font-medium">Enviarás la semana sin horarios.</p>}
             </DialogDescription>
 
             <h3 id={headingId} className="font-medium">
               {sent ? `Cambios del ${range}` : `${isOwn ? "Tu semana" : "Semana"} del ${range}`}
             </h3>
             {sent ? (
-              <Changes before={sent} after={schedule} dayName={dayName} />
+              <Changes before={workdays(sent)} after={toSend} dayName={dayName} />
             ) : (
               <ul className="flex flex-col gap-1 tabular-nums">
-                {WEEKDAYS.map((name, index) => {
-                  const blocks = schedule.filter((block) => block.weekday === index + 1);
+                {WEEKDAYS.slice(0, 6).map((name, index) => {
+                  const blocks = toSend.filter((block) => block.weekday === index + 1);
                   return (
                     <li key={name}>{`${dayName(index + 1)}: ${blocks.map(hours).join(", ") || "Sin horario"}`}</li>
                   );

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   getActor: vi.fn(),
   revalidatePath: vi.fn(),
+  saveTemplates: vi.fn(),
   saveWeeks: vi.fn(),
 }));
 
@@ -13,11 +14,12 @@ vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
 // Real AvailabilityError (instanceof must hold), mocked write; real `can`, schemas and week rules.
 vi.mock("../services/availability.service", async (importOriginal) => ({
   AvailabilityError: (await importOriginal<typeof import("../services/availability.service")>()).AvailabilityError,
+  saveTemplates: mocks.saveTemplates,
   saveWeeks: mocks.saveWeeks,
 }));
 
 import { AvailabilityError } from "../services/availability.service";
-import { saveWeeksAction } from "./availability.actions";
+import { saveTemplatesAction, saveWeeksAction } from "./availability.actions";
 
 const GENERIC = "No se pudo completar la acción. Inténtalo de nuevo.";
 const EXPIRED = (range: string) => `El plazo de la semana del ${range} venció. Pide a recepción que lo cargue.`;
@@ -49,6 +51,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date(NOW));
   vi.clearAllMocks();
   mocks.saveWeeks.mockReset();
+  mocks.saveTemplates.mockReset();
   signIn("psychologist");
 });
 
@@ -92,7 +95,7 @@ describe("saveWeeksAction", () => {
 
     await expect(saveWeeksAction(input(OWN, ["2027-01-18", "2027-01-11"]))).resolves.toEqual({
       ok: false,
-      error: EXPIRED("11 al 17 ene"),
+      error: EXPIRED("11 al 16 ene"),
     });
     expectNothingWritten();
   });
@@ -102,7 +105,7 @@ describe("saveWeeksAction", () => {
 
     await expect(saveWeeksAction(input(OWN, ["2026-12-28"]))).resolves.toEqual({
       ok: false,
-      error: EXPIRED("28 dic al 3 ene"),
+      error: EXPIRED("28 dic al 2 ene"),
     });
     expectNothingWritten();
   });
@@ -191,6 +194,115 @@ describe("saveWeeksAction", () => {
 
     await expect(saveWeeksAction(input())).resolves.toEqual({ ok: false, error: GENERIC });
     expect(log).toHaveBeenCalledWith("saveWeeksAction failed", { code: "23505" });
+    log.mockRestore();
+  });
+});
+
+describe("saveTemplatesAction", () => {
+  const TEMPLATE = "33333333-3333-4333-8333-333333333333";
+  const SECOND = "44444444-4444-4444-8444-444444444444";
+  const template = (id = TEMPLATE, name = "Lu-Ma", intervals: object[] = [tuesday, monday]) => ({ id, name, intervals });
+  const set = (overrides: object = {}) => ({
+    professionalId: OWN,
+    revision: 0,
+    templates: [template()],
+    principalId: TEMPLATE,
+    ...overrides,
+  });
+
+  function expectNoTemplates() {
+    expect(mocks.saveTemplates).not.toHaveBeenCalled();
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  }
+
+  it("AC-01: saves the own templates sorted, as the actor, and refreshes the screen", async () => {
+    await expect(saveTemplatesAction(set())).resolves.toEqual({ ok: true });
+    expect(mocks.saveTemplates).toHaveBeenCalledWith(
+      set({ templates: [template(TEMPLATE, "Lu-Ma", [monday, tuesday])] }),
+      OWN,
+    );
+    expect(mocks.revalidatePath).toHaveBeenCalledWith("/dashboard/availability/template");
+  });
+
+  it("AC-02: saves two templates with the other one as principal", async () => {
+    const input = set({ revision: 1, templates: [template(), template(SECOND, "Otra")], principalId: SECOND });
+
+    await expect(saveTemplatesAction(input)).resolves.toEqual({ ok: true });
+    expect(mocks.saveTemplates).toHaveBeenCalledWith(expect.objectContaining({ principalId: SECOND }), OWN);
+  });
+
+  it.each([
+    ["reception", false],
+    ["admin", false],
+    ["superadmin", false],
+    ["admin", true],
+  ] as const)("AC-06: %s (marked: %s) saves another's templates", async (role, marked) => {
+    signIn(role, marked);
+
+    await expect(saveTemplatesAction(set({ professionalId: OTHER }))).resolves.toEqual({ ok: true });
+    expect(mocks.saveTemplates).toHaveBeenCalledWith(expect.objectContaining({ professionalId: OTHER }), OWN);
+  });
+
+  it.each([false, true])("AC-06: rejects a psychologist writing another's templates (mark: %s)", async (marked) => {
+    signIn("psychologist", marked);
+
+    await expect(saveTemplatesAction(set({ professionalId: OTHER }))).resolves.toEqual({ ok: false, error: GENERIC });
+    expectNoTemplates();
+  });
+
+  it.each([false, true])("AC-06: rejects a user, marked: %s", async (marked) => {
+    signIn("user", marked);
+
+    await expect(saveTemplatesAction(set())).resolves.toEqual({ ok: false, error: GENERIC });
+    expectNoTemplates();
+  });
+
+  it("AC-06: rejects a caller without a session", async () => {
+    mocks.getActor.mockResolvedValue(null);
+
+    await expect(saveTemplatesAction(set())).resolves.toEqual({ ok: false, error: GENERIC });
+    expectNoTemplates();
+  });
+
+  it.each([
+    ["an empty template", { templates: [template(TEMPLATE, "A", [])] }, "La plantilla necesita al menos un turno."],
+    [
+      "an end not after the start",
+      { templates: [template(TEMPLATE, "A", [{ ...monday, end: "09:00" }])] },
+      "La hora de fin debe ser posterior a la de inicio.",
+    ],
+    [
+      "an overlap",
+      { templates: [template(TEMPLATE, "A", [monday, { ...monday, start: "09:30", end: "11:00" }])] },
+      "Hay horarios que se superponen.",
+    ],
+    ["a Sunday", { templates: [template(TEMPLATE, "A", [{ ...monday, weekday: 7 }])] }, "El domingo no se trabaja."],
+    [
+      "a repeated name",
+      { templates: [template(), template(SECOND)] },
+      "Hay plantillas con el mismo nombre.",
+    ],
+    ["a principal that does not exist", { principalId: SECOND }, "La plantilla principal no existe."],
+    ["no templates", { templates: [] }, GENERIC],
+  ])("AC-03: rejects %s without writing", async (_name, overrides, error) => {
+    await expect(saveTemplatesAction(set(overrides))).resolves.toEqual({ ok: false, error });
+    expectNoTemplates();
+  });
+
+  it("AC-07: shows the stale data message without refreshing", async () => {
+    const stale = "El horario cambió mientras tanto. Recarga la página.";
+    mocks.saveTemplates.mockRejectedValue(new AvailabilityError(stale));
+
+    await expect(saveTemplatesAction(set())).resolves.toEqual({ ok: false, error: stale });
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("hides an unexpected error and logs only its code", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.saveTemplates.mockRejectedValue(Object.assign(new Error("secret detail"), { code: "23514" }));
+
+    await expect(saveTemplatesAction(set())).resolves.toEqual({ ok: false, error: GENERIC });
+    expect(log).toHaveBeenCalledWith("saveTemplatesAction failed", { code: "23514" });
     log.mockRestore();
   });
 });

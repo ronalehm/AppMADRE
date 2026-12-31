@@ -11,14 +11,13 @@ const TOUCH_THRESHOLD = 10;
 
 export type DragPreview = { block: Interval; source?: Interval; valid: boolean };
 
-// "create" starts on empty space, "tap" is a touch that cannot drag (a swipe scrolls the page).
+// "create" starts on empty space, "tap" is any touch: a finger never drags (RN-10), a swipe scrolls the page.
 type Gesture = {
   pointerId: number;
   touch: boolean;
   kind: "create" | "move" | "start" | "end" | "tap";
   // What a drag would change, and what a tap would open.
   block?: Interval;
-  seen?: Interval;
   weekday: number;
   // Where the pointer went down in its column, in minutes and in pixels.
   minutes: number;
@@ -30,14 +29,12 @@ type Gesture = {
 
 type UseBlockDragOptions = {
   schedule: Schedule;
-  selected: Interval | null;
   // Read only or saving: no gesture starts, and one in progress has no effect.
   locked: boolean;
   // First and last minute shown by the grid.
   from: number;
   to: number;
   change: (next: Schedule) => void;
-  select: (block: Interval | null) => void;
   // A click or tap on a block, or its activation with the keyboard.
   open: (block: Interval, fromKeyboard: boolean) => void;
   // A move onto an occupied time.
@@ -52,7 +49,7 @@ const added = (next: Schedule, previous: Schedule) => next.find((block) => !prev
 // Pointer events of the grid body. Each day column is a `data-day`, each block wrapper a `data-block`
 // (its key) and each edge a `data-handle`. Positions are measured against the columns on every event,
 // so they are right whatever the height of an hour is (RN-40) and when the page scrolls during a drag.
-export function useBlockDrag({ schedule, selected, locked, from, to, change, select, open, reject }: UseBlockDragOptions) {
+export function useBlockDrag({ schedule, locked, from, to, change, open, reject }: UseBlockDragOptions) {
   const gesture = useRef<Gesture | null>(null);
   // The block tapped, until the click that follows opens it. Opening on pointerup would put the dialog under that
   // click, which would close it.
@@ -93,17 +90,6 @@ export function useBlockDrag({ schedule, selected, locked, from, to, change, sel
     const key = element?.closest<HTMLElement>("[data-block]")?.dataset.block;
     return schedule.find((other) => blockKey(other) === key);
   };
-
-  // The touch area of a handle covers its neighbours: a tap there goes to the block seen under the finger, if any.
-  function blockSeen(target: HTMLElement, column: HTMLElement, clientY: number) {
-    if (!target.closest("[data-handle]")) return blockAt(target);
-    const own = target.closest("[data-block]");
-    const under = Array.from(column.querySelectorAll("[data-block]")).filter((element) => {
-      const { top, bottom } = element.getBoundingClientRect();
-      return top <= clientY && clientY < bottom;
-    });
-    return blockAt(under.find((element) => element === own) ?? under[0] ?? null);
-  }
 
   // Where the pointer is: the day under it (the origin one when it is outside every column) and the minute.
   function locate(event: PointerEvent<HTMLElement>, origin: number) {
@@ -146,21 +132,19 @@ export function useBlockDrag({ schedule, selected, locked, from, to, change, sel
     const touch = event.pointerType === "touch" || event.pointerType === "pen";
     const block = blockAt(target);
     const edge = target.closest<HTMLElement>("[data-handle]")?.dataset.handle as "start" | "end" | undefined;
-    const draggable = !touch || (block !== undefined && selected !== null && sameBlock(block, selected));
 
     gesture.current = {
       pointerId: event.pointerId,
       touch,
-      kind: !draggable ? "tap" : block ? (edge ?? "move") : "create",
+      kind: touch ? "tap" : block ? (edge ?? "move") : "create",
       block,
-      seen: blockSeen(target, column, event.clientY),
       weekday: Number(column.dataset.day),
       ...positionIn(column, event.clientY),
       x: event.clientX,
       y: event.clientY,
       moved: false,
     };
-    if (draggable) event.currentTarget.setPointerCapture?.(event.pointerId);
+    if (!touch) event.currentTarget.setPointerCapture?.(event.pointerId);
   }
 
   function onPointerMove(event: PointerEvent<HTMLElement>) {
@@ -174,26 +158,20 @@ export function useBlockDrag({ schedule, selected, locked, from, to, change, sel
     if (point) setPreview(outcome(current, point)?.preview ?? null);
   }
 
-  // A new block is not selected, and leaves no other selected (RN-30).
-  function create(next: Schedule) {
-    change(next);
-    if (selected) select(null);
-  }
-
   function onPointerUp(event: PointerEvent<HTMLElement>) {
     const current = gesture.current;
     if (!current || current.pointerId !== event.pointerId) return;
     cancel();
     if (locked || gone(current.block)) return;
 
-    const { block, kind, moved, seen, weekday, minutes } = current;
+    const { block, kind, moved, weekday, minutes } = current;
     if (!moved) {
-      if (seen) {
-        tapped.current = seen;
+      if (block) {
+        tapped.current = block;
         return;
       }
       const next = createBlock(schedule, weekday, minutes, minutes);
-      if (next) create(next);
+      if (next) change(next);
       return;
     }
     if (kind === "tap") return;
@@ -205,11 +183,7 @@ export function useBlockDrag({ schedule, selected, locked, from, to, change, sel
       if (kind === "move" && result.preview) reject(result.preview.block.weekday);
       return;
     }
-    if (kind === "create") return create(result.next);
     change(result.next);
-    // The selection follows the block that was dragged.
-    const dragged = added(result.next, schedule);
-    if (block && dragged && selected && sameBlock(block, selected)) select(dragged);
   }
 
   function onClick(event: MouseEvent<HTMLElement>) {

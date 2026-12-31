@@ -1,9 +1,10 @@
 "use client";
 
-import { Copy, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import {
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent,
@@ -31,7 +32,13 @@ import {
 } from "../utils/calendar";
 import { addDays, dayLabel } from "../utils/weeks";
 
-const COLUMNS = "grid grid-cols-[3.25rem_minmax(0,1fr)] lg:grid-cols-[3.25rem_repeat(7,minmax(0,1fr))]";
+const COLUMNS = "grid grid-cols-[3.25rem_minmax(0,1fr)] lg:grid-cols-[3.25rem_repeat(6,minmax(0,1fr))]";
+
+// Monday to Saturday (RN-24). A week saved with Sunday keeps it in `schedule`, but it is never seen.
+const DAYS = 6;
+
+// Air between the sticky header and the first turn, in pixels.
+const FIRST_TURN_GAP = 8;
 
 // RN-40: the height of an hour. Everything placed by time is a multiple of it, so only the CSS knows the size.
 const HOUR = "[--hour:72px] lg:[--hour:48px]";
@@ -42,7 +49,11 @@ const lineAt = (minutes: number) => `calc(var(--hour) * ${minutes / 60} + 1px)`;
 const FAINT = "color-mix(in srgb, var(--border) 45%, transparent)";
 const GRID_LINES = `repeating-linear-gradient(to bottom, var(--border) 0 1px, transparent 1px ${heightOf(STEP)}, ${FAINT} ${heightOf(STEP)} ${lineAt(STEP)}, transparent ${lineAt(STEP)} ${heightOf(STEP * 2)}, ${FAINT} ${heightOf(STEP * 2)} ${lineAt(STEP * 2)}, transparent ${lineAt(STEP * 2)} var(--hour))`;
 
-const firstDay = (schedule: Schedule) => (schedule.length ? Math.min(...schedule.map((block) => block.weekday)) : 1);
+const shownBlocks = (schedule: Schedule) => schedule.filter((block) => block.weekday <= DAYS);
+const firstDay = (schedule: Schedule) => {
+  const shown = shownBlocks(schedule);
+  return shown.length ? Math.min(...shown.map((block) => block.weekday)) : 1;
+};
 
 export type WeekCalendarHandle = {
   // For the editor to give the focus back when it closes.
@@ -60,18 +71,11 @@ export type WeekCalendarProps = {
   weekStart: string;
   // The week on screen: valid and sorted, as `utils/calendar.ts` returns it.
   schedule: Schedule;
-  // The block that a finger can drag, matched by value: the one whose editor was closed last. Null when there is none.
-  selected: Interval | null;
   // Every edit made on the grid. Never called when nothing changes. Creating a block does not select or open it.
   onChange: (next: Schedule) => void;
-  // The selected block was moved or resized, or it stops being selected (null). Opening a block does not call it:
-  // the owner selects the block when its editor closes.
-  onSelect: (block: Interval | null) => void;
   // A click, tap, Enter or space on a block: open its editor. `focusEditor` comes with the keyboard: the editor
   // should take the focus on «Inicio».
   onOpen: (block: Interval, options?: { focusEditor: boolean }) => void;
-  // «Copiar a…» of a day. Copying a single block belongs to the editor.
-  onCopyDay: (weekday: number) => void;
   // A locked week (RN-04).
   readOnly?: boolean;
   // While saving.
@@ -84,15 +88,12 @@ export type WeekCalendarProps = {
   ref?: Ref<WeekCalendarHandle>;
 };
 
-// The week as an hour grid (RN-14 to RN-16). From 1024px it shows the seven days; below, one at a time.
+// The week as an hour grid (RN-14 to RN-16). From 1024px it shows Monday to Saturday; below, one day at a time.
 export function WeekCalendar({
   weekStart,
   schedule,
-  selected,
   onChange,
-  onSelect,
   onOpen,
-  onCopyDay,
   readOnly = false,
   disabled = false,
   fullDay,
@@ -100,27 +101,24 @@ export function WeekCalendar({
   ref,
 }: WeekCalendarProps) {
   const root = useRef<HTMLDivElement>(null);
+  const header = useRef<HTMLDivElement>(null);
   // Focus to restore once the edited week is on screen.
   const pendingFocus = useRef<string | null>(null);
   const [message, setMessage] = useState({ text: "", error: false });
-  const [view, setView] = useState({ weekStart, day: firstDay(schedule), selected: selected?.weekday });
+  const [view, setView] = useState({ weekStart, day: firstDay(schedule) });
 
-  // Another week starts over; the narrow view follows a selected block to its day.
-  if (view.weekStart !== weekStart || view.selected !== selected?.weekday) {
-    const sameWeek = view.weekStart === weekStart;
-    setView({
-      weekStart,
-      day: selected?.weekday ?? (sameWeek ? view.day : firstDay(schedule)),
-      selected: selected?.weekday,
-    });
-    if (!sameWeek) setMessage({ text: "", error: false });
+  // Another week starts over.
+  if (view.weekStart !== weekStart) {
+    setView({ weekStart, day: firstDay(schedule) });
+    setMessage({ text: "", error: false });
   }
 
   const locked = readOnly || disabled;
-  const range = visibleRange(schedule, fullDay);
+  const shown = shownBlocks(schedule);
+  const range = visibleRange(shown, fullDay);
   const height = heightOf(range.to - range.from);
   const hours = Array.from({ length: (range.to - range.from) / 60 }, (_, index) => range.from + index * 60);
-  const days = WEEKDAYS.map((long, index) => {
+  const days = WEEKDAYS.slice(0, DAYS).map((long, index) => {
     const date = dayLabel(addDays(weekStart, index));
     return { weekday: index + 1, short: shortDay(long), date, name: `${long} ${date}` };
   });
@@ -143,13 +141,20 @@ export function WeekCalendar({
     onChange(next);
   }
 
+  // On a phone what is around the calendar scrolls, and on a short one the first turn would be out of sight (AC-38):
+  // another week or day starts on it. Editing does not move it. Where nothing around scrolls, this does nothing.
+  useLayoutEffect(() => {
+    const area = root.current?.parentElement;
+    const first = root.current?.querySelector(`[data-day="${view.day}"] [data-block]`);
+    if (!area || !first || !header.current) return;
+    area.scrollTop += first.getBoundingClientRect().top - header.current.getBoundingClientRect().bottom - FIRST_TURN_GAP;
+  }, [view.weekStart, view.day, fullDay]);
+
   const { preview, handlers } = useBlockDrag({
     schedule,
-    selected,
     locked,
     ...range,
     change,
-    select: onSelect,
     open: (block, fromKeyboard) => onOpen(block, fromKeyboard ? { focusEditor: true } : undefined),
     reject: overlap,
   });
@@ -178,16 +183,10 @@ export function WeekCalendar({
   });
 
   function onBlockKeyDown(event: KeyboardEvent, block: Interval) {
-    const isSelected = selected !== null && sameBlock(block, selected);
-    if (event.key === "Escape") {
-      if (isSelected) onSelect(null);
-      return;
-    }
     if (event.key === "Delete" || event.key === "Backspace") {
       event.preventDefault();
       pendingFocus.current = addSelector(block.weekday);
       change(removeBlock(schedule, block));
-      if (isSelected) onSelect(null);
       return;
     }
 
@@ -200,30 +199,26 @@ export function WeekCalendar({
     const next =
       event.shiftKey && vertical
         ? resizeBlock(schedule, block, "end", vertical)
-        : moveBlock(schedule, block, block.weekday + horizontal, vertical);
-    if (!next) return overlap(Math.min(Math.max(block.weekday + horizontal, 1), 7));
+        : moveBlock(schedule, block, Math.min(block.weekday + horizontal, DAYS), vertical);
+    if (!next) return overlap(Math.min(Math.max(block.weekday + horizontal, 1), DAYS));
     const moved = next.find((other) => !schedule.includes(other));
     if (!moved) return;
     pendingFocus.current = blockSelector(moved);
     setDay(moved.weekday);
     change(next);
-    if (isSelected) onSelect(moved);
   }
 
   function add(weekday: number) {
     const next = addDefaultBlock(schedule, weekday);
     if (!next) return say(`No queda espacio para agregar un horario el ${dayName(weekday)}.`, true);
     change(next);
-    if (selected) onSelect(null);
   }
 
   const columnVisibility = (weekday: number) => (weekday === view.day ? "block" : "hidden lg:block");
-  const headerButton = "size-11 lg:size-7 lg:pointer-coarse:size-11";
-
   return (
     <div ref={root} className={`min-w-0 ${HOUR}`}>
       <div className="rounded-lg border bg-card select-none">
-        <div className="sticky top-0 z-30 rounded-t-lg border-b bg-card">
+        <div ref={header} className="sticky top-0 z-30 rounded-t-lg border-b bg-card">
           <ToggleGroup
             aria-label="Día"
             variant="outline"
@@ -233,41 +228,48 @@ export function WeekCalendar({
             onValueChange={([next]) => next && setDay(Number(next))}
           >
             {days.map(({ weekday, short, date, name }) => {
-              const busy = schedule.some((block) => block.weekday === weekday);
+              const count = schedule.filter((block) => block.weekday === weekday).length;
+              const spoken = count === 0 ? "sin turnos" : count === 1 ? "1 turno" : `${count} turnos`;
               return (
                 <ToggleGroupItem
                   key={weekday}
                   value={String(weekday)}
                   className="h-auto min-h-14 min-w-0 flex-1 shrink flex-col gap-0.5 px-0 py-1 aria-pressed:border-primary aria-pressed:bg-primary-soft"
-                  aria-label={busy ? `${name}, con horarios` : name}
+                  aria-label={`${name}, ${spoken}`}
                 >
                   <span>{short}</span>
                   <span className="text-xs tabular-nums text-muted-foreground">{date.split(" ")[0]}</span>
-                  <span aria-hidden className={`size-1.5 rounded-full ${busy ? "bg-primary" : "bg-transparent"}`} />
+                  {/* The colour of the turns: how many there are that day. */}
+                  <span
+                    className={`min-w-5 rounded-sm px-1 text-xs leading-4 font-semibold tabular-nums ${count ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}
+                  >
+                    {count}
+                  </span>
                 </ToggleGroupItem>
               );
             })}
           </ToggleGroup>
-          <div className="lg:grid lg:grid-cols-[3.25rem_repeat(7,minmax(0,1fr))]">
+          <div className="lg:grid lg:grid-cols-[3.25rem_repeat(6,minmax(0,1fr))]">
             <div className="hidden lg:block" />
             {days.map(({ weekday, short, date, name }) => {
               const addName = `Agregar horario el ${name}`;
-              const copyName = `Copiar a… el horario del ${name}`;
               return (
                 <div
                   key={weekday}
-                  className={`${weekday === view.day ? "flex" : "hidden"} min-w-0 items-center justify-between px-2 pb-1 lg:block lg:border-l lg:px-1 lg:pt-1 lg:text-center`}
+                  className={`${weekday === view.day ? "block" : "hidden"} min-w-0 lg:block lg:border-l lg:px-1 lg:pt-1 lg:pb-1 lg:text-center`}
                 >
-                  <p className="text-sm font-semibold">
+                  <p className="hidden text-sm font-semibold lg:block">
                     {short} <span className="font-normal tabular-nums text-muted-foreground">{date}</span>
                   </p>
                   {!locked && (
-                    <div className="flex flex-wrap justify-center gap-1">
+                    <div className="flex justify-center max-lg:absolute max-lg:top-full max-lg:right-1 max-lg:mt-1">
+                      {/* On a phone a tap on the grid adds; this stays for the keyboard and the screen reader, and
+                          shows itself with the focus. */}
                       <Button
                         type="button"
                         variant="outline"
                         size="icon"
-                        className={headerButton}
+                        className="size-11 max-lg:pointer-events-none max-lg:bg-card max-lg:opacity-0 max-lg:focus-visible:pointer-events-auto max-lg:focus-visible:opacity-100"
                         data-add={weekday}
                         aria-label={addName}
                         title={addName}
@@ -275,25 +277,13 @@ export function WeekCalendar({
                       >
                         <Plus aria-hidden />
                       </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className={headerButton}
-                        disabled={!schedule.some((block) => block.weekday === weekday)}
-                        aria-label={copyName}
-                        title={copyName}
-                        onClick={() => onCopyDay(weekday)}
-                      >
-                        <Copy aria-hidden />
-                      </Button>
                     </div>
                   )}
                 </div>
               );
             })}
           </div>
-          {emptyHint && !readOnly && schedule.length === 0 && (
+          {emptyHint && !readOnly && shown.length === 0 && (
             <p className="border-t px-2 py-2 text-center text-sm">
               <span className="hidden pointer-coarse:inline">{emptyHint.touch}</span>
               <span className="pointer-coarse:hidden">{emptyHint.pointer}</span>
@@ -336,7 +326,6 @@ export function WeekCalendar({
                   </p>
                 )}
                 {ofDay.map((block) => {
-                  const isSelected = !locked && selected !== null && sameBlock(block, selected);
                   const start = toMinutes(block.start);
                   const dragged = preview?.source !== undefined && sameBlock(block, preview.source);
                   const text = `${block.start} a ${block.end}`;
@@ -347,11 +336,11 @@ export function WeekCalendar({
                     <div
                       key={blockKey(block)}
                       data-block={blockKey(block)}
-                      className={`absolute inset-x-0.5 min-h-4 ${isSelected ? "z-20 touch-none" : ""} ${dragged ? "opacity-40" : ""}`}
+                      className={`absolute inset-x-0.5 min-h-4 ${dragged ? "opacity-40" : ""}`}
                       style={{ top: heightOf(start - range.from), height: heightOf(toMinutes(block.end) - start) }}
                     >
                       {locked ? (
-                        <p className={face}>
+                        <p className={`${face} flex flex-col justify-center`}>
                           <span className="sr-only">{describe(block)}</span>
                           <span aria-hidden>{text}</span>
                         </p>
@@ -359,32 +348,26 @@ export function WeekCalendar({
                         <>
                           <button
                             type="button"
-                            className={`${face} block scroll-my-36 cursor-grab outline-none focus-visible:ring-3 focus-visible:ring-ring ${isSelected ? "ring-2 ring-ring ring-offset-2 ring-offset-card" : ""} ${preview ? "cursor-grabbing" : ""}`}
+                            className={`${face} block scroll-my-36 cursor-grab max-sm:scroll-mt-24 max-sm:scroll-mb-2 outline-none focus-visible:ring-3 focus-visible:ring-ring ${preview ? "cursor-grabbing" : ""}`}
                             aria-label={describe(block)}
-                            aria-pressed={isSelected}
-                            // Clicks, like pointers, are handled by the grid. The scroll margin is for the bars that
-                            // stay over the calendar, so that a focused block is never under them.
+                            // Clicks, like pointers, are handled by the grid. The scroll margin is for what stays over
+                            // the calendar, so that a focused block is never under it. On a phone the calendar scrolls by
+                            // itself, and only its header does (RN-49).
                             onKeyDown={(event) => onBlockKeyDown(event, block)}
                           >
                             {text}
                           </button>
+                          {/* Handles are for a mouse: a finger never drags (RN-10). */}
                           {(["start", "end"] as const).map((edge) => (
                             <span
                               key={edge}
                               aria-hidden
                               data-handle={edge}
-                              className={`absolute inset-x-0 flex h-2 cursor-ns-resize justify-center ${
+                              className={`absolute inset-x-0 flex h-2 cursor-ns-resize justify-center pointer-coarse:hidden ${
                                 edge === "start" ? "top-0 items-start pt-0.5" : "bottom-0 items-end pb-0.5"
-                              } ${
-                                isSelected
-                                  ? // A 44px touch target that grows outwards, leaving the body to drag.
-                                    `touch-none pointer-coarse:h-11 ${edge === "start" ? "pointer-coarse:-top-9 pointer-coarse:items-end pointer-coarse:pb-1" : "pointer-coarse:-bottom-9 pointer-coarse:items-start pointer-coarse:pt-1"}`
-                                  : "pointer-coarse:hidden"
                               }`}
                             >
-                              <span
-                                className={`h-1 w-6 rounded-full bg-primary-foreground/80 ${isSelected ? "pointer-coarse:h-3 pointer-coarse:w-10 pointer-coarse:border-2 pointer-coarse:border-primary pointer-coarse:bg-card" : ""}`}
-                              />
+                              <span className="h-1 w-6 rounded-full bg-primary-foreground" />
                             </span>
                           ))}
                         </>

@@ -18,6 +18,7 @@ import type { Interval, Schedule } from "../types/availability.types";
 import { copyBlock, copyDay, overlappingDays, WEEKDAYS } from "../utils/calendar";
 import { addDays, dayLabel } from "../utils/weeks";
 
+// Sunday is not worked (RN-01): it is never a target.
 const WORKDAYS = [1, 2, 3, 4, 5, 6];
 const dayList = new Intl.ListFormat("es", { type: "conjunction" });
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -28,10 +29,10 @@ const nameDays = (days: number[]) => dayList.format(days.map((weekday) => WEEKDA
 export type CopySource = { block: Interval } | { weekday: number };
 
 export type CopyDialogProps = {
-  /** The week on screen. */
+  /** The week on screen, or the turns of a template. */
   schedule: Schedule;
-  /** Monday of that week (YYYY-MM-DD), to date the days. */
-  weekStart: string;
+  /** Monday of that week (YYYY-MM-DD), to date the days. Without it the days are only named. */
+  weekStart?: string;
   source: CopySource;
   /** Receives the whole resulting week. Nothing is saved here. */
   onCopy: (next: Schedule) => void;
@@ -46,7 +47,8 @@ export function CopyDialog({ schedule, weekStart, source, onCopy, onClose }: Cop
   const [error, setError] = useState<string>();
   const block = "block" in source ? source.block : undefined;
   const from = "block" in source ? source.block.weekday : source.weekday;
-  const dayName = (weekday: number) => `${WEEKDAYS[weekday - 1]} ${dayLabel(addDays(weekStart, weekday - 1))}`;
+  const dayName = (weekday: number) =>
+    weekStart ? `${WEEKDAYS[weekday - 1]} ${dayLabel(addDays(weekStart, weekday - 1))}` : WEEKDAYS[weekday - 1];
   // RN-12: only copying a day replaces what the target days have.
   const replaced = block ? [] : days.filter((weekday) => schedule.some((other) => other.weekday === weekday));
 
@@ -88,13 +90,11 @@ export function CopyDialog({ schedule, weekStart, source, onCopy, onClose }: Cop
           value={days.map(String)}
           onValueChange={(next) => choose(next.map(Number))}
         >
-          {WEEKDAYS.map((_, index) => index + 1)
-            .filter((weekday) => weekday !== from)
-            .map((weekday) => (
-              <ToggleGroupItem key={weekday} value={String(weekday)} className="h-11 aria-pressed:border-primary">
-                {capitalize(dayName(weekday))}
-              </ToggleGroupItem>
-            ))}
+          {WORKDAYS.filter((weekday) => weekday !== from).map((weekday) => (
+            <ToggleGroupItem key={weekday} value={String(weekday)} className="h-11 aria-pressed:border-primary">
+              {capitalize(dayName(weekday))}
+            </ToggleGroupItem>
+          ))}
         </ToggleGroup>
         <Button
           type="button"

@@ -11,7 +11,10 @@ import {
   getPlanningWeeks,
   getProfessional,
   getSchedule,
+  getTemplateSet,
+  getTemplateSuggestion,
   listProfessionals,
+  saveTemplates,
   saveWeeks,
 } from "./availability.service";
 
@@ -355,5 +358,145 @@ describe("saveWeeks", () => {
     sqlMock.mockRejectedValue(new Error("boom"));
 
     await expect(saveWeeks(input, ACTOR)).rejects.toThrow("boom");
+  });
+});
+
+const TEMPLATE = "33333333-3333-4333-8333-333333333333";
+const templates = [{ id: TEMPLATE, name: "Lu-Mi-Vi", intervals: before }];
+
+describe("getTemplateSet", () => {
+  it("AC-01, AC-05: reads the set with the highest revision of that professional", async () => {
+    sqlMock.mockResolvedValue([{ revision: 3, templates, principal_id: TEMPLATE }]);
+
+    await expect(getTemplateSet(ID)).resolves.toEqual({ revision: 3, templates, principalId: TEMPLATE });
+    const { text, values } = statement();
+    expect(text).toContain("from availability_template_sets where professional_id = $ order by revision desc limit 1");
+    expect(values).toEqual([ID]);
+  });
+
+  it("returns null without templates", async () => {
+    sqlMock.mockResolvedValue([]);
+
+    await expect(getTemplateSet(ID)).resolves.toBeNull();
+  });
+
+  it("rejects stored data that is not a valid template", async () => {
+    sqlMock.mockResolvedValue([{ revision: 1, templates: [{ ...templates[0], intervals: [] }], principal_id: TEMPLATE }]);
+
+    await expect(getTemplateSet(ID)).rejects.toThrow();
+  });
+});
+
+describe("getTemplateSuggestion", () => {
+  const sunday = { weekday: 7, start: "09:00", end: "10:00" };
+  const database = (weeks: unknown[][], recurring?: unknown) =>
+    sqlMock
+      .mockResolvedValueOnce(weeks.map((intervals, i) => ({ week_start: `2026-12-${String(28 - i * 7).padStart(2, "0")}`, intervals })))
+      .mockResolvedValueOnce(recurring ? [{ intervals: recurring }] : []);
+
+  it("AC-04: reads the last 4 submitted weeks of that professional", async () => {
+    database([]);
+
+    await getTemplateSuggestion(ID);
+
+    const { text, values } = statement();
+    expect(text).toContain(
+      "from availability_weeks where professional_id = $ and status = 'submitted' order by week_start desc limit 4",
+    );
+    expect(values).toEqual([ID]);
+  });
+
+  it("AC-04: suggests the most repeated pattern, ignoring Sundays, without writing", async () => {
+    database([after, [...before, sunday], before, after.slice(1)], after);
+
+    await expect(getTemplateSuggestion(ID)).resolves.toEqual(before);
+    expect(sqlMock).toHaveBeenCalledTimes(2);
+    expect(statement(0).text).not.toContain("insert");
+    expect(statement(1).text).not.toContain("insert");
+  });
+
+  it("uses the recurring schedule, without Sunday, when no submitted week has weekday hours", async () => {
+    database([[], [sunday]], [...before, sunday]);
+
+    await expect(getTemplateSuggestion(ID)).resolves.toEqual(before);
+  });
+
+  it.each([
+    ["nothing is stored", undefined],
+    ["only Sunday is stored", [sunday]],
+  ])("suggests nothing when %s", async (_, recurring) => {
+    database([], recurring);
+
+    await expect(getTemplateSuggestion(ID)).resolves.toBeNull();
+  });
+});
+
+describe("saveTemplates", () => {
+  const input = { professionalId: ID, revision: 2, templates, principalId: TEMPLATE };
+  const result = (row: object = {}) => sqlMock.mockResolvedValue([{ professional: true, fresh: true, ...row }]);
+
+  async function saved() {
+    result();
+    await saveTemplates(input, ACTOR);
+    return statement();
+  }
+
+  it("AC-05: inserts the next revision with the whole content and the author, keeping the previous ones", async () => {
+    const { text, values } = await saved();
+
+    expect(sqlMock).toHaveBeenCalledTimes(1);
+    expect(text).toContain(
+      "insert into availability_template_sets (professional_id, revision, templates, principal_id, actor_id)",
+    );
+    // changed_at is the column default: the database clock.
+    expect(text).not.toMatch(/\b(update|delete)\b/);
+    expect(values).toContain(JSON.stringify(templates));
+    expect(values).toContain(TEMPLATE);
+    expect(values).toContain(ACTOR);
+  });
+
+  it("AC-07: writes nothing unless the loaded revision is still the last one", async () => {
+    const { text, values } = await saved();
+
+    expect(text).toContain("select coalesce(max(revision), 0) as revision from availability_template_sets");
+    expect(text).toContain("where previous.revision = $::int");
+    expect(values).toContain(2);
+  });
+
+  it("writes only for a professional", async () => {
+    const { text } = await saved();
+
+    expect(text).toContain(`from app_users where id = $ and ${PROFESSIONAL}`);
+    expect(text).toContain("from professional, previous");
+  });
+
+  it("AC-07: reports a stale revision", async () => {
+    result({ fresh: false });
+
+    await expect(saveTemplates(input, ACTOR)).rejects.toThrow(new AvailabilityError(STALE));
+  });
+
+  it("AC-07: reports a simultaneous save of the same revision as stale", async () => {
+    sqlMock.mockRejectedValue(Object.assign(new Error("duplicate key"), { code: "23505" }));
+
+    await expect(saveTemplates(input, ACTOR)).rejects.toThrow(new AvailabilityError(STALE));
+  });
+
+  it("rejects an account that is not a professional", async () => {
+    result({ professional: false });
+
+    await expect(saveTemplates(input, ACTOR)).rejects.toThrow(new AvailabilityError(GENERIC));
+  });
+
+  it("rejects when the database returns no rows", async () => {
+    sqlMock.mockResolvedValue([]);
+
+    await expect(saveTemplates(input, ACTOR)).rejects.toThrow(GENERIC);
+  });
+
+  it("lets another database error through", async () => {
+    sqlMock.mockRejectedValue(new Error("boom"));
+
+    await expect(saveTemplates(input, ACTOR)).rejects.toThrow("boom");
   });
 });

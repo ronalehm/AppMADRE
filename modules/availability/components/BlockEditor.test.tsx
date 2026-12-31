@@ -15,7 +15,6 @@ const OVERLAP = "Ese horario se superpone con otro del lunes 11 ene.";
 
 const onChange = vi.fn();
 const onRemove = vi.fn();
-const onCopy = vi.fn();
 const onClose = vi.fn();
 
 const editor = (props: Partial<BlockEditorProps> = {}) => (
@@ -25,7 +24,6 @@ const editor = (props: Partial<BlockEditorProps> = {}) => (
     weekStart="2027-01-11"
     onChange={onChange}
     onRemove={onRemove}
-    onCopy={onCopy}
     onClose={onClose}
     {...props}
   />
@@ -34,44 +32,39 @@ const editor = (props: Partial<BlockEditorProps> = {}) => (
 const field = (name: string) => screen.getByLabelText(name) as HTMLInputElement;
 const type = (name: string, value: string) => fireEvent.change(field(name), { target: { value } });
 const button = (name: string) => screen.getByRole("button", { name }) as HTMLButtonElement;
-const apply = () => fireEvent.click(button("Aplicar"));
+const apply = () => fireEvent.click(button("Listo"));
 const message = () => screen.queryByRole("alert")?.textContent;
-const chooseDay = (name: string) => {
-  fireEvent.click(screen.getByRole("combobox", { name: "Día" }));
-  const option = screen.getByRole("option", { name });
-  fireEvent.pointerDown(option, { pointerType: "mouse" });
-  fireEvent.click(option);
-};
-
 afterEach(cleanup);
 beforeEach(() => vi.clearAllMocks());
 
-describe("BlockEditor (AC-99)", () => {
-  it("shows the day and the hours of the block in a dialog", () => {
+describe("BlockEditor (AC-09)", () => {
+  it("offers only «Inicio», «Fin», «Quitar» and «Listo»", () => {
     render(editor());
 
-    expect(screen.getByRole("dialog", { name: "Editar horario" })).toBeTruthy();
-    expect(screen.getByRole("combobox", { name: "Día" }).textContent).toContain("lunes 11 ene");
+    const dialog = screen.getByRole("dialog", { name: "Editar horario" });
+    expect([...dialog.querySelectorAll("label")].map((label) => label.textContent)).toEqual(["Inicio", "Fin"]);
+    expect([...dialog.querySelectorAll("input[type=time]")]).toEqual([field("Inicio"), field("Fin")]);
+    expect(screen.getAllByRole("button").map((element) => element.textContent)).toEqual(["Quitar", "Listo"]);
+    expect(screen.queryByRole("combobox")).toBeNull();
     expect(field("Inicio").value).toBe("09:00");
     expect(field("Fin").value).toBe("10:00");
     expect(message()).toBeUndefined();
   });
 
-  it("applies the day and exact minutes together, once, only on «Aplicar»", () => {
+  it("applies exact minutes, on the same day, once and only on «Listo»", () => {
     render(editor());
 
-    chooseDay("miércoles 13 ene");
     type("Inicio", "09:10");
     type("Fin", "09:50");
     expect(onChange).not.toHaveBeenCalled();
     apply();
 
-    const edited = { weekday: 3, start: "09:10", end: "09:50" };
-    expect(onChange).toHaveBeenCalledExactlyOnceWith([later, tuesday, edited], edited);
+    const edited = { weekday: 1, start: "09:10", end: "09:50" };
+    expect(onChange).toHaveBeenCalledExactlyOnceWith([edited, later, tuesday], edited);
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it("only closes on «Aplicar» when nothing changed", () => {
+  it("only closes on «Listo» when nothing changed", () => {
     render(editor());
     apply();
 
@@ -99,38 +92,31 @@ describe("BlockEditor (AC-99)", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it("names the day it would overlap on, and applies once corrected", () => {
-    render(editor());
+  it("names the day of the block it overlaps on, and applies once corrected", () => {
+    const next = { weekday: 2, start: "11:00", end: "12:00" };
+    render(editor({ schedule: [tuesday, next], block: tuesday }));
 
-    chooseDay("martes 12 ene");
+    type("Fin", "11:30");
     apply();
     expect(message()).toBe("Ese horario se superpone con otro del martes 12 ene.");
-    type("Fin", "09:30");
+    type("Fin", "11:00");
     expect(message()).toBeUndefined();
     apply();
 
-    const edited = { weekday: 2, start: "09:00", end: "09:30" };
-    expect(onChange).toHaveBeenCalledExactlyOnceWith([later, edited, tuesday], edited);
+    const edited = { weekday: 2, start: "09:30", end: "11:00" };
+    expect(onChange).toHaveBeenCalledExactlyOnceWith([edited, next], edited);
   });
 
   it.each([
-    ["«Cancelar»", () => fireEvent.click(button("Cancelar"))],
     ["Escape", () => fireEvent.keyDown(field("Inicio"), { key: "Escape" })],
-  ])("discards what was typed on %s", (_, close) => {
+    ["a press outside", () => fireEvent.click(document.querySelector('[data-slot="dialog-overlay"]')!)],
+  ])("discards what was typed on %s", async (_, close) => {
     render(editor());
     type("Fin", "10:30");
     close();
 
-    expect(onClose).toHaveBeenCalledOnce();
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
     expect(onChange).not.toHaveBeenCalled();
-  });
-
-  it("Escape on the open day list only closes the list", () => {
-    render(editor());
-    fireEvent.click(screen.getByRole("combobox", { name: "Día" }));
-    fireEvent.keyDown(screen.getByRole("option", { name: "martes 12 ene" }), { key: "Escape" });
-
-    expect(onClose).not.toHaveBeenCalled();
   });
 
   it("«Quitar» removes the block, whatever was typed", () => {
@@ -140,17 +126,6 @@ describe("BlockEditor (AC-99)", () => {
 
     expect(onRemove).toHaveBeenCalledExactlyOnceWith([later, tuesday]);
     expect(onChange).not.toHaveBeenCalled();
-  });
-
-  it("copies the block, unless there are fields to apply", () => {
-    render(editor());
-
-    type("Fin", "10:30");
-    expect(button("Copiar a…").disabled).toBe(true);
-    type("Fin", "10:00");
-    fireEvent.click(button("Copiar a…"));
-
-    expect(onCopy).toHaveBeenCalledOnce();
   });
 
   it("focuses «Inicio» when opened with the keyboard", async () => {

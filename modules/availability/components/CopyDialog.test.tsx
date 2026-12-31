@@ -25,7 +25,7 @@ const isPressed = (name: string) => screen.getByRole("button", { name }).getAttr
 const isDisabled = () => (screen.getByRole("button", { name: "Copiar" }) as HTMLButtonElement).disabled;
 
 describe("CopyDialog", () => {
-  it("offers the other six days with their date", () => {
+  it("offers the other working days with their date, without Sunday", () => {
     setup([monday], { weekday: 1 });
 
     const days = screen.getByRole("group", { name: "Copiar a" });
@@ -35,8 +35,21 @@ describe("CopyDialog", () => {
       "Jueves 14 ene",
       "Viernes 15 ene",
       "Sábado 16 ene",
-      "Domingo 17 ene",
     ]);
+  });
+
+  it("names the days without dates when there is no week", () => {
+    render(<CopyDialog schedule={[monday]} source={{ weekday: 1 }} onCopy={vi.fn()} onClose={vi.fn()} />);
+
+    const days = screen.getByRole("group", { name: "Copiar a" });
+    expect([...days.querySelectorAll("button")].map((button) => button.textContent)).toEqual([
+      "Martes",
+      "Miércoles",
+      "Jueves",
+      "Viernes",
+      "Sábado",
+    ]);
+    expect(screen.getByText("El horario del lunes reemplaza el de los días que elijas.")).toBeTruthy();
   });
 
   it("does not copy until a day is chosen", () => {
@@ -83,13 +96,12 @@ describe("CopyDialog", () => {
   it("marks Monday to Saturday except the source day (AC-81)", () => {
     setup([wednesday], { weekday: 3 });
 
-    press("Domingo 17 ene");
     press("Lunes a sábado");
 
     for (const day of ["Lunes 11 ene", "Martes 12 ene", "Jueves 14 ene", "Viernes 15 ene", "Sábado 16 ene"]) {
       expect(isPressed(day)).toBe("true");
     }
-    expect(isPressed("Domingo 17 ene")).toBe("false");
+    expect(screen.queryByRole("button", { name: "Domingo 17 ene" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Miércoles 13 ene" })).toBeNull();
   });
 

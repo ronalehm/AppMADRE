@@ -11,14 +11,23 @@ import {
   isMonday,
   isWeekOpen,
   weekRange,
+  workdays,
 } from "./weeks";
 
 describe("weekRange", () => {
   it.each([
-    ["2027-01-04", "4 al 10 ene"],
-    ["2026-12-28", "28 dic al 3 ene"], // across months and years
+    ["2027-01-04", "4 al 9 ene"], // AC-37: Monday to Saturday
+    ["2026-12-28", "28 dic al 2 ene"], // across months and years
+    ["2027-03-29", "29 mar al 3 abr"], // across months
   ])("names the week of %s", (weekStart, range) => {
     expect(weekRange(weekStart)).toBe(range);
+  });
+});
+
+describe("workdays", () => {
+  it("AC-12: keeps Monday to Saturday and drops Sunday", () => {
+    const block = (weekday: number) => ({ weekday, start: "09:00", end: "10:00" });
+    expect(workdays([block(1), block(6), block(7)])).toEqual([block(1), block(6)]);
   });
 });
 

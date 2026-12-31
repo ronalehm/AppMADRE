@@ -83,16 +83,16 @@ describe("SendDialog: validate", () => {
     setup({ weeks: [submitted(0, [tuesday]), week(1), week(2, { status: "draft" }), submitted(3, [monday])] });
 
     expect(
-      screen.getByText("Se enviará: 11 al 17 ene, 18 al 24 ene, 25 al 31 ene, 1 al 7 feb."),
+      screen.getByText("Se enviará: 11 al 16 ene, 18 al 23 ene, 25 al 30 ene, 1 al 6 feb."),
     ).toBeTruthy();
-    expect(screen.getByText("Se reemplazará el horario de: 11 al 17 ene, 25 al 31 ene.")).toBeTruthy();
+    expect(screen.getByText("Se reemplazará el horario de: 11 al 16 ene, 25 al 30 ene.")).toBeTruthy();
     expect(screen.queryByText("Enviarás la semana sin horarios.")).toBeNull();
   });
 
   it("AC-109: announces no replacement when nothing stored differs", () => {
     setup({ weeks: [week(0), submitted(1, [monday])] });
 
-    expect(screen.getByText("Se enviará: 11 al 17 ene, 18 al 24 ene.")).toBeTruthy();
+    expect(screen.getByText("Se enviará: 11 al 16 ene, 18 al 23 ene.")).toBeTruthy();
     expect(screen.queryByText(/Se reemplazará/)).toBeNull();
   });
 
@@ -101,17 +101,17 @@ describe("SendDialog: validate", () => {
 
     expect(screen.getByText("Enviarás la semana sin horarios.")).toBeTruthy();
     const description = document.getElementById(dialog().getAttribute("aria-describedby") ?? "");
-    expect(description?.textContent).toContain("Se enviará: 11 al 17 ene.");
+    expect(description?.textContent).toContain("Se enviará: 11 al 16 ene.");
     expect(description?.textContent).toContain("Enviarás la semana sin horarios.");
   });
 
-  it.each(["none", "draft"] as const)("AC-101: a week never sent (%s) shows its seven days, not changes", (status) => {
+  it.each(["none", "draft"] as const)("AC-101: a week never sent (%s) shows Monday to Saturday, not changes", (status) => {
     setup({
       weeks: [week(0, { status, intervals: status === "draft" ? [tuesday] : [] })],
       schedule: [block(1, "09:00", "09:40"), block(1, "10:00", "10:40"), block(6, "15:00", "15:40")],
     });
 
-    expect(screen.getByText("Tu semana del 11 al 17 ene")).toBeTruthy();
+    expect(screen.getByText("Tu semana del 11 al 16 ene")).toBeTruthy();
     expect(lines()).toEqual([
       "Lun 11 ene: 09:00 a 09:40, 10:00 a 10:40",
       "Mar 12 ene: Sin horario",
@@ -119,7 +119,6 @@ describe("SendDialog: validate", () => {
       "Jue 14 ene: Sin horario",
       "Vie 15 ene: Sin horario",
       "Sáb 16 ene: 15:00 a 15:40",
-      "Dom 17 ene: Sin horario",
     ]);
     expect(screen.queryByText(/Agregado|Quitado|Modificado|Cambios del/)).toBeNull();
   });
@@ -127,7 +126,7 @@ describe("SendDialog: validate", () => {
   it("AC-101: names the week of another professional without «Tu»", () => {
     setup({ isOwn: false });
 
-    expect(screen.getByText("Semana del 11 al 17 ene")).toBeTruthy();
+    expect(screen.getByText("Semana del 11 al 16 ene")).toBeTruthy();
   });
 
   it("AC-101: a week already sent shows only its changes, each under its day", () => {
@@ -138,7 +137,7 @@ describe("SendDialog: validate", () => {
       schedule: [block(1, "09:00", "11:00"), block(3, "09:00", "10:00"), block(3, "15:00", "15:40")],
     });
 
-    expect(screen.getByText("Cambios del 11 al 17 ene")).toBeTruthy();
+    expect(screen.getByText("Cambios del 11 al 16 ene")).toBeTruthy();
     expect(lines()).toEqual([
       "Modificado: 09:00 a 10:00 pasa a 09:00 a 11:00",
       "Quitado: 09:00 a 10:00",
@@ -161,6 +160,28 @@ describe("SendDialog: validate", () => {
 
     expect(screen.getByText("Sin cambios en el horario de esta semana.")).toBeTruthy();
     expect(lines()).toEqual([]);
+  });
+
+  it("AC-12: a stored Sunday is not listed, nor counted as a replacement", () => {
+    const sunday = block(7, "09:00", "10:00");
+    setup({ weeks: [week(0), submitted(1, [monday, sunday])], schedule: [monday, sunday] });
+
+    expect(lines()).toHaveLength(6);
+    expect(screen.queryByText(/Dom |Se reemplazará/)).toBeNull();
+  });
+
+  it("AC-12: a stored Sunday is not a change of a sent week", () => {
+    const sunday = block(7, "09:00", "10:00");
+    setup({ weeks: [submitted(0, [monday, sunday])], sent: [monday, sunday], schedule: [monday] });
+
+    expect(screen.getByText("Sin cambios en el horario de esta semana.")).toBeTruthy();
+    expect(screen.queryByText(/Dom |Se reemplazará/)).toBeNull();
+  });
+
+  it("AC-12: a week with only a Sunday is sent without hours", () => {
+    setup({ schedule: [block(7, "09:00", "10:00")] });
+
+    expect(screen.getByText("Enviarás la semana sin horarios.")).toBeTruthy();
   });
 
   it.each([
@@ -209,7 +230,7 @@ describe("SendDialog: send", () => {
 
     const status = screen.getByRole("status");
     expect(status.textContent).toContain(SUCCESS);
-    expect(status.textContent).toContain("Horario enviado para 11 al 17 ene, 18 al 24 ene.");
+    expect(status.textContent).toContain("Horario enviado para 11 al 16 ene, 18 al 23 ene.");
     expect(buttonNames()).toEqual(["Cerrar"]);
     expect(document.activeElement).toBe(button("Cerrar"));
     expect(screen.queryByText(/Se enviará|Tu semana/)).toBeNull();

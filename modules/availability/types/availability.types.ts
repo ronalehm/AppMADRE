@@ -1,13 +1,21 @@
 import type { z } from "zod";
 import type {
   intervalSchema,
+  saveTemplatesSchema,
   saveWeeksSchema,
   scheduleSchema,
+  templateSchema,
 } from "../schemas/availability.schema";
 
 export type Interval = z.output<typeof intervalSchema>;
 export type Schedule = z.output<typeof scheduleSchema>;
 export type SaveWeeksInput = z.output<typeof saveWeeksSchema>;
+
+export type Template = z.output<typeof templateSchema>;
+export type SaveTemplatesInput = z.output<typeof saveTemplatesSchema>;
+
+// Stored set of a professional: the latest revision.
+export type TemplateSet = Pick<SaveTemplatesInput, "revision" | "templates" | "principalId">;
 
 export type WeekStatus = "none" | "draft" | "submitted";
 

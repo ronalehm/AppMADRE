@@ -1,6 +1,6 @@
 import type { Schedule, StoredWeek, Suggestion } from "../types/availability.types";
 
-// Weeks run Monday to Sunday and are identified by their Monday as YYYY-MM-DD. Dates are calculated in UTC,
+// Weeks run Monday to Saturday (RN-24) and are identified by their Monday as YYYY-MM-DD. Dates are calculated in UTC,
 // so the zone of the machine never matters.
 const DAY = 24 * 60 * 60 * 1000;
 export const OPEN_WEEKS = 4;
@@ -26,9 +26,9 @@ const shortMonth = new Intl.DateTimeFormat("es-PE", { month: "short", timeZone: 
 export const dayLabel = (date: string) =>
   `${Number(date.slice(8))} ${shortMonth.format(toTime(date)).replace(".", "").toLowerCase()}`;
 
-// «5 al 11 ene», or «28 dic al 3 ene» across months.
+// «4 al 9 ene», or «28 dic al 2 ene» across months.
 export function weekRange(weekStart: string) {
-  const end = addDays(weekStart, 6);
+  const end = addDays(weekStart, 5);
   const sameMonth = end.slice(5, 7) === weekStart.slice(5, 7);
   return `${sameMonth ? Number(weekStart.slice(8)) : dayLabel(weekStart)} al ${dayLabel(end)}`;
 }
@@ -71,6 +71,9 @@ export function getPreviousWeek(weekStart: string, stored: StoredWeek[]): Sugges
   const [latest] = submittedBefore(weekStart, stored);
   return latest ? { intervals: latest.intervals, from: latest.weekStart } : null;
 }
+
+// Sunday is not worked (RN-24): a stored one is neither shown nor sent again.
+export const workdays = (schedule: Schedule) => schedule.filter((block) => block.weekday <= 6);
 
 // Equal for the same intervals in any order.
 export const scheduleKey = (intervals: Schedule) =>
