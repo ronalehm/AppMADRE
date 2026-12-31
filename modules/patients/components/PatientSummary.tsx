@@ -11,7 +11,7 @@ const CLASSIFICATION_LABELS: Record<NonNullable<Patient["classification"]>, stri
 };
 
 // The date is YYYY-MM-DD text; reordering it avoids any time zone shift.
-const formatDate = (date: string) => date.split("-").reverse().join("/");
+export const formatDate = (date: string) => date.split("-").reverse().join("/");
 
 // Identification data only: a patient has no contact data (RN-07).
 export function PatientSummary({ patient }: { patient: Patient }) {

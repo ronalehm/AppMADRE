@@ -24,7 +24,7 @@ function focusIfLost(target: HTMLElement | null, scope: HTMLElement | null = tar
   if (!active || active.contains(target) || scope?.contains(active)) target?.focus();
 }
 
-type BirthDateFormProps = { open: boolean; patientId: string; onSaved?: (patient: Patient) => void };
+type BirthDateFormProps = { open: boolean; patientId: string; onSaved: (patient: Patient) => void };
 
 // Only for an imported patient without a birth date (RN-02). What was typed stays when saving fails.
 function BirthDateForm({ open, patientId, onSaved }: BirthDateFormProps) {
@@ -52,7 +52,7 @@ function BirthDateForm({ open, patientId, onSaved }: BirthDateFormProps) {
     startTransition(async () => {
       try {
         const result = await completeBirthDateAction({ patientId, birthDate: parsed.data });
-        if (result.ok) return onSaved?.(result.patient);
+        if (result.ok) return onSaved(result.patient);
         const fieldError = result.fieldErrors?.birthDate;
         setError({ message: fieldError ?? result.error, invalid: fieldError !== undefined });
       } catch {
@@ -107,7 +107,7 @@ type PatientRecordProps = {
   open: boolean;
   patient: Patient;
   titleRef: RefObject<HTMLElement | null>;
-  onSaved?: (patient: Patient) => void;
+  onSaved: (patient: Patient) => void;
 };
 
 // Mounted on each open and for each patient, so the notice never outlives the record it is about.
@@ -145,7 +145,7 @@ export function PatientDetailSheet({
   onOpenChange: (open: boolean) => void;
   patient: Patient | null;
   finalFocus: () => HTMLElement | null;
-  onSaved?: (patient: Patient) => void;
+  onSaved: (patient: Patient) => void;
 }) {
   const titleRef = useRef<HTMLHeadingElement>(null);
 

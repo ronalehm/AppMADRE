@@ -387,6 +387,7 @@ describe("listPatients", () => {
     const packageRow = (id: string, patientId: string, ...statuses: string[]) => ({
       id,
       patient_id: patientId,
+      imported: true,
       billing: "package",
       total_sessions: 8,
       sessions: statuses.map((status) => ({ status, therapy: "Terapia inventada" })),

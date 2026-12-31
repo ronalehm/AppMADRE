@@ -5,18 +5,32 @@ import { type Actor, getActor } from "@/lib/auth";
 import { can } from "@/lib/roles";
 import {
   completeBirthDateSchema,
+  createPackageSchema,
   findPatientSchema,
   listPatientsSchema,
   patientScheduleSchema,
   registerPatientSchema,
+  updatePackageSchema,
 } from "../schemas/patients.schema";
-import { getPatientSchedule } from "../services/packages.service";
+import { createPackage, getPatientSchedule, updatePackage } from "../services/packages.service";
 import { completeBirthDate, findPatient, listPatients, registerPatient } from "../services/patients.service";
-import type { Failure, Patient, PatientListRow, PatientsPage, SchedulePackage } from "../types/patients.types";
+import type {
+  Failure,
+  FailureReason,
+  Patient,
+  PatientListRow,
+  PatientsPage,
+  SchedulePackage,
+} from "../types/patients.types";
 
 const GENERIC_ERROR = "No se pudo completar la acción. Inténtalo de nuevo.";
 const BIRTH_DATE_TAKEN = "El paciente ya tiene fecha de nacimiento. Vuelve a cargar el listado.";
 const SQLSTATE = /^[0-9A-Z]{5}$/i;
+const REASON_ERRORS: Record<FailureReason, string> = {
+  stale: "El registro cambió mientras tanto. Vuelve a abrir el cronograma.",
+  paymentRequired: "Confirma que el pago fue verificado en recepción.",
+  totalBelowSessions: "El total no puede ser menor que las citas no reprogramadas del paquete.",
+};
 
 // Zod messages are fixed texts, so they never carry what was typed. First message per field.
 function fieldErrorsOf({ issues }: z.ZodError): Failure["fieldErrors"] {
@@ -82,4 +96,28 @@ export async function completeBirthDateAction(input: unknown): Promise<{ ok: tru
   if (!result.ok) return result;
 
   return result.patient ? { ok: true, patient: result.patient } : { ok: false, error: BIRTH_DATE_TAKEN };
+}
+
+// Same access and input checks as `handle`; a rejection the user can solve also carries its reason.
+async function savePackage<T>(
+  operation: string,
+  schema: z.ZodType<T>,
+  input: unknown,
+  save: (data: T, actorId: string) => Promise<FailureReason | null>,
+): Promise<{ ok: true } | Failure> {
+  const result = await handle(operation, schema, input, async (actor, data) => ({
+    reason: await save(data, actor.id),
+  }));
+  if (!result.ok) return result;
+
+  const { reason } = result;
+  return reason ? { ok: false, error: REASON_ERRORS[reason], reason } : { ok: true };
+}
+
+export async function createPackageAction(input: unknown): Promise<{ ok: true } | Failure> {
+  return savePackage("createPackageAction", createPackageSchema, input, createPackage);
+}
+
+export async function updatePackageAction(input: unknown): Promise<{ ok: true } | Failure> {
+  return savePackage("updatePackageAction", updatePackageSchema, input, updatePackage);
 }

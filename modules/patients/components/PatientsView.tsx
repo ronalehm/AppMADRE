@@ -9,6 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { cn } from "@/lib/utils";
 import { listPatientsAction } from "../actions/patients.actions";
 import type { PackageSummary, Patient, PatientListRow, PatientsPage } from "../types/patients.types";
+import { usageText } from "../utils/packageRules";
 import { PatientDetailSheet } from "./PatientDetailSheet";
 import { PatientSchedule } from "./PatientSchedule";
 import { MISSING_VALUE } from "./PatientSummary";
@@ -29,11 +30,6 @@ const CELL_CLASS = cn(
 function billingText({ totalSessions }: PackageSummary): string {
   if (totalSessions === null) return "Por sesión";
   return `Paquete de ${totalSessions} ${totalSessions === 1 ? "sesión" : "sesiones"}`;
-}
-
-function usageText({ totalSessions, used }: PackageSummary): string {
-  if (totalSessions === null) return `${used} ${used === 1 ? "usada" : "usadas"}`;
-  return `${used} / ${totalSessions} usadas`;
 }
 
 // Fills the Paquete and Sesiones columns, so each package stays next to its own sessions (RN-09).
@@ -72,10 +68,16 @@ export function PatientsView({ initialPage }: { initialPage: PatientsPage<Patien
   const searchTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   // Only the answer to the latest request or keystroke is applied.
   const latest = useRef(0);
+  // Birth dates saved here: a load asked for before the save may still answer without them.
+  const savedPatients = useRef(new Map<string, Patient>());
 
   useEffect(() => () => clearTimeout(searchTimer.current), []);
 
   const finalFocus = () => (opener.current?.isConnected ? opener.current : null);
+
+  // A saved birth date cannot be removed, so a row without one is older than the save.
+  const withSaved = (row: PatientListRow) =>
+    row.birthDate === null ? { ...row, ...savedPatients.current.get(row.id) } : row;
 
   async function load(q: string, page: number) {
     clearTimeout(searchTimer.current);
@@ -86,7 +88,8 @@ export function PatientsView({ initialPage }: { initialPage: PatientsPage<Patien
     if (request !== latest.current) return;
     setBusy(false);
     if (result?.ok) {
-      setShown({ q, rows: result.rows, total: result.total, page: result.page, pageCount: result.pageCount });
+      const rows = result.rows.map(withSaved);
+      setShown({ q, rows, total: result.total, page: result.page, pageCount: result.pageCount });
     } else {
       setError(result?.error ?? GENERIC_ERROR);
     }
@@ -102,6 +105,7 @@ export function PatientsView({ initialPage }: { initialPage: PatientsPage<Patien
 
   // It may arrive after the sheet closed or changed patient. The answer has no packages: the row keeps its own.
   function onBirthDateSaved(patient: Patient) {
+    savedPatients.current.set(patient.id, patient);
     setShown((current) => ({
       ...current,
       rows: current.rows.map((row) => (row.id === patient.id ? { ...row, ...patient } : row)),
@@ -184,12 +188,14 @@ export function PatientsView({ initialPage }: { initialPage: PatientsPage<Patien
                     {row.packages.length > 0 ? <PackageList packages={row.packages} /> : "—"}
                   </TableCell>
                   <TableCell role="cell" data-label="Cronograma" className={cn(CELL_CLASS, "text-muted-foreground")}>
-                    {row.hasPackages ? (
+                    {/* The same button in both cases, so it keeps the focus when the first package is saved. */}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {row.hasPackages ? null : <span>Sin cronograma</span>}
                       <Button
                         variant="outline"
                         size="sm"
-                        className="justify-self-start text-foreground"
-                        aria-label={`Ver cronograma de ${row.firstNames} ${row.lastNames}`}
+                        className="text-foreground"
+                        aria-label={`${row.hasPackages ? "Ver cronograma" : "Paquetes"} de ${row.firstNames} ${row.lastNames}`}
                         onClick={(event) => {
                           opener.current = event.currentTarget;
                           setScheduled(row);
@@ -197,11 +203,9 @@ export function PatientsView({ initialPage }: { initialPage: PatientsPage<Patien
                         }}
                       >
                         <CalendarDays aria-hidden />
-                        Ver
+                        {row.hasPackages ? "Ver" : "Paquetes"}
                       </Button>
-                    ) : (
-                      "Sin cronograma"
-                    )}
+                    </div>
                   </TableCell>
                   <TableCell role="cell" data-label="Ficha" className={cn(CELL_CLASS, "@2xl:text-right")}>
                     <Button
@@ -268,6 +272,7 @@ export function PatientsView({ initialPage }: { initialPage: PatientsPage<Patien
         onOpenChange={setScheduleOpen}
         patient={scheduled}
         finalFocus={finalFocus}
+        onSaved={() => goToPage(shown.page)}
       />
     </div>
   );

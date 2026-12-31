@@ -87,15 +87,35 @@ Pacientes con fallo (sin cambios): 0
 
 ## Pendientes del entorno (31/12/2026)
 
-Sin confirmar:
+Actualizado tras «Rama `pruebas` y estado de producción»:
 
 | Pendiente | Estado |
 |---|---|
-| Creación de la rama de Neon `pruebas`, y si fue anterior a la carga | PENDIENTE · Ronald |
-| Paso de los `.env.local` de los worktrees a esa rama | PENDIENTE · Ronald |
-| Borrado de los demás pacientes inventados | PENDIENTE · Ronald |
+| Creación de la rama de Neon `pruebas`, y si contenía la carga del Excel | La rama existe y antes de migrarla no contenía la carga (error 42P01 en `patient_packages`), según el usuario |
+| Paso de los `.env.local` de los worktrees a esa rama | Este worktree: ya no menciona `ep-noisy-pond`; host nuevo sin dato. Demás worktrees: PENDIENTE · Ronald |
+| Declaración de aislamiento para la próxima ronda | PENDIENTE (no verificado) · Ronald |
+| Confirmación de la instancia Development de Clerk | PENDIENTE (no verificado) · Ronald |
+| Borrado de los demás pacientes inventados | HECHO: 6 pacientes de muestra y sus registros de admisión, según el usuario. Antes: PENDIENTE |
 | Retiro del acceso de las cuentas de prueba | PENDIENTE · Ronald |
 | Instancia de Clerk de producción | PENDIENTE · Ronald |
 | Limpieza de horarios y plantillas inventados | PENDIENTE · horarios |
 
-Si la rama `pruebas` se creó después de la carga, puede contener una copia de los datos reales: hay que comprobarlo antes de anotarla como entorno aislado.
+No hay anotación de entorno vigente: la próxima ronda formal sigue exigiendo los puntos pendientes de aislamiento.
+
+## Rama `pruebas` y estado de producción (registro: 31/12/2026)
+
+Fuente: lo dicho y la salida pegada por el usuario en el chat. No verificado en el panel de Neon por un agente. Esta sección no es una anotación de entorno válida.
+
+### Rama `pruebas`
+
+- El `.env.local` de este worktree ya no menciona `ep-noisy-pond`: `grep -c` devolvió 0, ejecutado por el usuario.
+- Antes de migrar, `patient_packages` no existía en la rama `pruebas` (error 42P01), por lo que no contenía la carga del Excel.
+- Salida de `npm run db:migrate`, ejecutado por el usuario: `SKIP` de `0001` a `0010`, `OK` en `0011_availability.sql` y `OK` en `0014_patient_packages.sql`.
+- Host: sin dato.
+- La migración 0012 no está entre las de esta rama de código.
+
+### Producción
+
+- Según el usuario, ahora solo tiene pacientes reales: 27 pacientes, 56 paquetes y 957 citas.
+- 6 pacientes de muestra y sus registros de admisión se borraron con SQL por orden del usuario.
+- La migración 0012 está aplicada en producción y `admission_patients` referencia a `patients`.
