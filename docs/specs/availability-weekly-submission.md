@@ -3,9 +3,9 @@
 - Módulo: availability
 - Estado: aprobado
 - ID: SPEC-availability-weekly-submission
-- Riesgo: medio en las fases 3, 3B, 3E y 3F (pantalla y reglas de edición; la 3B suma la lectura en servidor de semanas anteriores y de la fecha de envío; sin permisos ni esquema); alto en las citas en solo lectura y la 3C (datos de pacientes y permiso para verlos) y en la fase 4 (quién puede ver y editar, qué horario es reservable y una migración)
+- Riesgo: medio en las fases 3, 3B, 3E, 3F y 3G (pantalla y reglas de edición; la 3B suma la lectura en servidor de semanas anteriores y de la fecha de envío; sin permisos ni esquema); alto en las citas en solo lectura y la 3C (datos de pacientes y permiso para verlos) y en la fase 4 (quién puede ver y editar, qué horario es reservable y una migración)
 - Ruta: SDD-ADVANCED (disparadores: autorización y permisos; reglas de negocio; esquema de base de datos y migración `0015`)
-- Fase actual: 3B
+- Fase actual: 3G
 
 ## Objetivo
 
@@ -85,8 +85,43 @@ Pedidos textuales: «sí» (a: aviso al salir, salto a una fecha específica y c
 | Psicólogo: «Inicio» (sin contenido para él) y «Mi horario» | 3C | «Mi día» (`/dashboard`) y «Mi horario» (sin cambios de ruta ni título) (RN-38) |
 | `dashboard` AC-22 para `psychologist` (sin acceso) | 3C | El psicólogo ve «Mi día». `user` no cambia |
 
+### Sustituciones de la fase 3G (estado visible por semana)
+
+Pedido: el psicólogo, en el celular, se pierde porque el estado de cada semana es una etiqueta gris pequeña y las demás semanas están escondidas en un desplegable; lo enviado y lo pendiente tiene que ser muy visual. Borrador validado por el usuario: «sí, me sirve, arma la spec».
+
+Las reglas, AC y casillas de las fases anteriores no se editan. Desde la fase 3G, donde difieran vale la columna derecha.
+
+| Fases 1 a 3B | Vale desde la 3G |
+|---|---|
+| RN-35, AC-111: la fecha abre una lista (`Select`) con las semanas | Tira de fichas de semana, siempre a la vista, entre «‹» y «›» (RN-44) |
+| RN-26, AC-90, RN-36: `Badge` de estado y «Plazo vencido» | Estado con ícono y palabra en cada ficha (RN-45) y franja de estado (RN-46) |
+| Línea de plazo; líneas «Enviada el…» (RN-27), «Semana pasada. Solo lectura.» y «No hay horario registrado para esta semana.» (RN-34, RN-36) | Sus textos pasan a la franja (RN-46). La línea de origen queda solo para semanas no enviadas y no pasadas |
+| AC-94: aviso «Falta enviar…» aparte, con «Ver semana» | Segunda fila de la misma franja (RN-46), con las mismas condiciones y textos |
+| Turnos iguales en cualquier estado | Sólidos con ✓ si están enviados; borde punteado si no (RN-47) |
+| «⋯» en la fila de la navegación de semana (fase 3B) | Fuera de la fila de la tira, junto al título (mismas opciones, RN-34) |
+| RN-37, AC-118 (fase 3E, sin implementar): «la lista» muestra 8 anteriores más la que está en pantalla | La tira muestra esas mismas semanas; «‹» llega hasta 52 |
+
+### Ajuste de la 3G: celular como app
+
+El reviewer bloqueó la 3G porque a 360px la tira con flechas no deja ver dos fichas completas (AC-145). Decisión del usuario, textual: «si hay una forma intuitiva si, ademas en celular debe ocupar todo el espacio sin scroll es como una app de android». El ajuste se hace sobre el código ya escrito (T63 y T64). Donde difiera, vale la columna derecha; todo lo de la derecha que dice «celular» es por debajo de 640 px.
+
+| Hasta ahora | Vale |
+|---|---|
+| RN-35, RN-44, AC-111, AC-137: «‹» y «›» en todo tamaño | En celular no hay flechas: se cambia de semana tocando una ficha o deslizando la pantalla (RN-50). Desde 640 px siguen las flechas (RN-48) |
+| Fase 3B y 3G: no se cambia de semana deslizando | En celular, deslizar de lado sobre la franja o el calendario cambia a la semana anterior o siguiente (RN-50) |
+| Fase 2, «Grilla»: la altura desplaza la página, sin contenedor con desplazamiento propio | En celular la página no se desplaza y el calendario se desplaza por dentro (RN-49). Desde 640 px no cambia |
+| RN-30: deslizar fuera de un turno seleccionado desplaza la página | En celular desplaza el calendario por dentro |
+| RN-33, fase 3B: barra al pie que suma el relleno del panel (`sticky`, de borde a borde) | En celular, al pie de la pantalla de alto fijo (RN-49); mismos controles |
+
+Decisión posterior del usuario, textual, que reemplaza «deslizar solo desplaza la tira» (pregunta 65): «con el celular se puede deslizar de pantalla de izquierda a derecha y viceversay debe poder hacerse, mejorar esta parte en el mobile». La agrega T65 (RN-50).
+
 ## Alcance y reglas
 
+- Incluye en el ajuste de la 3G, además: en celular, deslizar de lado sobre la franja y el calendario cambia de semana, con respuesta visual durante el gesto (RN-50).
+- Incluye en la fase 3G: tira de semanas, estado con ícono y palabra, franja de estado unificada, marca visual de turnos enviados o sin enviar, y la actualización de `docs/roadmap-psicologo.md`.
+- Incluye en el ajuste de la 3G: tira sin flechas en celular, «Mi horario» en celular a alto completo sin desplazar la página, orden de foco de «⋯» y «Profesional», y en el roadmap las excepciones de la regla de 10 minutos y el estado de la UAT de la 3B.
+- No incluye el ajuste: cambiar `app/`, `components/` o `app/globals.css`; cambiar la semana con el desplazamiento de la tira; deslizar para cambiar de semana desde 640 px o con ratón; mostrar la semana vecina junto a la actual mientras se arrastra (carrusel); cambiar de día deslizando; desplazar solo el calendario a la hora del primer turno; la pantalla de alto fijo desde 640 px (también un teléfono apaisado de 640 px o más); cambiar el orden de foco de la barra de acciones al pie, que viene de la 3B.
+- No incluye la fase 3G: cambios en reglas de negocio, datos, permisos, acciones, servicios, schemas, tipos, `lib/`, `db/`, `app/`, `components/`, `package.json` ni `app/globals.css`; punto en el menú (3F); «Mi día», citas, «Ir a la fecha» y aviso al salir (3E); más de 8 semanas anteriores; vista mensual; contadores o resumen de pendientes; marcar turno por turno qué cambió; componentes o dependencias nuevas.
 - Incluye en la fase 3B: camino feliz (abrir, ajustar, elegir alcance, «Enviar horario», confirmar), menú «⋯», línea de origen, flechas y lista de semanas, barra inferior en móvil, 8 semanas anteriores en solo lectura, lectura y edición de una semana enviada con su fecha de envío, turnos creados con un toque, hora más alta en móvil, guía en la semana vacía, editor de turno en diálogo, y resumen, confirmación y error en el diálogo de envío.
 - Fase de citas en solo lectura, previa a la 3C (solo alcance, no aprobable): las citas propias del psicólogo dentro del calendario de «Mi horario».
 - Incluye en la fase 3C: «Mi día», pantalla del psicólogo en `/dashboard` con la franja de envío, sus citas de hoy y de la semana y «Editar horario»; y «Volver a Mi día» tras enviar.
@@ -154,6 +189,30 @@ Reglas de las fases 3C a 3F:
 - RN-42 (fase 3C): la franja de envío es la única alerta de «Mi día». Se refiere a la semana siguiente, se calcula al cargar con la hora del servidor en America/Lima, no es modal y no se puede descartar. No aparece de lunes a jueves ni si esa semana está enviada o cargada. Desde el viernes 00:00 invita a enviar; desde las 12:00 indica cuántas horas quedan; desde las 18:00 dice que el plazo venció y a quién pedir la carga. Su enlace abre la semana en «Mi horario» y no envía nada.
 - RN-43 (fase 3F): en los mismos momentos en que correspondería la franja (viernes a domingo, semana siguiente sin enviar), el menú del psicólogo muestra junto a «Mi horario» un punto con el texto «Falta enviar».
 - RN-39 (fase 3D): el enlace de «Mi día» lleva también el día y, si la semana está enviada y el actor puede escribirla, pide el modo edición: `?week=<lunes>&day=<1..7>&edit=1`. El servidor sigue decidiendo quién escribe; `day` inválido y `edit` sobre una semana no enviada o bloqueada se ignoran.
+
+Reglas de la fase 3G:
+
+- RN-44: las semanas mostradas (8 anteriores, la en curso y las siguientes de RN-03) se ven como una tira horizontal de fichas en orden cronológico, entre «‹» y «›» (RN-35). Cada ficha muestra el rango («5 al 11 ene») y su estado; la de la semana en curso dice además «Esta semana». La semana elegida se distingue con borde y subrayado, no solo color, y queda a la vista al abrir y al cambiar de semana. La tira se desplaza por sí sola; la página no. Elegir una ficha se comporta como elegir en la lista actual (misma confirmación por cambios sin guardar).
+- RN-45: el estado de una ficha sale de lo guardado, en este orden:
+
+  | Condición | Palabra | Ícono | Token del ícono |
+  |---|---|---|---|
+  | Enviada (pasada o no) | «Enviada» | ✓ (`Check`) | `success` |
+  | Anterior con borrador | «Borrador» | lápiz (`PencilLine`) | `muted-foreground` |
+  | Anterior sin registro | «Sin registro» | raya (`Minus`) | `muted-foreground` |
+  | No pasada, no enviada, plazo vencido | «Plazo vencido» | alerta (`CircleAlert`) | `destructive` |
+  | Plazo abierto, con borrador, o la primera semana abierta | «Falta enviar» | ● (`Circle` relleno) | `warning` |
+  | Plazo abierto, sin registro, posterior a la primera abierta | «Sin armar» | ○ (`Circle`) | `muted-foreground` |
+
+  Los cambios en pantalla sin enviar no cambian la ficha.
+- RN-46: bajo la tira hay una sola franja de estado de la semana en pantalla, con ícono, texto y fondo según la tabla de la fase 3G. Reemplaza la etiqueta, «Plazo vencido», la línea de plazo, la línea «Enviada el…», las de semana pasada y el aviso de la semana siguiente. Ese aviso (AC-94) es una segunda fila de la franja, con «Ver semana». El texto va siempre en `text-foreground`; el color lo llevan el fondo y el ícono.
+- RN-47: un turno se ve sólido y con ✓ cuando lo que está en pantalla está enviado (semana enviada y sin cambios). En cualquier otro caso se ve con borde punteado y sin ✓. El lector de pantalla oye «Enviado» o «Sin enviar» en cada turno.
+
+Reglas del ajuste de la 3G:
+
+- RN-48: en celular la tira no tiene flechas y ocupa todo el ancho. Muestra la ficha elegida y la siguiente completas, y asoma al menos 16 px de la anterior y de la que sigue, cuando existen: ese borde cortado es la pista de que hay más y de que se desliza. En la última semana se ven completas la anterior y la elegida. Deslizar la tira solo la desplaza, con ajuste por ficha; la semana cambia únicamente al tocar (o activar) una ficha. Desde 640 px la tira queda como en RN-44, con «‹» y «›» y la elegida centrada.
+- RN-49: en celular «Mi horario» (y «Disponibilidad») ocupa exactamente el alto visible bajo la barra superior del panel, y la página no se desplaza. De arriba abajo: título con «⋯» (y «Profesional»), tira, franja, línea de origen y mensajes, calendario y barra de acciones pegada al pie. El calendario toma el alto restante y es lo único que se desplaza en vertical, con su selector de día fijo arriba; llegar a un extremo no desplaza ni recarga la página. El calendario no baja de 200 px: si no cabe todo (pantalla muy baja o varias filas a la vez), se desplaza el bloque de la pantalla por dentro, nunca la página, y la barra de acciones sigue al pie. No hay desplazamiento horizontal.
+- RN-50: en celular (menos de 640 px), deslizar de lado con el dedo o lápiz sobre la franja, la línea de origen y mensajes o el calendario cambia de semana: hacia la izquierda, la siguiente; hacia la derecha, la anterior. La semana en pantalla acompaña al dedo, el hueco que deja nombra la semana de destino y la tira sigue a la elegida. Vale igual que tocar su ficha: con cambios sin guardar pide la misma confirmación. En la primera y la última semana hay resistencia y un aviso, sin cambio. No cambia de semana: un gesto sobre la tira, la cabecera, la barra de acciones o un turno seleccionado; uno que empieza a menos de 24 px de un borde lateral de la pantalla (gesto «atrás» de Android); uno más vertical que horizontal; uno con dos dedos; ni mientras se guarda o envía, o con un diálogo o menú abierto. Un deslizamiento, complete o no el cambio, nunca crea, abre, mueve ni quita un turno. Con movimiento reducido (del sistema o de las preferencias de la app) nada se desplaza ni se anima: solo se muestra el nombre del destino y la semana cambia al soltar. Las fichas siguen siendo la alternativa sin gesto.
 
 ## Actores y matriz de acceso
 
@@ -384,18 +443,131 @@ type SendDialogProps = {
 
 **Archivos** (`modules/availability/`, todos existentes): `types/`, `services/`, `utils/weeks.ts`, `utils/calendar.ts`, `components/BlockEditor.tsx`, `WeekCalendar.tsx`, `SendDialog.tsx`, `AvailabilityView.tsx`, `hooks/useBlockDrag.ts`. UI: `DropdownMenu`, `Dialog`, `AlertDialog`, `Button`, `Input`, `Label`, `Select`, `ToggleGroup`: shadcn (instalado).
 
-### Orden de las fases 3B a 3F
+### Fase 3G: estado visible por semana (mobile first)
 
-«Mi día» espera a las citas, que no existen en esta rama. Lo que no depende de ellas va en fases propias para no quedar bloqueado. 3C y 3D conservan su nombre, ya usado para «Mi día», aunque vayan al final.
+Solo cambia la pantalla «Mi horario» (y la misma vista para quien administra), con los datos que ya se cargan.
+
+**Pantalla a 360x800**, de arriba abajo:
+
+1. Título, «⋯» y, para quien administra, «Profesional».
+2. Tira de semanas (desde 640 px, entre «‹» y «›»).
+3. Franja de estado.
+4. Línea de origen (RN-34), solo en semana no enviada y no pasada, y el mensaje de «Guardar borrador».
+5. Calendario, que ocupa el alto restante y se desplaza por dentro (RN-49).
+6. Barra de acciones, como en la 3B, pegada al pie.
+
+Desde 640 px la acción principal sigue en la cabecera (RN-33).
+
+**Tira** (`WeekStrip`). `ToggleGroup` de selección única con nombre accesible «Semana», con `overflow-x-auto`, `min-w-0` y ajuste por ficha (`snap-x`). Fichas de al menos 112 px de ancho y 64 px de alto; flechas de 44 px (desde 640 px; en celular, ver «Ajuste de la 3G» más abajo). Un tabulador entra a la tira, las flechas del teclado mueven el foco (la ficha enfocada queda a la vista, con anillo) y `Enter` o espacio eligen. Pulsar la elegida no la deselecciona. La tira centra la elegida cambiando su `scrollLeft`, sin desplazar la página. Nombre accesible de cada ficha: «Semana del <rango>, <estado>», con «, esta semana» en la en curso. Las fichas anteriores van en `muted-foreground` sobre `muted`, con su ícono y palabra. Mientras se guarda, la tira y las flechas quedan deshabilitadas.
+
+**Franja** (`WeekStatusBanner`), región `aria-live="polite"`. «<plazo>» es «Envía antes del viernes <día> de <mes> a las 18:00.»; «<enviada>» es «Enviada el <día> de <mes> a las <HH:mm>.» (hora de Lima).
+
+| Caso | Fondo | Texto |
+|---|---|---|
+| Ficha «Falta enviar», plazo abierto, sin borrador | `warning-soft` | «Falta enviar. <plazo>» |
+| Igual, con borrador | `warning-soft` | «Falta enviar. Tienes un borrador guardado. <plazo>» |
+| Ficha «Sin armar» | `muted` | «Sin armar. <plazo>» |
+| Cambios en pantalla sin enviar (con registro) | `warning-soft` | «Cambios sin enviar.» y luego <enviada> si ya se envió; después «Puedes actualizarlo hasta el viernes <día> de <mes> a las 18:00.», <plazo> o «El plazo de esta semana venció.», según corresponda |
+| Enviada, plazo abierto | `success-soft` | «<enviada> Puedes actualizarlo hasta el viernes <día> de <mes> a las 18:00.» |
+| Enviada, plazo vencido, editable | `success-soft` | «<enviada> El plazo de esta semana venció.» |
+| Enviada y bloqueada | `success-soft` | «<enviada>» |
+| No enviada, vencida, editable | `warning-soft` | «Falta enviar. El plazo de esta semana venció.» |
+| No enviada, vencida y bloqueada | `destructive-soft` | «No enviada. El plazo de la semana del <rango> venció. Pide a recepción que lo cargue.» |
+| Anterior enviada | `muted` | «Semana pasada. Solo lectura. <enviada>» |
+| Anterior con borrador | `muted` | «Semana pasada. Solo lectura. Quedó en borrador, sin enviar.» |
+| Anterior sin registro | `muted` | «Semana pasada. Solo lectura. No hay horario registrado para esta semana.» |
+
+Recién enviada y sin la lectura nueva del servidor, <enviada> se reemplaza por «Enviada.», sin fecha (AC-102). La franja no repite el texto de la barra «Estás editando…» (RN-28), que se conserva. Segunda fila (aviso de la semana siguiente): mismas condiciones y textos de la fase 3, con fondo `warning-soft`, ícono y «Ver semana» de 44 px.
+
+**Turnos** (RN-47). `WeekCalendar` recibe `sent: boolean`. Enviado: el estilo sólido actual (`bg-primary`, `text-primary-foreground`) con `Check` de 12 px decorativo. Sin enviar: `border-2 border-dashed border-primary bg-primary-soft text-foreground`, con los tiradores en `bg-primary`. Selección, foco, vista previa de arrastre (incluida «Ocupado») y solo lectura no cambian de comportamiento. El nombre accesible del botón no cambia; «Enviado» o «Sin enviar» va como descripción (`aria-describedby`) y, en solo lectura, dentro del texto para lector de pantalla.
+
+**Contraste.** `success` sobre `success-soft` no llega a 4.5:1 en tema claro: por eso el texto va en `text-foreground` y el ícono (3:1) lleva el color. Se comprueba en tema claro y oscuro.
+
+**Componentes y archivos** (`modules/availability/`):
+
+| Archivo | Origen |
+|---|---|
+| `utils/weekStatus.ts` | nuevo: reglas puras de RN-45 y textos de RN-46; recibe lo que hoy está en `AvailabilityView` (`statusLabel`, `deadlineText`, `sentText`, `deadlineDay`) |
+| `components/WeekStrip.tsx` | nuevo: no hay tira de semanas; absorbe `WeekArrow`. Sobre `ToggleGroup` y `Button` |
+| `components/WeekStatusBanner.tsx` | nuevo: no hay franja de estado ni `Alert` instalado; `div` con tokens y `Button` |
+| `components/WeekCalendar.tsx` | existente; prop `sent` |
+| `components/AvailabilityView.tsx` | existente; deja de usar `Select` de semana y `Badge`, y compone los dos nuevos. Solo se extrae lo que la fase toca |
+
+UI: `ToggleGroup`, `Button`: shadcn (instalado). Íconos: `lucide-react` (instalado). Sin instalar `carousel` (agrega dependencia) ni `scroll-area`: basta el desplazamiento nativo.
+
+```ts
+// utils/weekStatus.ts
+type WeekMark = "submitted" | "draft" | "unrecorded" | "expired" | "pending" | "empty";
+// firstOpen: the week has the next deadline. expired: !past and its deadline passed.
+getWeekMark(week: WeekState, flags: { expired: boolean; firstOpen: boolean }): WeekMark;
+type BannerTone = "success" | "warning" | "destructive" | "neutral";
+getWeekBanner(week: WeekState, flags: { expired: boolean; firstOpen: boolean; dirty: boolean }): { tone: BannerTone; text: string };
+getReminderText(week: WeekState, expired: boolean): string; // AC-94 texts, unchanged
+
+type WeekStripProps = {
+  items: { weekStart: string; mark: WeekMark; current: boolean }[];
+  value: string;
+  disabled: boolean;
+  onChange: (weekStart: string) => void;
+};
+type WeekStatusBannerProps = {
+  tone: BannerTone;
+  text: string;
+  reminder?: { text: string; onView: () => void };
+  disabled: boolean;
+};
+// WeekCalendarProps gains `sent: boolean`.
+```
+
+**Ajuste de la 3G: tira en celular** (RN-48). Las flechas se ocultan solo con clases (`max-sm:hidden`), así que salen también del árbol de accesibilidad. No hace falta un sustituto: con teclado se usan las flechas del teclado dentro de la tira y `Enter` o espacio, y el lector de pantalla recorre todas las fichas, con su nombre accesible, y las activa. Cada ficha mide algo menos de la mitad del ancho (unos 130 px a 360 px), alineada al inicio con un margen (`scroll-padding`) que deja asomar la anterior; al abrir y al cambiar de semana la elegida queda ahí. La alineación sale del CSS, sin `matchMedia`, y sigue usando `scrollLeft`.
+
+Deslizar la tira solo la desplaza, no cambia la semana: permite mirar los estados de varias semanas sin salir de la que se edita, y es el desplazamiento nativo. Para cambiar de semana con un gesto se desliza la franja o el calendario (RN-50, abajo).
+
+**Ajuste de la 3G: pantalla completa en celular** (RN-49). No se toca `app/dashboard/layout.tsx` ni `components/`: la raíz de `AvailabilityView` pasa en celular a `fixed inset-x-0 top-12 bottom-0`, columna con `overflow-y-auto`, `overscroll-contain` y su propio relleno horizontal. `top-12` es la barra superior del panel (`h-12`), la única medida compartida con el layout; el relleno del layout y la densidad «compacta» dejan de influir. Al fijar arriba y abajo se sigue el alto visible con o sin las barras del navegador, sin calcular `dvh`. El calendario va en un contenedor `flex-1 min-h-50 overflow-y-auto overscroll-contain`; su cabecera `sticky` queda fija dentro de él y el arrastre ya mide contra la columna. La barra de acciones conserva `env(safe-area-inset-bottom)` y pierde el margen negativo inferior. En celular se compactan separaciones y título (`text-title`), sin cambiar textos. Los márgenes de desplazamiento de un turno enfocado se ajustan para que quede a la vista dentro del calendario, bajo su cabecera. Desde 640 px no cambia nada.
+
+**Ajuste de la 3G: deslizar para cambiar de semana** (RN-50, T65). Hook nuevo `hooks/useWeekSwipe.ts` sobre Pointer Events; no hay uno en el proyecto y no se agregan dependencias (un carrusel exigiría montar tres calendarios y chocaría con el arrastre).
+
+```ts
+type SwipeDirection = "previous" | "next";
+function useWeekSwipe(options: {
+  disabled: boolean; // saving or sending
+  canPrevious: boolean;
+  canNext: boolean;
+  onSwipe: (direction: SwipeDirection) => void;
+}): {
+  offset: number; // px the content follows the finger; 0 at rest
+  target: SwipeDirection | null; // side being revealed
+  handlers: Pick<React.DOMAttributes<HTMLElement>,
+    "onPointerDown" | "onPointerMove" | "onPointerUp" | "onPointerCancel" | "onClickCapture">;
+};
+```
+
+- **Zona.** Un contenedor que envuelve franja, línea de origen, mensajes y calendario; la tira, la cabecera y la barra de acciones quedan fuera. Los manejadores ignoran lo que no está dentro de él en el DOM (`currentTarget.contains(target)`): los diálogos van en portales, pero sus eventos suben igual por React.
+- **Cuándo empieza.** Solo `touch` o `pen`, con `window.innerWidth < 640`, a 24 px o más de cada borde lateral, sin `disabled` y fuera de `[data-swipe="off"]`, que `WeekCalendar` pone en el turno seleccionado (cubre el cuerpo y sus tiradores). Un segundo puntero lo cancela.
+- **Dirección.** A los 10 px de movimiento se decide una sola vez: horizontal si |dx| > 1,5 |dy|; si no, se abandona y sigue el desplazamiento vertical. `pointercancel` devuelve todo a su sitio.
+- **Soltar.** Cambia si |dx| llega al 25 % del ancho de la zona, o si es un gesto rápido (48 px o más a 0,5 px/ms o más), en el sentido del destino. Si no, o si el dedo volvió, regresa sin cambiar.
+- **`touch-action`.** `pan-y pinch-zoom` en la zona y también en el contenedor desplazable del calendario de RN-49: el valor de un ancestro por encima de un contenedor con desplazamiento no alcanza a lo de dentro. Sin esto el navegador cancela el puntero.
+- **Convivencia con `useBlockDrag`.** El hook no llama a `setPointerCapture`: desviaría el `pointerup` de la grilla y dejaría su gesto abierto; basta la captura implícita del toque. La grilla ya descarta como toque todo movimiento de 10 px o más. Tras un gesto horizontal se anula en captura el clic que pudiera seguir.
+- **Respuesta visual.** El contenido se traslada con una variable CSS (`--swipe-x`), anulada con `motion-reduce:` y `in-data-[reduce-motion=true]:`. En el hueco, `aria-hidden`, se lee «Semana del <rango>» o, en un extremo, «No hay semanas anteriores» o «No hay más semanas»; en el extremo se sigue un tercio del dedo, hasta 48 px. Al cambiar, la semana nueva entra desde el lado contrario (`animate-in` y `slide-in-from-*`, ya instalados), sin volver a montar el calendario, que conserva su desplazamiento. Con movimiento reducido el nombre del destino se muestra sobre el contenido quieto.
+- **Cambio.** `onSwipe` llama al `choose` actual: con cambios sin guardar el contenido vuelve a su sitio y se abre «¿Cambiar de semana?»; «Cancelar» deja la semana y los cambios, y confirmar la abre. La tira se alinea sola al cambiar `value`.
+
+**Ajuste de la 3G: orden de foco.** «⋯» va antes que «Profesional» también en el DOM, como se ve. «Profesional» no se vuelve a montar al elegir otro (conserva el foco): por ejemplo, `AvailabilityView` deja un hueco antes del selector y `WeekPlanner` pone ahí el menú con `createPortal`.
+
+**Relación con la 3F y orden.** La 3G pasa delante de la 3E y la 3F. La 3G resuelve el estado dentro de «Mi horario», cualquier día y sin consultas nuevas. La 3F sigue igual: un punto en el menú, de viernes a domingo, para ver desde otras páginas que falta enviar. Comparten el texto «Falta enviar»; no comparten archivos salvo que la 3F extienda `utils/weeks.ts`.
+
+### Orden de las fases
+
+«Mi día» espera a las citas, que no existen en esta rama. Lo que no depende de ellas va en fases propias para no quedar bloqueado. 3C y 3D conservan su nombre, ya usado para «Mi día», aunque vayan al final. La 3B está implementada (commit `3982c65`).
 
 | Orden | Entrega | Depende de | ¿Se puede aprobar? |
 |---|---|---|---|
-| 1 | 3B: «Mi horario» | Fase 3 | Sí; es la actual |
-| 2 | 3E: ir a una fecha y aviso al salir | 3B | Tras la 3B |
-| 3 | 3F: punto «Falta enviar» en el menú | 3B | Tras la 3B |
-| 4 | Citas en solo lectura, en «Mi horario» (requisito de la 3C) | 3B, `package_sessions` integrada en esta rama y preguntas 49 a 56 | No: falta detallarla |
-| 5 | 3C: «Mi día» | 3B, 3F y las citas | No: depende de contratos que no existen |
-| 6 | 3D: abrir el día en edición | 3C | No, hasta implementar la 3C |
+| 1 | 3B: «Mi horario» | Fase 3 | Implementada |
+| 2 | 3G: estado visible por semana | 3B | Sí; es la actual |
+| 3 | 3E: ir a una fecha y aviso al salir | 3B y 3G | Tras la 3G |
+| 4 | 3F: punto «Falta enviar» en el menú | 3B | Tras la 3G |
+| 5 | Citas en solo lectura, en «Mi horario» (requisito de la 3C) | 3B, `package_sessions` integrada en esta rama y preguntas 49 a 56 | No: falta detallarla |
+| 6 | 3C: «Mi día» | 3B, 3F y las citas | No: depende de contratos que no existen |
+| 7 | 3D: abrir el día en edición | 3C | No, hasta implementar la 3C |
 
 ### Fase previa a la 3C: citas en solo lectura (solo alcance)
 
@@ -796,6 +968,31 @@ AC-19 a AC-24 (vista de filas y copia sobre ella) quedan retirados sin haberse i
 - [ ] AC-129 (RN-30, RN-33) Dado un teléfono real, al desplazar el calendario el selector de lunes a domingo sigue arriba y las acciones abajo, sin quedar tapadas por el borde del teléfono; las horas del editor abren el selector nativo sin zoom; en el editor y en el envío los botones se ven sin desplazar, también con contenido largo.
 - [ ] AC-130 (RN-31, RN-33) Dado un teléfono real sostenido con una mano y una semana abierta sin enviar con su horario habitual cargado, desde «Mi horario» la envía con 2 toques («Enviar horario» y «Confirmar»), sin zoom ni desplazamiento horizontal.
 
+### Fase 3G: estado visible por semana
+
+- [x] AC-136 (RN-44) Dada una vista con semanas cargadas, cuando se abre, entonces se ve una tira con todas en orden (las 8 anteriores incluidas), cada una con su rango, la en curso con «Esta semana», la elegida marcada con borde y subrayado y a la vista; no existe el desplegable «Semana».
+- [x] AC-137 (RN-44, RN-48) Dada la tira, cuando toca una ficha o, desde 640 px, usa «‹» y «›», entonces cambia la semana y la ficha elegida queda a la vista sin desplazar la página; con cambios sin guardar pide la confirmación actual y al cancelar se conservan; las flechas se deshabilitan en los extremos.
+- [x] AC-138 (RN-45) Dadas semanas enviada, con borrador, sin registro, vencida y anteriores, cuando se miran las fichas, entonces cada una muestra el ícono y la palabra de su fila en RN-45; tras enviar, la ficha pasa a «Enviada» sin recargar; editar sin enviar no la cambia.
+- [x] AC-139 (RN-46) Dada cada fila de la tabla de la franja, cuando esa semana está en pantalla, entonces se lee su texto exacto con su fondo, en hora de Lima; no hay además `Badge`, línea de plazo ni línea «Enviada el…», y recién enviada no muestra fecha hasta la lectura nueva.
+- [x] AC-140 (RN-46, AC-94) Dada la vista propia con la semana siguiente sin enviar y otra en pantalla, cuando se mira la franja, entonces tiene una segunda fila «Falta enviar tu horario del <rango>…» con «Ver semana», que la abre; no está si la siguiente está enviada o en pantalla, ni en la vista de otro profesional, y no hay ningún aviso fuera de la franja.
+- [x] AC-141 (RN-47) Dada una semana enviada sin cambios, cuando se ve el calendario, entonces los turnos son sólidos con ✓; dada una no enviada, o una enviada con cambios en pantalla, tienen borde punteado y no llevan ✓; al enviar pasan a sólidos y al descartar vuelven a sólidos. Vale también en solo lectura.
+- [x] AC-142 (RN-45 a RN-47) Dado un lector de pantalla, cuando recorre la tira, la franja y los turnos, entonces oye el rango y el estado de cada ficha, el texto de la franja al cambiar de semana y «Enviado» o «Sin enviar» en cada turno; los íconos son decorativos.
+- [ ] AC-143 (RN-44) Dado solo el teclado, cuando entra a la tira, mueve el foco entre fichas, elige una y usa «Ver semana» y, desde 640 px, las flechas de semana, entonces lo completa sin perder el foco y con el foco siempre visible.
+- [ ] AC-144 Dado 360x800, 768, 1024 y 1366x650, en tema claro y oscuro, cuando abre la semana, entonces no hay desplazamiento horizontal de la página, fichas, «Ver semana» y las flechas (desde 640 px) miden al menos 44 px, ningún texto se corta, el texto tiene contraste de 4.5:1 y los íconos y bordes de estado 3:1, y en un turno de 40 minutos se leen sus horas.
+- [ ] AC-145 (RN-48, RN-49) Dado 360x640 y 360x800, cuando abre «Mi horario», entonces sin desplazar se ven dos fichas completas, la franja, el calendario, el alcance y la acción principal; a 1366x650 se mantiene AC-86 (acción, cabecera de días y grilla de 07:00 a 13:00).
+- [x] AC-146 (negativo) Dado el diff de la fase, no modifica `lib/`, `db/`, `app/`, `components/`, `package.json`, ni las acciones, servicios, schemas o tipos de `modules/availability/`; enviar, guardar borrador, «Editar semana» y el menú «⋯» se comportan como antes.
+- [x] AC-147 Dado `docs/roadmap-psicologo.md`, cuando se revisa, entonces figura la 3G delante de la 3E y la 3F con su relación con esta; la 3B como commiteada (`3982c65`) con UAT reportada 8/8 PASS y su registro pendiente; y la regla transversal de 10 minutos entre citas menciona sus excepciones (sesiones grupales con igual inicio y duración; citas importadas del Excel, que se cargan y quedan marcadas).
+- [ ] AC-148 (RN-48) Dado 360 px, cuando abre o cambia de semana, entonces no hay «‹» ni «›», la elegida y la siguiente se ven completas y asoma al menos 16 px de cada vecina que exista (en la última semana, la anterior y la elegida completas). Deslizar la tira no cambia la semana ni pide confirmación; tocar una ficha sí. Desde 640 px están las flechas como antes.
+- [ ] AC-149 (RN-49) Dado 360x640 y 360x800, en lo propio sin enviar, sin segunda fila en la franja, cuando abre la pantalla y desliza en cualquier parte, entonces la página no se desplaza ni en vertical ni en horizontal; título, tira, franja y barra de acciones quedan quietos y solo se desplaza el calendario, con al menos 200 px de alto y su selector de día arriba. Vale también con densidad compacta, con las barras del navegador visibles y en un teléfono real (nada queda bajo el borde inferior ni se recarga al llegar arriba del calendario).
+- [ ] AC-150 (RN-49) Dado 360x640 y 360x800 con «Profesional», franja con segunda fila, semana enviada en edición o alto menor, entonces todo sigue siendo alcanzable: la página no se desplaza, el calendario conserva al menos 200 px, lo que no cabe se alcanza desplazando el bloque de la pantalla y la barra de acciones sigue al pie sin tapar un turno enfocado. A 768, 1024 y 1366x650 la pantalla se comporta como antes del ajuste.
+- [x] AC-151 Dado el teclado, cuando quien administra recorre la cabecera, entonces el foco pasa por «⋯» antes que por «Profesional», como se ven, y al elegir otro profesional el foco queda en el selector.
+- [x] AC-152 (RN-50) Dado menos de 640 px y una semana intermedia sin cambios, cuando desliza sobre la franja o el calendario (vacío o sobre un turno sin seleccionar) hacia la izquierda, entonces se abre la semana siguiente, y hacia la derecha, la anterior; la ficha elegida queda a la vista en la tira y la página no se desplaza. Vale también en semanas de solo lectura.
+- [ ] AC-153 (RN-50) Dado el dedo arrastrando, entonces franja y calendario lo acompañan y se lee la semana de destino; si suelta antes del umbral o vuelve atrás, todo regresa y la semana no cambia; en la primera y la última hay resistencia y su aviso. Con movimiento reducido (sistema o preferencia de la app) nada se desplaza ni se anima, se lee el destino y el cambio ocurre al soltar.
+- [x] AC-154 (RN-50, negativo) Ningún deslizamiento crea, abre, mueve ni quita un turno. Desde un turno seleccionado o sus tiradores se arrastra o redimensiona sin cambiar de semana; un gesto más vertical que horizontal desplaza las horas; con dos dedos no cambia. Tocar en vacío sigue creando un turno.
+- [x] AC-155 (RN-50, negativo) No cambian de semana: un gesto sobre la tira, la cabecera o la barra de acciones; uno que empieza a menos de 24 px de un borde lateral; con un guardado o envío en curso; con un diálogo o menú abierto; con ratón; ni desde 640 px.
+- [x] AC-156 (RN-50) Dados cambios sin guardar, cuando desliza, entonces el contenido vuelve a su sitio y se abre «¿Cambiar de semana?»; «Cancelar» conserva semana, cambios y ficha elegida; «Cambiar de semana» abre la de destino.
+- [ ] AC-157 (RN-50) Dado un teléfono Android real con navegación por gestos, a una mano: cambia de semana en ambos sentidos sobre el calendario sin turnos accidentales, desplaza las horas sin cambiar de semana, el gesto «atrás» desde cada borde sigue siendo del sistema, arrastra y redimensiona un turno seleccionado, y puede cambiar de semana sin deslizar tocando las fichas.
+
 ### Fase 3C: «Mi día»
 
 Orientativos: la fase no se puede aprobar hasta que exista el contrato de citas. Se revisan entonces.
@@ -905,6 +1102,13 @@ No aprobable hasta implementar la 3C.
 | RN-41 | `emptyHint` | AC-128 | vista, grilla |
 | RN-42 | `getReminderWeek`, `MyDayView`, `SendDialog` | AC-123, AC-131 a AC-133 | componente, página, UAT |
 | RN-43 | `getReminderWeek`, `isWeekSubmitted`, `AppSidebar` | AC-134, AC-135 | weeks, servicio, menú, acción, UAT |
+| RN-44 | `WeekStrip` | AC-136, AC-137, AC-143 a AC-145 | tira, vista, UAT |
+| RN-45 | `getWeekMark` | AC-138, AC-142 | `utils/weekStatus.test.ts`, tira |
+| RN-46 | `getWeekBanner`, `getReminderText`, `WeekStatusBanner` | AC-139, AC-140, AC-142 | weekStatus, franja, vista |
+| RN-47 | `WeekCalendar.sent` | AC-141, AC-142 | grilla, vista |
+| RN-48 | `WeekStrip` | AC-145, AC-148 | tira, verificación visual |
+| RN-49 | `AvailabilityView`, `WeekCalendar` | AC-149, AC-150 | vista, verificación visual, UAT |
+| RN-50 | `useWeekSwipe`, `AvailabilityView`, `WeekCalendar` | AC-152 a AC-157 | hook, vista, grilla, teléfono real |
 
 ## Tests
 
@@ -958,6 +1162,25 @@ Rutas sin prefijo: `modules/availability/`. Reloj siempre inyectado o con `vi.se
 | AC-124, AC-125 | `components/MyDayView.test.tsx`, `app/dashboard/availability/page.test.tsx`, `components/AvailabilityView.test.tsx`, `components/WeekCalendar.test.tsx` | `href` con `day` y `edit`, parámetros inválidos, bloqueada, no enviada, día inicial |
 | AC-99, AC-100, AC-104, AC-106, AC-107, AC-110, AC-126, AC-127, AC-129, AC-130 | UAT manual a 360x800 y en teléfono real; revisión del diff (AC-107) | psicólogo como caso principal, en el teléfono: envío en 2 toques con una mano, toques seguidos sin zoom y «Deshacer», editor con «Aplicar», «Cancelar» y «Quitar», arrastre tras cerrar el editor, reenvío igual (misma fecha) y distinto (fecha nueva), borde inferior, selector de hora, envío en modo avión y reintento; recepción o administración una vez, en escritorio |
 
+Fase 3G, con TDD (la prueba de cada AC se escribe y falla antes del código):
+
+| AC | Prueba | Casos |
+|---|---|---|
+| AC-138, AC-139 | `utils/weekStatus.test.ts` | cada fila de RN-45 y de la tabla de la franja; borrador y sin registro; primera abierta y posteriores; 17:59 y 18:00 vía banderas; `submittedAt` nulo; hora de Lima; cambios sin enviar sobre borrador y enviada |
+| AC-136, AC-137, AC-142, AC-143 | `components/WeekStrip.test.tsx` | orden, rango, palabra, «Esta semana», nombres accesibles, `aria-pressed`, pulsar la elegida no la quita, teclado, deshabilitada, `scrollLeft` al cambiar |
+| AC-139, AC-140, AC-142 | `components/WeekStatusBanner.test.tsx` | cada tono, ícono decorativo, `aria-live`, con y sin segunda fila, «Ver semana», deshabilitado |
+| AC-141, AC-142 | `components/WeekCalendar.test.tsx` | `sent` verdadero y falso, ✓, clase punteada, descripción accesible, solo lectura |
+| AC-137 a AC-141, AC-146 | `components/AvailabilityView.test.tsx` | cambiar por ficha y flecha con confirmación, envío que actualiza ficha, franja y turnos, cambios y descarte, aviso en la franja en los casos de AC-94, sin `Badge` ni desplegable; las pruebas que usan el `Select` «Semana» o los `Badge` se adaptan sin debilitarlas |
+| AC-143 a AC-145 | Verificación visual a 360x800 y 1366x650 (además 768 y 1024), claro y oscuro (jsdom no calcula diseño) | los cinco estados de ficha, semana anterior, vencida, teclado; capturas como evidencia. Lo no ejecutado se informa como NO EJECUTADO |
+| AC-147 | revisión del diff | roadmap |
+| AC-148 | `components/WeekStrip.test.tsx` | flechas con `max-sm:hidden`; `scrollLeft` alineado al inicio con el margen de `scroll-padding` y centrado sin él, al abrir y al cambiar; desplazar la tira no llama a `onChange`; se eligen fichas con teclado. Los casos actuales de flechas se conservan |
+| AC-149, AC-150 | `components/AvailabilityView.test.tsx`, `components/WeekCalendar.test.tsx` (solo lo que jsdom comprueba: clases y estructura) | raíz a pantalla completa en celular, calendario en su propio contenedor con `overscroll-contain` y alto mínimo, barra de acciones fuera de él y sin margen inferior negativo, márgenes de desplazamiento del turno |
+| AC-151 | `components/AvailabilityView.test.tsx` | orden en el DOM de «⋯» y «Profesional»; el selector es el mismo nodo tras cambiar de profesional |
+| AC-145, AC-148 a AC-150 | Verificación visual a 360x640, 360x800 y escritorio (1366x650), además 768 y 1024, claro y oscuro | dos fichas y bordes asomando; página sin desplazamiento; calendario interno; franja con segunda fila; semana enviada en edición; «Profesional»; densidad compacta; teléfono real. Capturas como evidencia; lo no ejecutado, NO EJECUTADO |
+| AC-152 a AC-155 | `hooks/useWeekSwipe.test.ts` (pointer events simulados, `innerWidth` y ancho de la zona sustituidos, tiempo controlado) | ambos sentidos; 24 % y 25 % del ancho; gesto rápido y lento; vuelta atrás; dirección en el límite 1,5; vertical; 23 y 24 px de cada borde; 639 y 640 px; `mouse`, `touch`, `pen`; segundo puntero; `pointercancel`; `disabled`; `data-swipe="off"`; evento desde un portal; extremos; clic anulado solo tras un gesto horizontal; no captura el puntero |
+| AC-152 a AC-156 | `components/AvailabilityView.test.tsx`, `components/WeekCalendar.test.tsx` | cambio y ficha elegida; zona sin tira ni barra; confirmar y cancelar con cambios; envío en curso; texto de destino y de extremo; clases de movimiento reducido y `touch-action`; `data-swipe="off"` solo en el seleccionado; deslizar en vacío y sobre un turno no llama a `onChange` ni `onOpen`, y el siguiente toque sigue creando |
+| AC-153, AC-157 | Teléfono Android real (jsdom no comprueba `touch-action`, desplazamiento ni gestos del sistema) | casos de AC-157; movimiento normal y reducido; con y sin barras del navegador. Lo no ejecutado, NO EJECUTADO |
+
 Las pruebas con `getDb` mockeado no ejecutan SQL: la atomicidad de AC-09, los constraints y la migración se comprueban en una base local o desechable con orden expresa; si no, se informan como NO EJECUTADO.
 
 ## Matriz de pruebas
@@ -980,7 +1203,7 @@ La UAT aceptada de la fase 1 anterior queda como registro; sus casos de editor, 
 
 ## Archivos sensibles
 
-La fase 3B (actual) no tiene archivos sensibles ni cambios de gobierno, como tampoco los tuvo la 3 ni los tendrán la 3E y la 3F (`lib/navigation.ts` y `app/dashboard/layout.tsx` no son rutas sensibles). Las citas en solo lectura pueden tocar `lib/roles.ts` o `db/` (con otro número que `0015`): se define al detallarlas. La fase 4 tocará la migración `0015`, `lib/roles.ts` y su prueba: se listarán aquí, uno por línea, cuando pase a ser la fase actual, para que aprobar la fase 3 no los habilite. Las fases 5 a 7 no tocan rutas sensibles.
+La fase 3G (actual) no tiene archivos sensibles ni cambios de gobierno, como tampoco los tuvieron la 3 y la 3B ni los tendrán la 3E y la 3F (`lib/navigation.ts` y `app/dashboard/layout.tsx` no son rutas sensibles). Las citas en solo lectura pueden tocar `lib/roles.ts` o `db/` (con otro número que `0015`): se define al detallarlas. La fase 4 tocará la migración `0015`, `lib/roles.ts` y su prueba: se listarán aquí, uno por línea, cuando pase a ser la fase actual, para que aprobar la fase 3 no los habilite. Las fases 5 a 7 no tocan rutas sensibles.
 
 ## Plan de tareas
 
@@ -1020,6 +1243,21 @@ Camino feliz, ver, editar y confirmar (16 archivos)
 - [x] T44 — Calendario: toques, hora de 72 px en móvil con conversión medida, selector de día fijo, guía de semana vacía y sin barra (`fullDay` por prop); editor de turno en diálogo · archivos: `components/BlockEditor.tsx`, `components/BlockEditor.test.tsx`, `components/WeekCalendar.tsx`, `components/WeekCalendar.test.tsx`, `hooks/useBlockDrag.ts` · depende de: — · paralelo (con T43, T48)
 - [x] T45 — Diálogo de envío solo de validación (resumen de la semana o cambios, «Confirmar», resultado, error y reintento) · archivos: `components/SendDialog.tsx`, `components/SendDialog.test.tsx` · depende de: T43, T48 · paralelo (con T44)
 - [x] T47 — Vista: flechas y lista, menú «⋯» y ayuda, línea de origen, barra inferior con alcance y «Deshacer», semanas anteriores, lectura y edición de la enviada (aquí se verifica el build completo) · archivos: `components/AvailabilityView.tsx`, `components/AvailabilityView.test.tsx` · depende de: T43, T44, T45 · secuencial
+
+### Fase 3G
+Estado visible por semana (13 archivos; `docs/` va desde la raíz)
+
+- [x] T58 — Estados, textos de ficha y de franja · archivos: `utils/weekStatus.ts`, `utils/weekStatus.test.ts` · depende de: — · secuencial (base)
+- [x] T59 — Tira y franja · archivos: `components/WeekStrip.tsx`, `components/WeekStrip.test.tsx`, `components/WeekStatusBanner.tsx`, `components/WeekStatusBanner.test.tsx` · depende de: T58 · paralelo (con T60, T62)
+- [x] T60 — Turnos sólidos o punteados · archivos: `components/WeekCalendar.tsx`, `components/WeekCalendar.test.tsx` · depende de: — · paralelo (con T58, T59, T62)
+- [x] T61 — Componer en la vista y retirar el desplegable, las etiquetas y las líneas sueltas · archivos: `components/AvailabilityView.tsx`, `components/AvailabilityView.test.tsx` · depende de: T58, T59, T60 · secuencial
+- [x] T62 — Roadmap: 3G delante de 3E y 3F, y estado de la 3B · archivos: `docs/roadmap-psicologo.md` · depende de: — · paralelo (con T58 a T61)
+
+Ajuste de la 3G, sobre el código de T58 a T61 (mismos archivos; con TDD). La fase suma 8 tareas: la sesión de ajuste ejecuta solo T63, T64 y T65.
+
+- [x] T63 — Tira sin flechas en celular, con dos fichas completas y las vecinas asomando (AC-148) · archivos: `components/WeekStrip.tsx`, `components/WeekStrip.test.tsx` · depende de: T59 · paralelo (con T64)
+- [x] T64 — Pantalla completa en celular, orden de foco de «⋯» y «Profesional», y roadmap (AC-145, AC-147, AC-149 a AC-151); verificación visual a 360x640, 360x800 y escritorio, con T63 ya integrada · archivos: `components/AvailabilityView.tsx`, `components/AvailabilityView.test.tsx`, `components/WeekCalendar.tsx`, `components/WeekCalendar.test.tsx`, `docs/roadmap-psicologo.md` (desde la raíz) · depende de: T60, T61, T62 · paralelo (con T63)
+- [x] T65 — Deslizar para cambiar de semana en celular (RN-50, AC-152 a AC-157), con TDD y verificación en un teléfono real; repite AC-42, AC-127 y AC-149 · archivos: `hooks/useWeekSwipe.ts`, `hooks/useWeekSwipe.test.ts`, `components/AvailabilityView.tsx`, `components/AvailabilityView.test.tsx`, `components/WeekCalendar.tsx`, `components/WeekCalendar.test.tsx` · depende de: T63, T64 · secuencial
 
 ### Fase 3E
 Ir a una fecha y aviso al salir (7 archivos)
@@ -1121,6 +1359,25 @@ De las citas en solo lectura. Las 49 a 56 se responden antes de detallar la fase
 57. (Antes de honorarios) ¿Cómo se evita que borrar una cuenta deje sesiones sin psicólogo? Propuesto: revocar la cuenta en vez de borrarla, o conservar un vínculo estable.
 58. (Citas; decisión del usuario pendiente) El personal que además es psicólogo tiene `patients:manage` y vería las notas de las sesiones en Pacientes, aunque «Mi horario» y «Mi día» no las envíen. ¿Se acepta? Sin decidir.
 59. (Citas) ¿Qué número lleva su migración, si la necesita? `0015` está reservada para la fase 4. Propuesto: el siguiente libre al implementarla, hoy `0016`, comprobándolo en todas las ramas en curso.
+
+De la fase 3G. Si se aprueba sin cambios, vale lo propuesto.
+
+60. (3G) ¿Cuándo dice «Falta enviar» y cuándo «Sin armar»? Propuesto: «Falta enviar» si tiene borrador o es la semana del próximo plazo; «Sin armar» (franja gris) para las posteriores sin registro, aunque se vea el horario habitual precargado (RN-45).
+61. (3G) Además de «Enviada», «Falta enviar» y «Sin armar», las fichas usan «Plazo vencido», «Borrador» (solo anteriores) y «Sin registro». La vencida y bloqueada usa franja roja, no ámbar. ¿Sirve? Propuesto: sí.
+62. (3G) La ficha puede quedar fuera de la vista: ¿se conserva el aviso de la semana siguiente con «Ver semana» como segunda fila de la franja? Propuesto: sí (RN-46).
+63. (3G) En una enviada con cambios sin enviar, ¿todos los turnos pasan a punteados? Propuesto: sí; no se marca cuál cambió (el detalle ya está en el diálogo de envío).
+
+Del ajuste de la 3G (interpretaciones a confirmar; si se aprueba sin cambios, vale lo propuesto).
+
+64. (3G) «Sin scroll, como una app de Android» se interpreta así: la página no se desplaza, pero el calendario sí se desplaza por dentro, porque las horas del día no caben a la vez; y en pantallas muy bajas o con varias filas a la vez, el bloque de la pantalla se desplaza por dentro para que el calendario no baje de 200 px. ¿Sirve? Propuesto: sí (RN-49).
+65. (3G) Resuelta por el usuario: en celular se desliza la pantalla para cambiar de semana (RN-50). La tira sigue desplazándose sin cambiar la semana (RN-48).
+66. (3G) La pantalla completa y el deslizamiento son solo por debajo de 640 px de ancho; un teléfono apaisado más ancho se comporta como escritorio. ¿Sirve? Propuesto: sí.
+67. (3G) Mientras se arrastra, se mueve la semana actual y el hueco solo nombra la de destino; su calendario entra al soltar. ¿Basta? Propuesto: sí. Alternativa: ver las dos semanas a la vez, como un carrusel, con bastante más trabajo y riesgo para el arrastre de turnos.
+
+Notas de vigencia (no cambian el alcance; donde difieran de las preguntas 50, 51, 54 y 59 o del texto de la fase de citas, valen estas, según `docs/roadmap-psicologo.md`, decisiones del 2026-12-30):
+
+- Fecha de corte (pregunta 54): el Excel se copia una sola vez y ese día es el corte; desde entonces todo se hace en la app. Falta fijar el día.
+- Duración y participantes (preguntas 50 y 51): los define y construye `patients-history`, no horarios; si necesita migración usa `0017`. Las `0015` y `0016` son de horarios.
 
 ## Definition of Done
 

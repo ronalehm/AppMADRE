@@ -11,8 +11,8 @@ Es informativo: no aprueba ni autoriza implementación.
 ## Estado actual
 
 - Fase 3 (pantalla semanal en pocos pasos, turnos de 40 minutos): en el PR #22.
-- La UAT del PR #22 está en pausa por el ajuste que dio origen a la fase 3B.
-- Fase 3B: implementada y aprobada por el reviewer, sin commit; falta la UAT en un teléfono real.
+- Fase 3B (el ajuste por el que se pausó la UAT del PR #22): commiteada (`3982c65`). Producto reportó la UAT con 8/8 PASS y aceptación sobre `3982c65`; el registro de esa UAT en teléfono está pendiente.
+- Fase 3G (estado visible por semana): aprobada y es la fase actual; sin commit.
 
 ## Ahora
 
@@ -20,13 +20,16 @@ En este orden:
 
 | Entrega | Alcance | Depende de | Estado |
 |---|---|---|---|
-| A · «Mi horario» (fase 3B) | Camino feliz en celular, editar semana, confirmar envío | Fase 3 | Implementada y aprobada por el reviewer, sin commit; falta la UAT en un teléfono real |
-| B · Ir a una fecha y aviso al salir (fase 3E) | Consultar hasta un año atrás, en solo lectura; avisar al salir con cambios sin enviar o sin guardar | A | Aprobable tras la 3B |
-| C · Punto «Falta enviar» en el menú (fase 3F) | Señal junto a «Mi horario», de viernes a domingo, si falta enviar la semana siguiente | A | Aprobable tras la 3B |
+| A · «Mi horario» (fase 3B) | Camino feliz en celular, editar semana, confirmar envío | Fase 3 | Commiteada (`3982c65`); UAT reportada 8/8 PASS, registro pendiente |
+| A2 · Estado visible por semana (fase 3G) | Dentro de «Mi horario»: tira de semanas y una franja de estado, cualquier día y sin consultas nuevas | A | Aprobada; es la actual |
+| B · Ir a una fecha y aviso al salir (fase 3E) | Consultar hasta un año atrás, en solo lectura; avisar al salir con cambios sin enviar o sin guardar | A y A2 | Tras la 3G |
+| C · Punto «Falta enviar» en el menú (fase 3F) | Señal junto a «Mi horario», de viernes a domingo, si falta enviar la semana siguiente | A | Tras la 3G |
 | D · Citas en solo lectura en «Mi horario» | Cada psicólogo ve sus citas con el nombre del paciente; el espacio con paciente queda bloqueado y lo libre se sigue editando (decisión del usuario) | A, `package_sessions` (rama patients-history, sin integrar), el contrato de duración y participantes que definirá `patients-history`, y resolver el detalle de la D (preguntas 49 a 53, 55 y 56); para publicarla, la copia del Excel | Aún no aprobable: falta detallarla |
 | E · «Mi día» (fase 3C) | Citas de hoy y la semana (misma lectura que D), franja de envío del viernes, «Editar horario» | A, C y D | Aún no aprobable |
 | F · Abrir el día en edición (fase 3D) | Tocar un día en «Mi día» lo abre en «Mi horario», listo para editar | E | Aún no aprobable |
 
+- La 3G (A2) pasa delante de la 3E (B) y la 3F (C).
+- Relación entre la 3G y la 3F: la 3G resuelve el estado dentro de «Mi horario»; la 3F sigue igual, un punto en el menú, de viernes a domingo, para ver desde otras páginas que falta enviar. Comparten el texto «Falta enviar»; no comparten archivos salvo que la 3F extienda `utils/weeks.ts`.
 - B y C no dependen de las citas.
 - **«Mi día» no sale sin citas:** D es requisito de E.
 - **Fuente de D y E:** `package_sessions`, de la spec `patients-history`. Su RN-17 es el contrato de conexión: no se crea otra tabla de citas.
@@ -40,9 +43,63 @@ En este orden:
 | horarios | Citas en «Mi horario» (D) y «Mi día» (E), marcar y confirmar asistencia (entrega 7); después de la copia del Excel, solicitudes de cambio (entrega 6) | `0015` (confirmación semanal, entrega 2) y `0016` |
 
 - Todo cambio de esquema sobre `package_sessions` se avisa a la otra sesión antes de escribirlo.
-- D depende del contrato de duración y participantes, aún por definir en la spec de `patients-history`.
+- D depende del contrato de duración y participantes de la spec de `patients-history`: tiene contenido previsto, aún sin escribir (ver [Contrato previsto](#contrato-previsto-con-patients-history-0017)).
 
 La spec `availability-weekly-submission` y la RN-17 de `patients-history` aún dicen que duración y participantes los diseña horarios; se alinean en su próxima revisión.
+
+### Reglas de las sesiones
+
+**Confirmado por el usuario:**
+
+- La sesión dura 40 minutos por defecto, también las importadas.
+- `duration_minutes` no incluye el margen.
+- Se recomiendan de 10 a 15 minutos entre pacientes, por salida, ingreso y trámites.
+- Entre dos citas del mismo profesional debe haber al menos 10 minutos; si no, el sistema no permite guardar.
+- El psicólogo marca la hora de inicio de cada sesión, para corroborar retrasos.
+
+**Aceptado por la sesión patients-history (margen de 10 minutos):**
+
+- Entre citas del mismo profesional se exigen 10 minutos, validados al guardar, sin cambiar la `0017` ni `duration_minutes`.
+- Las citas reprogramadas no cuentan.
+- La regla vale también al aceptar una solicitud de cambio.
+- Excepción grupal: no hay choque entre citas si todas están marcadas `is_group` y tienen igual inicio y duración. Frente a otras citas, el grupo sí respeta los 10 minutos.
+- El importador carga las citas del Excel que no cumplan el margen y las marca.
+
+**Precisiones propuestas por la sesión patients-history (sin confirmar):**
+
+- Marcar solo citas `pending`.
+- Calcular la marca al mostrar, sin columna.
+- Permitir editar las notas sin resolver el choque; al cambiar fecha, hora, duración o profesional, se exige la regla.
+- La marca es un aviso para revisar, porque el Excel no trae la duración.
+
+**Propuestas sin confirmar:**
+
+- Botón «Iniciar sesión» en el celular, con la hora puesta por el sistema (entrega de asistencia, a cargo de horarios, migración `0016`).
+
+### Contrato previsto con patients-history (0017)
+
+La `0017` es de `patients-history`, depende de la `0014` y **aún no está escrita**: su contenido es el previsto, no un contrato vigente.
+
+| Elemento | Contenido previsto |
+|---|---|
+| `duration_minutes` | `int not null default 40`, check de 1 a 1440 |
+| `is_group` | `boolean not null default false` |
+| `package_session_participants(session_id, patient_id)` | PK compuesta e índice por `patient_id`; solo adicionales |
+
+**Reparto de escritura propuesto por la sesión patients-history (sin confirmar):**
+
+- Pacientes crea la cita en `pending` y escribe todo salvo `status`.
+- Horarios escribe solo `status`: `attended` o `missed` cuando recepción confirma, y `pending` al anular.
+- `rescheduled`, `made_up` y `advanced` solo llegan importados.
+- La marca del psicólogo sin confirmar queda en una tabla de horarios (`0016`).
+- Con varios participantes, la cita queda `attended` si asistió uno; no registra quién faltó.
+- Cada cambio de `status` inserta en `patient_changes`, con `before` y `after`.
+
+**Propuestas aún sin respuesta:**
+
+- Con `status` `attended` o `missed`, Pacientes no cambia fecha, hora, duración, profesional, paciente ni participantes, ni borra la cita, sin que recepción la anule antes.
+- Avisar antes si se anulan citas o paquetes.
+- Aplicar la `0017` sin la `0015` ni la `0016` (ver [Riesgos antes del merge](#riesgos-antes-del-merge)).
 
 ### Corte del Excel
 
@@ -83,10 +140,10 @@ Las propuestas no están decididas. Los responsables indicados sí (decisión de
 | Tema | Qué hay que resolver | Propuesta o responsable |
 |---|---|---|
 | Permiso (pregunta 49) | Ninguna ruta aplica hoy `agenda:read-own` | Reutilizarlo: ya existe en `lib/roles.ts` |
-| Duración (pregunta 50) | `package_sessions` no la tiene; sin ella no se sabe qué espacio bloquear | Responsable: patients-history; contenido por definir en su spec |
-| Participantes (pregunta 51) | No existen; una sesión grupal, de pareja o familia aparece como varias citas a la misma hora | Responsable: patients-history; contenido por definir en su spec |
+| Duración (pregunta 50) | `package_sessions` no la tiene; sin ella no se sabe qué espacio bloquear | Confirmado: 40 minutos por defecto, sin margen. Responsable: patients-history; columna prevista en la `0017`, sin escribir |
+| Participantes (pregunta 51) | No existen; una sesión grupal, de pareja o familia aparece como varias citas a la misma hora | Responsable: patients-history; tabla prevista en la `0017`, sin escribir |
 | Numeración «Sesión 5 de 8» (pregunta 52) | No sale de `position`: el total puede faltar, y recuperaciones y reprogramaciones son filas aparte | — |
-| Migración de duración y participantes (pregunta 59) | Número decidido: `0017`, si necesita una; `0015` y `0016` son de horarios. Falta definir su contenido | Responsable: patients-history, en su spec; avisa a horarios antes de escribirla |
+| Migración de duración y participantes (pregunta 59) | Número decidido: `0017`; `0015` y `0016` son de horarios. Contenido previsto, sin escribir | Responsable: patients-history, en su spec; avisa a horarios antes de escribirla |
 | Citas sin psicólogo, fecha u hora (pregunta 53) | Quién las detecta y las corrige | No se muestran al psicólogo; recepción o administración las corrige desde una lista |
 | Cruces importados (pregunta 55) | Harían fallar la restricción de citas superpuestas | Corregirlos antes de crearla, con excepción para sesiones grupales, de pareja y familia |
 | Estados (pregunta 56) | Qué estados de cita se muestran y cuáles bloquean el espacio; una reprogramada mostrada como vigente bloquearía un espacio libre | — |
@@ -132,6 +189,8 @@ El número identifica la entrega, no su posición. La 7 va antes de la copia del
 2. Recepción la confirma o la corrige.
 3. La asistencia confirmada por recepción es el registro para el pago a cada psicólogo (decisión del usuario).
 
+El psicólogo marca además la hora de inicio de cada sesión (confirmado); el botón «Iniciar sesión» y el reparto de escritura de `status` son propuestas (ver [Reglas de las sesiones](#reglas-de-las-sesiones)).
+
 ### Detalle de la 10: honorarios
 
 - Se basan en las asistencias confirmadas, por psicólogo y período.
@@ -159,6 +218,7 @@ El número identifica la entrega, no su posición. La 7 va antes de la copia del
 - El Excel se copia una sola vez; desde ese día (fecha de corte), todo se hace en la app (decisión del usuario, 2026-12-30; ver [Corte del Excel](#corte-del-excel)).
 - El estado importado del Excel no equivale a asistencia confirmada ni cuenta para el pago.
 - Un paciente por psicólogo y hora, salvo sesión grupal, de pareja o familia.
+- Entre dos citas del mismo profesional hay al menos 10 minutos; si no, no se puede guardar (confirmado). Excepciones: las sesiones grupales con igual inicio y duración, y las citas importadas del Excel, que se cargan y quedan marcadas (ver [Reglas de las sesiones](#reglas-de-las-sesiones)).
 - Solo se reserva sobre lo confirmado por el psicólogo (alcance pendiente, ver DEC-26 abajo).
 
 ## Decisiones pendientes
@@ -188,4 +248,5 @@ Las propuestas no están decididas.
 
 - Las migraciones `0011` y `0013` no están aplicadas en producción: coordinar su aplicación con el despliegue.
 - La migración `0014` (`package_sessions`) está lista para integrarse según la sesión patients-history (`ac33fe9`, rama `feat/madre-patients-history`), pero falta probarla en una base descartable, integrarla en `main` y aplicarla: hasta la integración puede cambiar, y bloquea D, E y F.
+- Por verificar (propuesta): que el runner de migraciones acepte aplicar la `0017` sin la `0015` ni la `0016`.
 - `docs/matriz.xlsx` contiene datos reales: debe quedar fuera de git.
